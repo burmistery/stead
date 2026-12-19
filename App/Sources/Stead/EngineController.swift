@@ -5321,16 +5321,23 @@ final class EngineController: ObservableObject {
                 await MainActor.run { [weak self] in self?.loadLocalState() }
             }
 
+            // После создания контейнеров список Docker изменился: обновляем
+            // его до продолжения отложенного запуска, иначе старая запись
+            // (например, снятая при изменении контейнера) перекроет новый Id.
+            let refreshed = try? await client.listContainers(all: true)
             await MainActor.run {
                 guard let self else { return }
                 self.operationBusy = false
                 self.dockerSyncing = false
                 self.operationStage = ""
+                if let refreshed {
+                    self.applyDockerContainers(.success(refreshed), reason: reason)
+                }
                 self.loadLocalState()
                 self.refreshLog()
                 if self.pendingStartContainerID != nil {
                     self.continuePendingStartIfNeeded()
-                } else {
+                } else if refreshed == nil {
                     self.refreshDocker(reason: reason)
                 }
             }

@@ -104,16 +104,24 @@ fill_cache() {
 }
 
 install_to_app() {
-    local rel src dest
+    local rel src dest changed=0
     while IFS= read -r rel; do
         [ -n "$rel" ] || continue
         src="$(cache_path_of "$rel")"
         dest="$APP/$rel"
         [ -f "$src" ] || continue
+        # Не перезаписываем совпадающий файл: сохранённый mtime не даёт
+        # xtool пересобирать бандл из-за «изменившихся» ресурсов движка.
+        if [ -f "$dest" ] && cmp -s "$src" "$dest"; then
+            continue
+        fi
         mkdir -p "$(dirname "$dest")"
         stead_cp "$src" "$dest.tmp.$$"
         mv -f "$dest.tmp.$$" "$dest"
+        changed=1
     done < <(engine_rel)
+    [ "$changed" = 0 ] && info "движок уже на месте"
+    return 0
 }
 
 if [ "${FORCE:-0}" = "1" ] || [ -n "$(cache_missing)" ]; then

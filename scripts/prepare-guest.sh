@@ -86,6 +86,27 @@ mkdir -p "$ROOTFS" "$TMP_OUT"
 ARTIFACTS="guest.img.zlib guest.img.stamp data.img.zlib data.img.map.json images.img.zlib images.img.map.json vmlinuz initramfs-virt"
 
 if [ "${FORCE:-0}" != "1" ] && cache_guest_ready; then
+    # Если в App/Resources уже лежат ровно эти артефакты, не перезаписываем их
+    # и не трогаем mtime: иначе каждая сборка выглядит как изменение ресурсов.
+    out_ready=1
+    for name in $ARTIFACTS; do
+        [ -s "$OUT/$name" ] || { out_ready=0; break; }
+    done
+    if [ "$out_ready" = 1 ] && ! cmp -s "$CACHE/guest.img.stamp" "$OUT/guest.img.stamp"; then
+        out_ready=0
+    fi
+    if [ "$out_ready" = 1 ]; then
+        for name in $ARTIFACTS; do
+            [ "$(stat -c %s "$CACHE/$name")" = "$(stat -c %s "$OUT/$name")" ] || {
+                out_ready=0
+                break
+            }
+        done
+    fi
+    if [ "$out_ready" = 1 ]; then
+        echo "==> гостевой образ готов (свежий, пересборка не нужна)"
+        exit 0
+    fi
     for name in $ARTIFACTS; do
         stead_cp "$CACHE/$name" "$TMP_OUT/$name"
     done
