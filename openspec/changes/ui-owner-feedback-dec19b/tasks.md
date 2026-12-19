@@ -16,5 +16,5 @@
 
 ## 3. Проверка
 
-- [x] 11. `./scripts/ios.sh build` без новых предупреждений, `./scripts/test.sh` — 114 тестов, 0 failures; `ipa` + `./scripts/install.sh` — `Stead 0.5 (717) @ dc29a47`, установка успешна.
+- [x] 11. `./scripts/ios.sh build` без новых предупреждений, `./scripts/test.sh` — 114 тестов, 0 failures; `ipa` + `./scripts/install.sh` — `Stead 0.5 (720) @ 7c23a8f`, установка успешна (binary включает правки до bcd9740).
 - [ ] 12. Проверка на iPhone владельцем (запуск после создания, поиск `it-`, карточка образа с тегами/markdown, имена, светлая тема, glass, вкладки).
