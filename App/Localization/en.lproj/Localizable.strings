@@ -556,3 +556,9 @@
 "папку" = "folder";
 "файл" = "file";
 "ссылка → %@" = "link → %@";
+"неизвестно" = "unknown";
+"Теги" = "Tags";
+"Digest" = "Digest";
+"Загружаю описание…" = "Loading description…";
+"Загружаю теги…" = "Loading tags…";
+"Всего тегов: %d" = "Total tags: %d";

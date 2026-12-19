@@ -404,17 +404,17 @@ enum AppCatalog {
         return entry.names.values.contains { $0.compare(trimmed, options: .caseInsensitive) == .orderedSame }
     }
 
-    /// Человеческое имя: пользовательская метка `stead.name`, иначе
-    /// локализованное встроенное имя популярного образа, иначе имя контейнера.
+    /// Имя приложения: пользовательская метка `stead.name`, иначе имя образа
+    /// (если пусто — имя контейнера). Локализованные «свои» имена каталога
+    /// (`AppCatalog.look.name`) не подставляем — по умолчанию это имя образа.
     static func displayName(name: String, image: String, labels: [String: String]) -> String {
         if let custom = labels[humanNameLabel]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !custom.isEmpty,
            !isBuiltInName(custom, for: image) {
             return custom
         }
-        if let look = look(for: image), !look.name.isEmpty {
-            return look.name
-        }
+        let trimmedImage = image.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedImage.isEmpty { return trimmedImage }
         if !name.isEmpty { return name }
         return image
     }
