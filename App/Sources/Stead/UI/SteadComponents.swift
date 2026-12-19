@@ -302,17 +302,34 @@ extension View {
 struct SearchField: View {
     let placeholder: String
     @Binding var text: String
+    var focus: FocusState<Bool>.Binding? = nil
+
+    @ViewBuilder
+    private var field: some View {
+        if let focus {
+            TextField(
+                "",
+                text: $text,
+                prompt: Text(loc(placeholder)).foregroundStyle(SteadColors.label2)
+            )
+            .focused(focus)
+            .submitLabel(.search)
+            .onSubmit { focus.wrappedValue = false }
+        } else {
+            TextField(
+                "",
+                text: $text,
+                prompt: Text(loc(placeholder)).foregroundStyle(SteadColors.label2)
+            )
+        }
+    }
 
     var body: some View {
         HStack(spacing: 9) {
             Image(systemName: Glyph.search.systemName)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(SteadColors.label2)
-            TextField(
-                "",
-                text: $text,
-                prompt: Text(loc(placeholder)).foregroundStyle(SteadColors.label2)
-            )
+            field
                 .font(.system(size: 16))
                 .foregroundStyle(SteadColors.label)
                 .textInputAutocapitalization(.never)

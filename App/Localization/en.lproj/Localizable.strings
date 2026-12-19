@@ -233,6 +233,7 @@
 "Открыть терминал" = "Open terminal";
 "Открыть файлы" = "Open files";
 "Отмена" = "Cancel";
+"Отменить поиск" = "Cancel search";
 "Относительный вес процессора (docker run --cpu-shares): от 2 до 262144. Больше вес — больше процессорного времени при конкуренции." = "Relative CPU weight (docker run --cpu-shares): 2 to 262144. Higher weight — more CPU time under contention.";
 "Отпечаток" = "Fingerprint";
 "Отправить" = "Send";

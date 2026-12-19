@@ -179,6 +179,8 @@ struct AppsScreen: View {
     var resetToken: Int = 0
     @State private var path: [AppRoute] = []
     @State private var query = ""
+    @FocusState private var searchFocused: Bool
+    @State private var searchFrame: CGRect = .null
     @State private var showPlus = false
     @State private var showScanner = false
     @State private var browser: BrowserTarget?
@@ -329,6 +331,14 @@ struct AppsScreen: View {
             .scrollIndicators(.hidden)
             .safeAreaPadding(.top, 8)
             .steadScreenBackground()
+            .background(
+                OutsideTapDismiss(
+                    isEnabled: tab == .apps && searchFocused,
+                    ignoringFrame: searchFrame
+                ) {
+                    searchFocused = false
+                }
+            )
             .overlay {
                 if showPlus {
                     Color.black.opacity(0.001)
@@ -420,9 +430,13 @@ struct AppsScreen: View {
             .onChange(of: openGroupName) { _, _ in
                 groupOverlayHeight = 0
             }
+            .onChange(of: tab) { _, newValue in
+                if newValue != .apps { searchFocused = false }
+            }
             .onChange(of: resetToken) { _, _ in
                 path.removeAll()
                 query = ""
+                searchFocused = false
                 showPlus = false
                 showScanner = false
                 selection = nil
@@ -571,8 +585,22 @@ struct AppsScreen: View {
     }
 
     private var search: some View {
-        SearchField(placeholder: "Поиск по приложениям", text: $query)
-            .padding(.top, 12)
+        HStack(spacing: 8) {
+            SearchField(placeholder: "Поиск по приложениям", text: $query, focus: $searchFocused)
+            if searchFocused || !query.isEmpty {
+                Button("Отмена") {
+                    query = ""
+                    searchFocused = false
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(SteadColors.blue)
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityLabel("Отменить поиск")
+            }
+        }
+        .padding(.top, 12)
+        .trackSearchRowFrame($searchFrame)
     }
 
     // MARK: - Сетка блоков (правило макета: .bgrid auto-fill minmax(113pt, 1fr),

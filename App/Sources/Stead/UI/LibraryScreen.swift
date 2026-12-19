@@ -19,6 +19,7 @@ struct LibraryScreen: View {
     @State private var selectedRepo: CatalogRepository?
     @State private var sheetBrowser: BrowserTarget?
     @FocusState private var searchFocused: Bool
+    @State private var searchFrame: CGRect = .null
     @State private var sort: LibrarySort = .downloads
     @State private var scrollToTopToken = 0
 
@@ -249,6 +250,14 @@ struct LibraryScreen: View {
             }
             .scrollIndicators(.hidden)
             .steadScreenBackground()
+            .background(
+                OutsideTapDismiss(
+                    isEnabled: tab == .library && searchFocused,
+                    ignoringFrame: searchFrame
+                ) {
+                    searchFocused = false
+                }
+            )
             .id("libraryTop")
             .onChange(of: scrollToTopToken) { _, _ in
                 withAnimation(.easeInOut(duration: 0.2)) {
@@ -365,6 +374,9 @@ struct LibraryScreen: View {
                     await controller.loadCatalog(categoryID: categoryID)
                 }
             }
+            .onChange(of: tab) { _, newValue in
+                if newValue != .library { searchFocused = false }
+            }
             .onChange(of: resetToken) { _, _ in
                 path.removeAll()
                 query = ""
@@ -439,8 +451,10 @@ struct LibraryScreen: View {
                 .foregroundStyle(SteadColors.blue)
                 .buttonStyle(.plain)
                 .fixedSize()
+                .accessibilityLabel("Отменить поиск")
             }
         }
+        .trackSearchRowFrame($searchFrame)
     }
 
     // MARK: Шапка
