@@ -1757,6 +1757,13 @@ final class EngineController: ObservableObject {
             log.debug("контейнеры", "смена группы контейнера \(displayName): \(original.groupID ?? "без группы") → \(target ?? "без группы")")
             refreshLog()
             do {
+                if let info = try? await client.inspectContainer(id: oldDockerID) {
+                    updated.mounts = ContainerVolumeMounts.preservingUnlistedAnonymousVolumes(
+                        existing: updated.mounts,
+                        original: original.mounts,
+                        inspected: info.mounts ?? []
+                    )
+                }
                 try await client.removeContainer(id: oldDockerID, force: true, volumes: false)
             } catch let error as DockerClientError {
                 if case .unexpectedStatus(let code, _) = error, code == 404 {
@@ -2197,9 +2204,18 @@ final class EngineController: ObservableObject {
                 let message = (error as? DockerClientError)?.description ?? error.localizedDescription
                 return "Новая сеть «\(newName)» не создана: \(message)"
             }
+            var carriedMounts: [String: [ContainerMount]] = [:]
             for container in affected {
                 if let id = container.dockerID {
                     do {
+                        if let info = try? await client.inspectContainer(id: id) {
+                            let mounts = ContainerVolumeMounts.preservingUnlistedAnonymousVolumes(
+                                existing: container.mounts,
+                                original: container.mounts,
+                                inspected: info.mounts ?? []
+                            )
+                            if mounts != container.mounts { carriedMounts[container.id] = mounts }
+                        }
                         try await client.removeContainer(id: id, force: true, volumes: false)
                     } catch let error as DockerClientError {
                         if case .unexpectedStatus(let code, _) = error, code == 404 {
@@ -2220,6 +2236,9 @@ final class EngineController: ObservableObject {
                 list[index].dockerID = nil
                 list[index].state = .pending
                 list[index].error = nil
+                if let mounts = carriedMounts[list[index].id] {
+                    list[index].mounts = mounts
+                }
             }
             do {
                 try localStore.saveContainers(list)
@@ -5164,27 +5183,11 @@ final class EngineController: ObservableObject {
     }
 
     nonisolated static func containerMounts(from infos: [DockerContainerInspect.MountInfo]) -> [ContainerMount] {
-        var result: [ContainerMount] = []
-        for info in infos {
-            let destination = (info.destination ?? "").trimmingCharacters(in: .whitespaces)
-            guard !destination.isEmpty else { continue }
-            let name = (info.name ?? "").trimmingCharacters(in: .whitespaces)
-            let source = (info.source ?? "").trimmingCharacters(in: .whitespaces)
-            let volume = !name.isEmpty ? name : source
-            guard !volume.isEmpty else { continue }
-            let readOnly = (info.rw == false) || ((info.mode ?? "").contains("ro"))
-            let mount = ContainerMount(volumeName: volume, containerPath: destination, readOnly: readOnly)
-            if !result.contains(mount) { result.append(mount) }
-        }
-        return result
+        ContainerVolumeMounts.mounts(from: infos)
     }
 
     nonisolated static func namedVolumeMounts(from infos: [DockerContainerInspect.MountInfo]) -> [ContainerMount] {
-        let named = infos.filter { info in
-            let type = (info.type ?? "volume").lowercased()
-            return type == "volume" && !((info.name ?? "").isEmpty)
-        }
-        return containerMounts(from: named)
+        ContainerVolumeMounts.namedVolumeMounts(from: infos)
     }
 
     /// Подхватить контейнер, который есть в Docker, но не имеет локальной
@@ -5419,6 +5422,7 @@ final class EngineController: ObservableObject {
                                 localID: localID,
                                 oldDockerID: oldDockerID,
                                 wasRunning: wasRunning,
+                                previousMounts: original.mounts,
                                 checkImageInDocker: false
                             )
                         } else {
@@ -5484,6 +5488,7 @@ final class EngineController: ObservableObject {
                         localID: localID,
                         oldDockerID: oldDockerID,
                         wasRunning: wasRunning,
+                        previousMounts: original.mounts,
                         checkImageInDocker: imageChanged
                     )
                 } else {
@@ -5504,6 +5509,7 @@ final class EngineController: ObservableObject {
                     localID: localID,
                     oldDockerID: oldDockerID,
                     wasRunning: wasRunning,
+                    previousMounts: original.mounts,
                     checkImageInDocker: imageChanged
                 )
                 return
@@ -5532,6 +5538,7 @@ final class EngineController: ObservableObject {
         localID: String,
         oldDockerID: String,
         wasRunning: Bool,
+        previousMounts: [ContainerMount],
         checkImageInDocker: Bool
     ) {
         operationBusy = true
@@ -5539,18 +5546,31 @@ final class EngineController: ObservableObject {
         let client = dockerClient
         let log = self.log
         let store = localStore
-        let newLocal = updated
+        let previous = previousMounts
         let reference = updated.imageReference
         let ensureImage = checkImageInDocker
         log.debug("контейнеры", "изменение контейнера \(updated.displayName): снимаю старый контейнер \(oldDockerID.prefix(12)) без удаления томов и создаю заново")
         refreshLog()
         Task.detached(priority: .userInitiated) { [weak self] in
+            var newLocal = updated
             var preparingImage = ensureImage
             do {
                 if ensureImage {
                     try await Self.ensureImageInDocker(reference: reference, client: client, log: log)
                 }
                 preparingImage = false
+                // Анонимный том образа (VOLUME в Dockerfile, например
+                // /var/opt/memos у neosmemo/memos) не виден в локальной форме,
+                // если контейнер им не пользовался через приложение. Переносим
+                // его имя из inspect в новую запись до удаления старого
+                // контейнера, иначе Docker при создании заведёт новый пустой том.
+                if let info = try? await client.inspectContainer(id: oldDockerID) {
+                    newLocal.mounts = ContainerVolumeMounts.preservingUnlistedAnonymousVolumes(
+                        existing: newLocal.mounts,
+                        original: previous,
+                        inspected: info.mounts ?? []
+                    )
+                }
                 try await client.removeContainer(id: oldDockerID, force: true, volumes: false)
                 var saved = newLocal
                 saved.dockerID = nil
@@ -6117,6 +6137,16 @@ final class EngineController: ObservableObject {
                     let createdID = id
                     container.state = .created
                     container.error = nil
+                    // Docker мог создать анонимные тома из VOLUME образа
+                    // (например /var/opt/memos у neosmemo/memos). Сохраняем их
+                    // в локальной записи, чтобы том был виден и пережил
+                    // следующее пересоздание контейнера.
+                    if let info = try? await client.inspectContainer(id: createdID) {
+                        container.mounts = ContainerVolumeMounts.fillingMissingVolumeMounts(
+                            existing: container.mounts,
+                            inspected: info.mounts ?? []
+                        )
+                    }
                     try Self.updateContainer(container, in: store)
                     log.debug("контейнеры", "контейнер \(container.displayName) создан в Docker (\(createdID.prefix(12))) и остановлен")
                 } catch {

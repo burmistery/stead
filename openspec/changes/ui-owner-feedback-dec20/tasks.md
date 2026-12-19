@@ -52,3 +52,4 @@
 - [ ] Два приложения с одинаковым именем (создание/переименование/импорт)
 
 - [x] dev: тест удаления группы с участниками и запрет блокирующего ожидания сети в `deleteGroup`/`deleteContainersInBackground` — `SteadCore.GroupRemovalFlow` (локальное снятие группы и участников, фоновая задача удаления сети, в т.ч. на раннем выходе без dockerID), тесты `GroupRemovalFlowTests` (4), `./scripts/test.sh` 136/0.
+- [x] dev: тома из Docker inspect (`containerDockerMounts`/`loadDockerMounts`) и сохранение анонимного тома образа при пересоздании — `SteadCore.ContainerVolumeMounts`, маппинг `MountInfo` → `ContainerMount` (volume name, destination, rw/ro), перенос тома в `recreateEditedContainer`, `setContainerGroup`, `renameGroup`, сохранение созданных томов в `syncWithDocker`; тесты `ContainerVolumeMountsTests` (7), `./scripts/test.sh` 143/0, `./scripts/ios.sh build` ок.
