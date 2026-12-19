@@ -1068,6 +1068,11 @@ final class EngineController: ObservableObject {
     /// пропадали с экрана до включения ВМ.
     private var cachedDockerContainers: [DockerContainer] = []
     private static let cachedDockerContainersKey = "stead.cachedDockerContainers.v1"
+    /// Последний известный список образов Docker: пока ВМ выключена, он
+    /// показывается в «Установленных», чтобы образы, живущие только в Docker
+    /// (например, скачанные гостем), не пропадали до запуска движка.
+    private var cachedDockerImages: [DockerImage] = []
+    private static let cachedDockerImagesKey = "stead.cachedDockerImages.v1"
     private var warnedForwardPorts: Set<Int> = []
     /// Локальный id контейнера, который владелец попросил запустить при
     /// выключенной ВМ: запуск выполнится после готовности Docker и синхронизации.
@@ -1134,6 +1139,7 @@ final class EngineController: ObservableObject {
         }
         sessions = SessionLog.sessions(in: paths.logsDir)
         loadDockerContainerCache()
+        loadDockerImageCache()
         loadLocalState()
         loadLanAccessOverrides()
         refreshRegistryAccounts()
@@ -2565,7 +2571,22 @@ final class EngineController: ObservableObject {
     }
 
     var imageRows: [ImageRow] {
-        CatalogMerge.images(stored: localImages, docker: dockerImages, dockerKnown: dockerImagesKnown)
+        let docker: [DockerImage]
+        let known: Bool
+        if dockerImagesKnown {
+            docker = dockerImages
+            known = true
+        } else if !cachedDockerImages.isEmpty {
+            // Пока Docker ещё не ответил (или ВМ выключена), показываем
+            // последний известный список образов Docker — как и для
+            // контейнеров, чтобы установленные образы не пропадали.
+            docker = cachedDockerImages
+            known = true
+        } else {
+            docker = dockerImages
+            known = false
+        }
+        return CatalogMerge.images(stored: localImages, docker: docker, dockerKnown: known)
     }
 
     var containerRows: [ContainerRow] {
@@ -2715,6 +2736,42 @@ final class EngineController: ObservableObject {
                 }
             )
         }
+    }
+
+    private struct CachedDockerImage: Codable {
+        var references: [String]
+        var id: String
+        var sizeBytes: Int64
+        var created: Int64
+
+        init(_ image: DockerImage) {
+            references = image.references
+            id = image.id
+            sizeBytes = image.sizeBytes
+            created = image.created
+        }
+
+        func dockerImage() -> DockerImage {
+            DockerImage(
+                references: references,
+                id: id,
+                sizeBytes: sizeBytes,
+                created: created
+            )
+        }
+    }
+
+    private func loadDockerImageCache() {
+        guard let data = UserDefaults.standard.data(forKey: Self.cachedDockerImagesKey),
+              let decoded = try? JSONDecoder().decode([CachedDockerImage].self, from: data)
+        else { return }
+        cachedDockerImages = decoded.map { $0.dockerImage() }
+    }
+
+    private func saveDockerImageCache(_ list: [DockerImage]) {
+        cachedDockerImages = list
+        guard let data = try? JSONEncoder().encode(list.map(CachedDockerImage.init)) else { return }
+        UserDefaults.standard.set(data, forKey: Self.cachedDockerImagesKey)
     }
 
     private func loadDockerContainerCache() {
@@ -3105,6 +3162,7 @@ final class EngineController: ObservableObject {
         }
         dockerImages = list
         dockerImagesKnown = true
+        saveDockerImageCache(list)
         let signature = list
             .map { "\($0.id)|\($0.references.sorted().joined(separator: ","))" }
             .sorted()
@@ -4885,6 +4943,7 @@ final class EngineController: ObservableObject {
         dockerImages.removeAll { image in
             image.references.contains { ImageName.same($0, row.reference) }
         }
+        if dockerImagesKnown { saveDockerImageCache(dockerImages) }
         loadLocalState()
         refreshLog()
         return failure

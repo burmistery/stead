@@ -1684,15 +1684,19 @@ struct AppBlockView: View {
 // MARK: - Сеть iPhone
 
 enum DeviceNetwork {
-    /// IPv4-адрес телефона в локальной сети (Wi-Fi) — для адреса приложения.
-    /// Служебные интерфейсы (utun/VPN, сотовый pdp_ip, awdl/llw) пропускаем:
-    /// их адрес недоступен из браузера на телефоне и с других устройств.
+    /// IPv4-адрес телефона в локальной сети (Wi-Fi или режим модема/раздача
+    /// интернета, где адрес живёт на `bridge100`) — для адреса приложения.
+    /// Служебные интерфейсы (utun/VPN, сотовый pdp_ip, awdl/llw, loopback)
+    /// пропускаем: их адрес недоступен из браузера на телефоне и с других
+    /// устройств. `bridge*` не пропускаем: на iPhone раздача интернета
+    /// (Personal Hotspot / USB-модем) — это `bridge100` с адресом 172.20.10.x,
+    /// и это единственный локальный интерфейс без Wi-Fi.
     static func lanAddress() -> String? {
         var candidates: [(name: String, address: String)] = []
         var pointer: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&pointer) == 0, let first = pointer else { return nil }
         defer { freeifaddrs(pointer) }
-        let skipped: Set<String> = ["utun", "ipsec", "ppp", "pdp_ip", "awdl", "llw", "bridge", "lo"]
+        let skipped: Set<String> = ["utun", "ipsec", "ppp", "pdp_ip", "awdl", "llw", "lo"]
         for item in sequence(first: first, next: { $0.pointee.ifa_next }) {
             let flags = Int32(item.pointee.ifa_flags)
             guard let addr = item.pointee.ifa_addr else { continue }
