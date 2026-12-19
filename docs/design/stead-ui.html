@@ -951,6 +951,37 @@ body.light #vfPrompt .vfcard input{background:rgba(0,0,0,.06);color:#111}
 #multiBar button{border:0;border-radius:16px;padding:8px 9px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;background:rgba(255,255,255,.12);color:#fff;flex:1 1 auto;white-space:nowrap}
 #multiBar button.mbdel{background:var(--red);color:#fff}
 #multiBar button.mbdel[disabled]{opacity:.45}
+/* Выбор нескольких установленных образов в Библиотеке */
+#s-library.selmode .scroll{padding-bottom:180px !important}
+#s-library.selmode .card.installed-card{position:relative;padding-left:46px !important;cursor:pointer}
+#s-library.selmode .card.installed-card::before{content:'';position:absolute;left:14px;top:50%;margin-top:-11px;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(0,0,0,.28);box-sizing:border-box;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700;line-height:1;z-index:2}
+#s-library.selmode .card.installed-card.sel::before{content:'✓';background:var(--blue);border-color:#fff}
+#s-library.selmode .card.installed-card.sel{box-shadow:inset 0 0 0 2px var(--blue)}
+#s-library.selmode .card.installed-card .btn{display:none !important}
+#s-library.selmode .card.installed-card *{pointer-events:none}
+#s-library.selmode .card.installed-card{cursor:pointer}
+body.light #s-library.selmode .card.installed-card::before{border-color:rgba(0,0,0,.45);background:rgba(0,0,0,.04)}
+body.light #s-library.selmode .card.installed-card.sel::before{background:var(--blue);border-color:#fff}
+#libMultiBar{position:absolute;left:16px;right:16px;bottom:92px;z-index:35;display:none;align-items:center;gap:7px;padding:9px 10px;border-radius:22px;background:rgba(38,38,42,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 18px 40px rgba(0,0,0,.55),inset 0 0 0 .5px rgba(255,255,255,.12);color:#fff;font-size:13px;font-weight:600}
+#libMultiBar .mbcount{margin-right:auto;white-space:nowrap;font-size:12.5px;padding-left:4px}
+#libMultiBar button{border:0;border-radius:15px;padding:7px 9px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;background:rgba(255,255,255,.12);color:#fff;white-space:nowrap;flex:none}
+#libMultiBar button.mbdel{background:var(--red);color:#fff}
+#libMultiBar button.mbdel[disabled]{opacity:.45}
+body.light #libMultiBar{background:rgba(255,255,255,.96);color:#111;box-shadow:0 18px 40px rgba(0,0,0,.25),inset 0 0 0 .5px rgba(0,0,0,.08)}
+body.light #libMultiBar button{background:rgba(0,0,0,.07);color:#111}
+body.light #libMultiBar button.mbdel{background:var(--red);color:#fff}
+/* Редактируемое поле тега в карточке образа */
+.img-tag-field{display:flex;align-items:center;justify-content:flex-end;gap:3px;flex:1;min-width:0;max-width:215px}
+.img-tag-input{flex:1;min-width:0;width:100%;height:34px;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:var(--label);padding:0 10px;font-family:var(--mono);font-size:13px;outline:none;box-sizing:border-box}
+.img-tag-input:focus{box-shadow:inset 0 0 0 1.5px var(--blue)}
+.img-tag-chev{width:26px;height:34px;flex:none;border:0;background:none;color:var(--blue);display:grid;place-items:center;padding:0;cursor:pointer}
+.img-tag-chev svg{width:16px;height:16px;transform:rotate(90deg)}
+.img-tag-spin{width:14px;height:14px;border-width:2px;border-color:rgba(120,120,128,.3);border-top-color:var(--label);flex:none;margin-right:2px}
+.img-tag-retry{border:0;background:none;color:var(--blue);font-family:inherit;font-size:13px;font-weight:600;padding:4px 2px;cursor:pointer;white-space:nowrap;flex:none}
+.qmenu-loading{display:flex;align-items:center;gap:8px;padding:11px 14px;font-size:13px;color:var(--label2)}
+.qmenu-loading .spin{width:14px;height:14px;border-width:2px;flex:none}
+body.light .img-tag-input{background:rgba(0,0,0,.05)}
+
 .btn[disabled],.btn.is-disabled,[data-goto="sharemenu"].is-disabled{opacity:.42;cursor:not-allowed;pointer-events:none}
 .qmenu button[disabled],.qmenu button.is-disabled{opacity:.42;cursor:not-allowed}
 .adv-select{max-width:180px;font-size:13px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:0;outline:0;font-family:inherit}
@@ -1734,6 +1765,8 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                     <p class="head-sub">Образы — из них вы создаёте свои приложения</p>
                   </div>
                   <div class="head-actions">
+                    <button class="qcancel" id="libSelectBtn" hidden style="padding:4px 2px">Выбрать</button>
+                    <button class="qcancel" id="libSelectCancel" hidden style="padding:4px 2px">Отмена</button>
                     <button class="iconbtn" id="libSortBtn" title="Сортировка: по загрузкам" aria-label="Сортировка"><svg class="ic"><use href="#i-sort"/></svg></button>
                     <button class="iconbtn accent" id="libPlusBtn"><svg class="ic"><use href="#i-plus"/></svg></button>
                   </div>
@@ -1944,7 +1977,12 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
               </div>
               <div id="libInstalledEnd" hidden></div>
             </div>
-            <nav class="tabbar"></nav>
+                        <div id="libMultiBar">
+              <span class="mbcount" id="libMultiCount">Выбрано: 0</span>
+              <button id="libMultiAll">Выделить все</button>
+              <button id="libMultiDel" class="mbdel" disabled>Удалить (0)</button>
+            </div>
+<nav class="tabbar"></nav>
           </section>
 
           <!-- ============ OFFLINE ============ -->
@@ -3084,7 +3122,15 @@ CMD ["python3", "app.py"]</textarea>
               </div>
               <div class="secl">Тег</div>
               <div class="list">
-                <div class="row plain"><span class="k">Тег</span><select class="adv-select" id="imgTagSelect" aria-label="Тег образа"></select></div>
+                <div class="row plain">
+                  <span class="k">Тег</span>
+                  <div class="img-tag-field">
+                    <span class="spin img-tag-spin" id="imgTagSpin" hidden></span>
+                    <input class="img-tag-input" id="imgTagInput" placeholder="latest" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Тег образа">
+                    <button class="img-tag-retry" id="imgTagRetry" type="button" hidden>Повторить</button>
+                    <button class="img-tag-chev" id="imgTagMenuBtn" type="button" title="Список загруженных тегов" aria-label="Список загруженных тегов"><svg class="ic"><use href="#i-chev"/></svg></button>
+                  </div>
+                </div>
               </div>
               <div class="btnrow" id="imgActions" style="margin-top:12px">
                 <button class="btn primary" id="imgCreate"><svg class="ic"><use href="#i-plus"/></svg>Создать приложение</button>
@@ -3619,7 +3665,7 @@ CMD ["python3", "app.py"]</textarea>
     volumes: ["23", "Тома", "Вкладка и корневой заголовок «Тома»; список томов данных: занятое место, к какому приложению подключён. Тап по тому открывает файлы тома. Долгое нажатие — выбрать несколько и удалить. «+» создаёт новый том. Карточка «Хранилище» в настройках остаётся."],
     volfiles: ["", "Том · файлы", "Просмотр файлов тома: хождение по папкам, чтение и правка файлов, создание папок и текстовых файлов, загрузка из iPhone и скачивание."],
     voledit: ["", "Том · файл", "Чтение и редактирование текстового файла с сохранением в том и кнопкой «Скачать в iPhone»."],
-    image: ["", "Образ · описание", "Порядок сверху вниз: (1) родное имя образа с иконкой и бейджами, без размера рядом с именем; (2) выпадающий список тегов (выбранный тег; по умолчанию latest или тег из контекста), длинного списка тегов и «Своего тега» нет; (3) рядом кнопки «Создать приложение» и «Удалить» (destructive, только для установленного образа, с подтверждением); (4) «О образе»: Размер, Слоёв, Digest, Издатель, Загрузок, Звёзд, Обновлён — значения зависят от выбранного тега; (5) «Описание»: отрендеренный markdown (заголовки, абзацы, списки, цитаты, блоки кода, inline-код, жирный/курсив, кликабельные ссылки), без сырых markdown-картинок/бейджей, []() и HTML; ссылка «Открыть на Docker Hub ↗» сразу под блоком «О образе», перед «Описанием». Кнопка «Создать приложение» переносит выбранный `repo:tag` в форму создания. При открытии из строки «Образ» в обзоре приложения пара кнопок «Создать приложение» / «Удалить» скрыта (fromDetail)."],
+    image: ["", "Образ · описание", "Порядок сверху вниз: (1) родное имя образа с иконкой и бейджами, без размера рядом с именем; (2) редактируемое моноширинное поле тега #imgTagInput с кнопкой-шевроном #imgTagMenuBtn (список загруженных тегов; служебные *.sig/*.sbom/*.att/sha256-* скрыты; при загрузке — спиннер, при ошибке — «Повторить»; можно ввести любой тег, даже несуществующий); (3) рядом кнопки «Создать приложение» и «Удалить» (destructive, только для установленного образа, с подтверждением); (4) «О образе»: Размер, Слоёв, Digest, Издатель, Загрузок, Звёзд, Обновлён — значения зависят от выбранного тега; (5) «Описание»: отрендеренный markdown (заголовки, абзацы, списки, цитаты, блоки кода, inline-код, жирный/курсив, кликабельные ссылки), без сырых markdown-картинок/бейджей, []() и HTML; ссылка «Открыть на Docker Hub ↗» сразу под блоком «О образе», перед «Описанием». Кнопка «Создать приложение» переносит введённый `repo:tag` в форму создания, не блокируется загрузкой/ошибкой тегов и не проверяет существование тега; окна «Тега нет в образе» нет. При открытии из строки «Образ» в обзоре приложения пара кнопок «Создать приложение» / «Удалить» скрыта (fromDetail)."],
     portbusy: ["", "Ошибка запуска · порт занят", "Ошибка запуска при занятом порте с кнопкой «Изменить порт»."],
     nospace: ["", "Недостаточно места", "Блокирующая ошибка до старта скачивания при нехватке места на iPhone, переход в «Тома»."],
     ingerror: ["", "Импорт · образ не найден", "Ошибка импорта, когда образа нет локально и скачать его нельзя: переход в Библиотеку или ввод другого образа."],
@@ -4551,6 +4597,81 @@ CMD ["python3", "app.py"]</textarea>
     }
   }
   function sortLibHubCards(){ sortLibCards(); }
+  var libMultiMode = false;
+  function libInstalledCards(){ return Array.prototype.slice.call(document.querySelectorAll('#s-library .card.installed-card')); }
+  function libVisibleInstalledCards(){ return libInstalledCards().filter(function(c){ return !c.hidden && c.style.display !== 'none'; }); }
+  function libSelectedCards(){ return libInstalledCards().filter(function(c){ return c.classList.contains('sel'); }); }
+  function libMultiUpdate(){
+    var sel = libSelectedCards();
+    var vis = libVisibleInstalledCards();
+    var cnt = document.getElementById('libMultiCount'); if (cnt) cnt.textContent = 'Выбрано: ' + sel.length;
+    var allBtn = document.getElementById('libMultiAll');
+    if (allBtn) allBtn.textContent = (vis.length && vis.every(function(c){ return c.classList.contains('sel'); })) ? 'Снять выбор' : 'Выделить все';
+    var delBtn = document.getElementById('libMultiDel');
+    if (delBtn){ delBtn.textContent = 'Удалить (' + sel.length + ')'; delBtn.disabled = !sel.length; }
+    var bar = document.getElementById('libMultiBar'); if (bar) bar.style.display = libMultiMode ? 'flex' : 'none';
+  }
+  function syncLibMultiHeader(){
+    var scr = document.getElementById('s-library'); if (!scr) return;
+    var sw = document.getElementById('libInstalledSwitch');
+    var installedOnly = !!(sw && sw.classList.contains('on'));
+    var selectBtn = document.getElementById('libSelectBtn'), cancelBtn = document.getElementById('libSelectCancel');
+    var sortBtn = document.getElementById('libSortBtn'), plusBtn = document.getElementById('libPlusBtn');
+    if (libMultiMode){
+      scr.classList.add('selmode');
+      if (selectBtn) selectBtn.hidden = true;
+      if (cancelBtn) cancelBtn.hidden = false;
+      if (sortBtn) sortBtn.style.display = 'none';
+      if (plusBtn) plusBtn.style.display = 'none';
+    } else {
+      scr.classList.remove('selmode');
+      if (selectBtn) selectBtn.hidden = !(installedOnly && libVisibleInstalledCards().length > 0);
+      if (cancelBtn) cancelBtn.hidden = true;
+      if (sortBtn) sortBtn.style.display = '';
+      if (plusBtn) plusBtn.style.display = '';
+    }
+    libMultiUpdate();
+  }
+  function enterLibMultiMode(key, tag){
+    libMultiMode = true;
+    libInstalledCards().forEach(function(c){ c.classList.remove('sel'); });
+    if (key){
+      var cards = libInstalledCards();
+      var target = cards.filter(function(c){ return c.getAttribute('data-image-detail') === key && (!tag || c.getAttribute('data-tag') === tag); })[0]
+        || cards.filter(function(c){ return c.getAttribute('data-image-detail') === key; })[0];
+      if (target) target.classList.add('sel');
+    }
+    syncLibMultiHeader();
+  }
+  function exitLibMultiMode(){
+    libMultiMode = false;
+    libInstalledCards().forEach(function(c){ c.classList.remove('sel'); });
+    syncLibMultiHeader();
+  }
+  (function initLibMulti(){
+    var selectBtn = document.getElementById('libSelectBtn');
+    var cancelBtn = document.getElementById('libSelectCancel');
+    var allBtn = document.getElementById('libMultiAll');
+    var delBtn = document.getElementById('libMultiDel');
+    if (selectBtn) selectBtn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); enterLibMultiMode(null, null); });
+    if (cancelBtn) cancelBtn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); exitLibMultiMode(); });
+    if (allBtn) allBtn.addEventListener('click', function(e){
+      e.preventDefault(); e.stopPropagation();
+      var vis = libVisibleInstalledCards();
+      var all = vis.length && vis.every(function(c){ return c.classList.contains('sel'); });
+      vis.forEach(function(c){ c.classList.toggle('sel', !all); });
+      libMultiUpdate();
+    });
+    if (delBtn) delBtn.addEventListener('click', function(e){
+      e.preventDefault(); e.stopPropagation();
+      var sel = libSelectedCards(); if (!sel.length) return;
+      pendingImgDel = sel.slice(); pendingImgCtx = 'libmulti';
+      setText('imageDelTitle', 'Удалить выбранное?');
+      setText('imageDelText', 'Приложения, созданные из образов, останутся. Образы можно скачать заново.');
+      var cb = document.getElementById('imageDelConfirm'); if (cb) cb.textContent = 'Удалить (' + sel.length + ')';
+      var m = document.getElementById('imageDelModal'); if (m) m.style.display = 'flex';
+    });
+  })();
   function updateLibCatsVisibility(){
     var instSw = document.getElementById('libInstalledSwitch');
     var installedOnly = !!(instSw && instSw.classList.contains('on'));
@@ -4590,6 +4711,7 @@ CMD ["python3", "app.py"]</textarea>
         empty.hidden = instVisible !== 0;
       }
       if (clr) clr.hidden = !(inp && inp.value.length);
+      syncLibMultiHeader();
       return;
     }
     hubCards.forEach(function(c){
@@ -4643,6 +4765,7 @@ CMD ["python3", "app.py"]</textarea>
       }
     }
     if (clr) clr.hidden = !(inp && inp.value.length);
+    syncLibMultiHeader();
   }
   function enterLibSearch(){
     if (libSearchMode) return;
@@ -5481,6 +5604,19 @@ CMD ["python3", "app.py"]</textarea>
   var imageDelConfirm = document.getElementById('imageDelConfirm');
   if (imageDelConfirm) imageDelConfirm.addEventListener('click', function(){
     var modal = document.getElementById('imageDelModal'); if (modal) modal.style.display = 'none';
+    if (pendingImgCtx === 'libmulti'){
+      var nLib = pendingImgDel.length;
+      pendingImgDel.forEach(function(i){ i.remove(); });
+      pendingImgDel = [];
+      pendingImgCtx = null;
+      var cbLib = document.getElementById('imageDelConfirm'); if (cbLib) cbLib.textContent = 'Удалить образ и приложения';
+      setText('imageDelTitle', 'Удалить образ?');
+      exitLibMultiMode();
+      var linp3 = document.getElementById('libqinput');
+      filterLib(linp3 ? linp3.value : '');
+      showToast(nLib > 1 ? 'Удалено: ' + nLib : 'Образ удалён');
+      return;
+    }
     if (pendingImgCtx === 'imagecard'){
       pendingImgCtx = null;
       var cbImg = document.getElementById('imageDelConfirm'); if (cbImg) cbImg.textContent = 'Удалить образ и приложения';
@@ -5506,6 +5642,7 @@ CMD ["python3", "app.py"]</textarea>
       sw.classList.toggle('on');
       if (sw.id === 'libInstalledSwitch'){
         var linp2 = document.getElementById('libqinput');
+        if (!sw.classList.contains('on') && libMultiMode) exitLibMultiMode();
         filterLib(linp2 ? linp2.value : '');
         showToast(sw.classList.contains('on') ? 'Только установленные' : 'Показаны все образы');
         return;
@@ -5844,6 +5981,18 @@ CMD ["python3", "app.py"]</textarea>
       closeQuick();
       showToast(el.getAttribute('data-format') === 'zip' ? 'Системный лист iOS · журнал в ZIP' : 'Системный лист iOS · журнал текстом');
     }
+    else if (a === 'image-tag-pick'){
+      closeQuick();
+      var pickTag = el.getAttribute('data-tag') || '';
+      var pickInp = document.getElementById('imgTagInput');
+      if (pickInp) pickInp.value = pickTag;
+      applyImageTagFields(currentImage, pickTag);
+    }
+    else if (a === 'image-tags-retry'){
+      closeQuick();
+      if (currentImage) imgTagsCache[currentImage] = 1;
+      startImageTagsLoad(currentImage);
+    }
     else if (a === 'lib-image-download'){
       closeQuick();
       var dlKey = el.getAttribute('data-image-key') || '';
@@ -5866,6 +6015,16 @@ CMD ["python3", "app.py"]</textarea>
       var cTag = el.getAttribute('data-image-tag') || 'latest';
       setCreateImage(cKey, cTag);
       go('create');
+    }
+    else if (a === 'lib-image-multi'){
+      closeQuick();
+      var mk = el.getAttribute('data-image-key') || '';
+      var mt = el.getAttribute('data-image-tag') || '';
+      if (typeof exitLibSearch === 'function') exitLibSearch();
+      var msw = document.getElementById('libInstalledSwitch'); if (msw) msw.classList.add('on');
+      filterLib('');
+      enterLibMultiMode(mk, mt);
+      showToast('Режим выбора');
     }
     else if (a === 'lib-image-delete'){
       closeQuick();
@@ -6851,7 +7010,7 @@ CMD ["python3", "app.py"]</textarea>
       desc: '# Nextcloud\n\nSelf-hosted **productivity platform**: files, photos, calendars and contacts.\n\n> Runs as a single web container; attach a persistent volume for user data.\n\n## Exposed ports\n\n- `80/tcp` — HTTP web interface\n- `443/tcp` — HTTPS (when configured)\n\n## Volumes\n\n- `/var/www/html` — application files and persistent user data\n\n## Environment variables\n\n- `NEXTCLOUD_ADMIN_USER` — administrator username\n- `NEXTCLOUD_ADMIN_PASSWORD` — administrator password\n- `NEXTCLOUD_TRUSTED_DOMAINS` — trusted domains for reverse proxies\n\n## Quick start\n\n```sh\ncd /var/www/html && php occ status\n```\n\n[Documentation](https://hub.docker.com/_/nextcloud)\n\n[![Nextcloud](https://img.shields.io/badge/nextcloud-official-brightgreen)](https://hub.docker.com/_/nextcloud)' },
     portainer: { head: 'Portainer CE', defTag: 'latest', tags: ['latest', '2.21', 'lts'], size: '85 МБ', layers: '6', pulls: '1,1 млрд', stars: '9,4 тыс.', updated: '2 дня назад', docs: 'https://hub.docker.com/r/portainer/portainer-ce',
       desc: 'Portainer CE is a lightweight management UI for containers, images, volumes and networks.\n\nExposed ports\n8000/tcp — Edge agent tunnel\n9000/tcp — HTTP management interface\n9443/tcp — HTTPS management interface\n\nVolumes\n/var/run/docker.sock — Docker socket (mounted into the container)\n/data — Portainer configuration and database\n\nEnvironment variables\n--admin-password — optional password hash for the initial admin user\n\nUsage: publish 9000/tcp (or 9443/tcp) and mount /var/run/docker.sock plus /data.' },
-    nginx: { head: 'nginx', defTag: '1.27', tags: ['1.27', '1.26', 'alpine', 'latest'], size: '61 МБ', layers: '8', pulls: '10 млрд', stars: '21,4 тыс.', updated: '5 дней назад', docs: 'https://hub.docker.com/_/nginx',
+    nginx: { head: 'nginx', defTag: '1.27', tags: ['1.27', '1.26', '1.27.sig', '1.27.sbom', '1.27.att', 'sha256-9f3c2a1b', 'alpine', 'latest'], size: '61 МБ', layers: '8', pulls: '10 млрд', stars: '21,4 тыс.', updated: '5 дней назад', docs: 'https://hub.docker.com/_/nginx',
       desc: '# nginx\n\nOfficial **high-performance** HTTP server, reverse proxy and mail proxy.\n\n## Exposed ports\n\n- `80/tcp` — HTTP\n- `443/tcp` — HTTPS\n\n## Volumes\n\n- `/usr/share/nginx/html` — static web content\n- `/etc/nginx/conf.d` — custom configuration\n\n## Quick start\n\n```sh\nnginx -g \'daemon off;\'\n```\n\n[Documentation](https://hub.docker.com/_/nginx)\n\n[![nginx](https://img.shields.io/badge/nginx-official-brightgreen)](https://hub.docker.com/_/nginx)' },
     alpine: { head: 'Alpine Linux', defTag: '3.20', tags: ['3.20', '3.19', 'latest'], size: '8 МБ', layers: '1', pulls: '10 млрд', stars: '18,2 тыс.', updated: '6 дней назад', docs: 'https://hub.docker.com/_/alpine',
       desc: 'Alpine Linux is a small, security-oriented Linux distribution based on musl libc and BusyBox.\n\nExposed ports\nNone by default\n\nVolumes\nNone by default\n\nEnvironment variables\nNo special environment variables are required\n\nUsage: use alpine:3.20 as a minimal base for shells, scripts and small services.' },
@@ -6867,7 +7026,7 @@ CMD ["python3", "app.py"]</textarea>
       desc: 'Traefik is an official image of the cloud-native application proxy that routes HTTP and TCP traffic and issues certificates.\n\nExposed ports\n80/tcp — HTTP entrypoint\n443/tcp — HTTPS entrypoint\n8080/tcp — dashboard and API\n\nVolumes\n/traefik — configuration file and dynamic providers\n\nUsage: mount /traefik or pass --providers.docker to route traffic to other containers on the same network.' },
     'corentinth/it-tools': { head: 'it-tools', defTag: 'latest', tags: ['latest', '2.1', '1.9'], size: '18 МБ', layers: '3', pulls: '8 млн', stars: '24 тыс.', updated: 'вчера', docs: 'https://hub.docker.com/r/corentinth/it-tools',
       desc: '# it-tools\n\nCollection of **handy developer utilities** in one web app.\n\n## Features\n\n- Converters, encoders and formatters\n- Hash, UUID and token generators\n- Network and text tools\n\n## Quick start\n\n```sh\nserve the static bundle on port 80\n```\n\n[Documentation](https://hub.docker.com/r/corentinth/it-tools)' },
-    'my-tool': { head: 'My Tool', defTag: '1.0', tags: ['1.0', 'latest'], size: '24 МБ', layers: '2', pulls: '—', stars: '—', updated: 'локальный образ', docs: 'https://hub.docker.com',
+    'my-tool': { head: 'My Tool', defTag: '1.0', tagsError: true, tags: ['1.0', 'latest'], size: '24 МБ', layers: '2', pulls: '—', stars: '—', updated: 'локальный образ', docs: 'https://hub.docker.com',
       desc: 'My Tool is a locally loaded image that is not present on Docker Hub.\n\nExposed ports\n8080/tcp — HTTP interface\n\nVolumes\n/data — persistent application data\n\nEnvironment variables\nAPP_MODE — application mode (prod or dev)\n\nUsage: run the image with port 8080 and mount /data to keep data between restarts.' },
     legacy: { head: 'Legacy Admin', defTag: '1.0', tags: ['1.0'], size: '220 МБ', layers: '5', pulls: '2 млн', stars: '12', updated: '2 года назад', platform: 'linux/amd64', docs: 'https://hub.docker.com',
       desc: 'Legacy Admin is an older management panel image.\n\nExposed ports\n8080/tcp — HTTP management interface\n\nVolumes\n/opt/legacy-admin/data — application data and settings\n\nEnvironment variables\nADMIN_USER — default administrator login\nADMIN_PASSWORD — default administrator password\n\nUsage: this image is built for linux/amd64 only and will not run on an iPhone without an arm64 build.' }
@@ -6982,6 +7141,78 @@ CMD ["python3", "app.py"]</textarea>
     python:['g-orange','i-term'], traefik:['g-teal','i-globe'], 'portainer/portainer-ce':['g-purple','i-box'],
     'minio/minio':['g-teal','i-folder'], 'corentinth/it-tools':['g-teal','i-grid'], 'my-tool':['g-teal','i-term'], legacy:['g-gray','i-box']
   };
+  var imgTagsList = [];
+  var imgTagsLoading = false;
+  var imgTagsError = false;
+  var imgTagLoadSeq = 0;
+  var imgTagsCache = {};
+  function isServiceImageTag(t){ return /\.(sig|sbom|att)$/i.test(String(t)) || /^sha256-/i.test(String(t)); }
+  function imgInfoFor(key){
+    var info = IMG_INFO[key] || IMG_INFO[IMAGE_ALIASES[key]] || IMG_INFO[(IMAGE_ALIASES[key] || '')];
+    if (!info) info = { head: key, defTag: 'latest', tags: ['latest'], size: '—', layers: '—', pulls: '—', stars: '—', updated: '—', docs: 'https://hub.docker.com', desc: 'Image description from Docker Hub.' };
+    return info;
+  }
+  function applyImageTagFields(key, tag){
+    var eff = String(tag == null ? '' : tag).trim() || 'latest';
+    currentTag = eff;
+    setText('imgFull', key + ':' + eff);
+    var meta = imageTagMeta(key, eff);
+    setText('imgSize', meta.size);
+    setText('imgLayers', meta.layers);
+    setText('imgDigest', meta.digest);
+    setText('imgUpdated', meta.updated);
+  }
+  function startImageTagsLoad(key){
+    var info = IMG_INFO[key] || IMG_INFO[IMAGE_ALIASES[key]] || null;
+    var spin = document.getElementById('imgTagSpin');
+    var retry = document.getElementById('imgTagRetry');
+    var menuBtn = document.getElementById('imgTagMenuBtn');
+    var seq = ++imgTagLoadSeq;
+    imgTagsLoading = true; imgTagsError = false; imgTagsList = [];
+    if (spin) spin.hidden = false;
+    if (retry) retry.hidden = true;
+    if (menuBtn) menuBtn.hidden = false;
+    var willFail = !!(info && info.tagsError && !imgTagsCache[key]);
+    setTimeout(function(){
+      if (seq !== imgTagLoadSeq) return;
+      imgTagsLoading = false;
+      if (spin) spin.hidden = true;
+      if (willFail){
+        imgTagsError = true;
+        imgTagsList = [];
+        if (retry) retry.hidden = false;
+        if (menuBtn) menuBtn.hidden = true;
+      } else {
+        imgTagsError = false;
+        if (info && info.tagsError) imgTagsCache[key] = 1;
+        var tags = (info && info.tags) || ['latest'];
+        imgTagsList = tags.filter(function(t){ return !isServiceImageTag(t); });
+        if (retry) retry.hidden = true;
+        if (menuBtn) menuBtn.hidden = false;
+      }
+    }, 280);
+  }
+  function openImageTagMenu(){
+    var btn = document.getElementById('imgTagMenuBtn');
+    if (!btn) return;
+    var rect = btn.getBoundingClientRect();
+    if (imgTagsLoading){
+      showMenuAt(rect, '<div class="qhead">Теги образа</div><div class="qmenu-loading"><span class="spin"></span>Загружаю теги…</div>', 224);
+      return;
+    }
+    if (imgTagsError){
+      showMenuAt(rect, '<div class="qhead">Теги образа</div><button data-act="image-tags-retry">Повторить</button>', 224);
+      return;
+    }
+    var list = imgTagsList && imgTagsList.length ? imgTagsList : ['latest'];
+    var inp = document.getElementById('imgTagInput');
+    var cur = inp ? inp.value : '';
+    var html = '<div class="qhead">Теги образа</div>';
+    list.forEach(function(t){
+      html += '<button data-act="image-tag-pick" data-tag="' + libMenuEsc(t) + '"' + (t === cur ? ' style="color:var(--blue)"' : '') + '>' + libMenuEsc(t) + '</button>';
+    });
+    showMenuAt(rect, html, 224);
+  }
   function openImageDetail(key, tag, fromDetail){
     imageFromDetail = !!fromDetail;
     var info = IMG_INFO[key] || IMG_INFO[IMAGE_ALIASES[key]] || IMG_INFO[(IMAGE_ALIASES[key] || '')];
@@ -6990,11 +7221,9 @@ CMD ["python3", "app.py"]</textarea>
       if (info.tags && info.tags.indexOf('latest') >= 0) tag = 'latest';
       else tag = info.defTag || (info.tags && info.tags[0]) || 'latest';
     }
-    if (info.tags && info.tags.indexOf(tag) < 0) tag = info.tags[0] || tag;
     currentImage = key; currentTag = tag;
     var native = key.split('/').pop();
     var full = key + ':' + tag;
-    var meta = imageTagMeta(key, tag);
     setText('imgTitle', native);
     setText('imgHead', native);
     setText('imgFull', full);
@@ -7010,21 +7239,13 @@ CMD ["python3", "app.py"]</textarea>
     if (INSTALLED_IMAGES[key]) badges.push('<span class="pbadge ok">Установлен</span>');
     var badgesEl = document.getElementById('imgBadges');
     if (badgesEl) badgesEl.innerHTML = badges.join('');
-    var sel = document.getElementById('imgTagSelect');
-    if (sel){
-      sel.innerHTML = '';
-      (info.tags || ['latest']).forEach(function(t){
-        var o = document.createElement('option'); o.value = t; o.textContent = t; if (t === tag) o.selected = true; sel.appendChild(o);
-      });
-      sel.value = tag;
-    }
-    setText('imgSize', meta.size);
-    setText('imgLayers', meta.layers);
-    setText('imgDigest', meta.digest);
+    var tagInp = document.getElementById('imgTagInput');
+    if (tagInp) tagInp.value = tag;
+    applyImageTagFields(key, tag);
+    startImageTagsLoad(key);
     setText('imgPublisher', info.publisher || (key.indexOf('/') >= 0 ? key.split('/')[0] : 'library'));
     setText('imgPulls', info.pulls || '—');
     setText('imgStars', info.stars || '—');
-    setText('imgUpdated', meta.updated);
     var descEl = document.getElementById('imgDesc');
     if (descEl) descEl.innerHTML = renderMarkdown(info.desc || '');
     var actions = document.getElementById('imgActions');
@@ -7067,14 +7288,25 @@ CMD ["python3", "app.py"]</textarea>
   });
   var imageScreen = document.getElementById('s-image');
   if (imageScreen){
-    var imgTagSel = document.getElementById('imgTagSelect');
-    if (imgTagSel) imgTagSel.addEventListener('change', function(){
-      openImageDetail(currentImage, imgTagSel.value, imageFromDetail);
+    var imgTagInput = document.getElementById('imgTagInput');
+    if (imgTagInput) imgTagInput.addEventListener('input', function(){
+      applyImageTagFields(currentImage, imgTagInput.value);
+    });
+    var imgTagMenuBtn = document.getElementById('imgTagMenuBtn');
+    if (imgTagMenuBtn) imgTagMenuBtn.addEventListener('click', function(e){
+      e.preventDefault(); e.stopPropagation();
+      openImageTagMenu();
+    });
+    var imgTagRetry = document.getElementById('imgTagRetry');
+    if (imgTagRetry) imgTagRetry.addEventListener('click', function(e){
+      e.preventDefault(); e.stopPropagation();
+      if (currentImage) imgTagsCache[currentImage] = 1;
+      startImageTagsLoad(currentImage);
     });
     var imgCreateBtn = document.getElementById('imgCreate');
     if (imgCreateBtn) imgCreateBtn.addEventListener('click', function(){
-      var sel = document.getElementById('imgTagSelect');
-      var tag = (sel && sel.value) || currentTag;
+      var inpEl = document.getElementById('imgTagInput');
+      var tag = ((inpEl && inpEl.value.trim()) || currentTag || 'latest');
       setCreateImage(currentImage, tag);
       go('create');
     });
@@ -7150,6 +7382,12 @@ CMD ["python3", "app.py"]</textarea>
       e.preventDefault();
       return;
     }
+    if (libMultiMode && e.target.closest && e.target.closest('#s-library .card.installed-card')){
+      e.stopPropagation(); e.preventDefault();
+      e.target.closest('#s-library .card.installed-card').classList.toggle('sel');
+      libMultiUpdate();
+      return;
+    }
     var lcq = e.target.closest && e.target.closest('#libCreateFromQuery');
     if (lcq){
       e.stopPropagation();
@@ -7203,6 +7441,7 @@ CMD ["python3", "app.py"]</textarea>
     }
     html += '<button data-act="lib-image-create" data-image-key="' + ek + '" data-image-tag="' + et + '">Создать приложение <svg class="ic"><use href="#i-plus"/></svg></button>';
     if (installed){
+      html += '<button data-act="lib-image-multi" data-image-key="' + ek + '" data-image-tag="' + et + '">Выбрать несколько <svg class="ic"><use href="#i-check"/></svg></button>';
       html += '<button class="red" data-act="lib-image-delete" data-image-key="' + ek + '" data-image-tag="' + et + '">Удалить <svg class="ic"><use href="#i-trash"/></svg></button>';
     }
     var rect = (typeof x === 'number' && typeof y === 'number' && (x || y))
@@ -7212,6 +7451,7 @@ CMD ["python3", "app.py"]</textarea>
     showMenuAt(rect, html, 248);
   }
   document.addEventListener('pointerdown', function(e){
+    if (libMultiMode) return;
     var card = e.target.closest && e.target.closest('#s-library .card[data-image-detail]');
     if (!card || (e.button && e.button !== 0)) return;
     if (e.target.closest && e.target.closest('button,input,select,textarea')) return;
@@ -7238,6 +7478,7 @@ CMD ["python3", "app.py"]</textarea>
     });
   });
   document.addEventListener('contextmenu', function(e){
+    if (libMultiMode) return;
     var card = e.target.closest && e.target.closest('#s-library .card[data-image-detail]');
     if (!card) return;
     e.preventDefault();
