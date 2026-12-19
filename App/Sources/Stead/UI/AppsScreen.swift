@@ -196,6 +196,8 @@ struct AppsScreen: View {
     @State private var pendingDeleteApp: AppItem?
     @State private var pendingDeleteGroup: LocalGroup?
     @State private var pendingDeleteSelection = false
+    @State private var stoppingIDs: Set<String> = []
+    @State private var togglingGroups: Set<String> = []
     @Namespace private var gridNS
 
     private func groupKey(_ group: LocalGroup) -> String { "group:\(group.name)" }
@@ -677,7 +679,8 @@ struct AppsScreen: View {
                     onOpenDetail: { path.append(.detail(item.id)) },
                     onToggle: { toggle(item) },
                     onOpenBrowser: { openBrowser(item) },
-                    isDropTarget: dropTarget == "app-\(item.id)"
+                    isDropTarget: dropTarget == "app-\(item.id)",
+                    isStopping: stoppingIDs.contains(item.id)
                 )
                 Button {
                     path.append(.detail(item.id))
@@ -750,7 +753,8 @@ struct AppsScreen: View {
                         openGroupName = group.name
                     },
                     onToggle: { toggleGroup(group, members: members) },
-                    isDropTarget: dropTarget == "group-\(group.name)"
+                    isDropTarget: dropTarget == "group-\(group.name)",
+                    isBusy: togglingGroups.contains(group.name)
                 )
                 Button {
                     groupOverlayHeight = 0
@@ -796,21 +800,26 @@ struct AppsScreen: View {
 
     @ViewBuilder
     private func appMenu(_ item: AppItem) -> some View {
-        if item.isRunning || controller.isStartingContainer(item.row), item.webPort != nil {
+        let starting = controller.isStartingContainer(item.row)
+        let stopping = stoppingIDs.contains(item.id)
+        let busy = starting || stopping
+        if item.isRunning || starting, item.webPort != nil {
             Button {
                 openBrowser(item)
             } label: {
                 Label("Открыть в браузере", systemImage: Glyph.arrowNE.systemName)
             }
+            .disabled(busy)
         }
-        let stopMode = item.isRunning || controller.isStartingContainer(item.row)
+        let stopMode = item.isRunning && !starting
         Button {
             toggle(item)
         } label: {
-            Label(loc(stopMode ? "Остановить" : "Запустить"),
+            Label(loc(busy ? (starting ? "Запускается…" : "Останавливается…")
+                           : (stopMode ? "Остановить" : "Запустить")),
                   systemImage: stopMode ? Glyph.stop.systemName : Glyph.play.systemName)
         }
-        .disabled(stopMode ? !(controller.canStopContainer(item.row) || controller.isStartingContainer(item.row)) : !controller.uiCanStartContainer(item.row))
+        .disabled(busy || (stopMode ? !controller.canStopContainer(item.row) : !controller.uiCanStartContainer(item.row)))
         Button {
             path.append(.terminal(item.id))
         } label: {
@@ -882,7 +891,7 @@ struct AppsScreen: View {
             Label(loc(anyRunning ? "Остановить группу" : "Запустить группу"),
                   systemImage: anyRunning ? Glyph.stop.systemName : Glyph.play.systemName)
         }
-        .disabled(members.isEmpty || !controller.canLocalOperate)
+        .disabled(togglingGroups.contains(group.name) || members.isEmpty || !controller.canLocalOperate)
         Button {
             groupOverlayHeight = 0
             openGroupName = group.name
@@ -1365,14 +1374,42 @@ struct AppsScreen: View {
     // MARK: - Действия
 
     private func toggle(_ item: AppItem) {
-        if item.isRunning || controller.isStartingContainer(item.row) {
+        // Пока идёт запуск или остановка, кнопка неактивна; повторные нажатия
+        // не должны отменять/дублировать операцию.
+        if controller.isStartingContainer(item.row) || stoppingIDs.contains(item.id) { return }
+        if item.isRunning {
+            guard controller.canStopContainer(item.row) else { return }
+            stoppingIDs.insert(item.id)
+            Haptics.tap()
             controller.stopContainer(item.row)
+            clearStoppingSoon(item)
         } else {
+            guard controller.uiCanStartContainer(item.row) else { return }
+            Haptics.tap()
             controller.startContainer(item.row)
         }
     }
 
+    /// Снять признак остановки, когда контейнер реально остановился (или
+    /// операция завершилась ошибкой/истёк таймаут, чтобы кнопка не залипла).
+    private func clearStoppingSoon(_ item: AppItem) {
+        let id = item.id
+        Task { @MainActor in
+            for _ in 0..<30 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                let row = controller.containerRows.first { $0.id == id }
+                let stillRunning = row.map { controller.appItem(for: $0).isRunning } ?? false
+                if !stillRunning { break }
+                if let error = controller.operationError, !error.isEmpty { break }
+            }
+            stoppingIDs.remove(id)
+        }
+    }
+
     private func toggleGroup(_ group: LocalGroup, members: [AppItem]) {
+        guard !togglingGroups.contains(group.name) else { return }
+        togglingGroups.insert(group.name)
+        Haptics.tap()
         Task { @MainActor in
             let anyRunning = members.contains { $0.isRunning }
             let error: String?
@@ -1381,6 +1418,7 @@ struct AppsScreen: View {
             } else {
                 error = await controller.startGroup(group)
             }
+            togglingGroups.remove(group.name)
             if let error, !error.isEmpty { showToast(error) }
         }
     }
@@ -1452,11 +1490,22 @@ struct AppBlockView: View {
     var selectionMode = false
     var isDropTarget = false
     var groupMode = false
+    var isStopping = false
 
     @EnvironmentObject private var controller: EngineController
     @StateObject private var icons = RemoteIconStore.shared
 
     private var tintColor: Color { item.tint.blockColor }
+
+    /// Запуск или остановка прямо сейчас: кнопка питания показывает
+    /// спиннер и неактивна, чтобы повторные нажатия не слались в движок.
+    private var transitioning: Bool {
+        controller.isStartingContainer(item.row) || isStopping
+    }
+
+    private var isStarting: Bool {
+        controller.isStartingContainer(item.row)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -1498,8 +1547,9 @@ struct AppBlockView: View {
                     .accessibilityLabel(item.displayName)
                     Button(action: onOpenDetail) {
                         StatusDot(
-                            state: item.isRunning ? .ok
-                                : ((controller.isStartingContainer(item.row) || controller.isImageDownloading(for: item.row)) ? .busy : .off),
+                            state: transitioning ? .busy
+                                : (item.isRunning ? .ok
+                                   : (controller.isImageDownloading(for: item.row) ? .busy : .off)),
                             size: 11
                         )
                     }
@@ -1514,13 +1564,16 @@ struct AppBlockView: View {
                     if groupMode {
                         blockDash(size: s)
                     } else {
-                        let stopMode = item.isRunning || controller.isStartingContainer(item.row)
+                        let stopMode = item.isRunning && !isStarting
                         blockButton(
                             glyph: stopMode ? .stop : .play,
-                            enabled: canToggle,
+                            enabled: canToggle && !transitioning,
                             size: s,
-                            label: stopMode ? "Остановить" : "Запустить",
-                            action: onToggle
+                            label: transitioning
+                                ? (isStarting ? "Запускается…" : "Останавливается…")
+                                : (stopMode ? "Остановить" : "Запустить"),
+                            action: onToggle,
+                            busy: transitioning
                         )
                     }
                     blockButton(
@@ -1567,15 +1620,15 @@ struct AppBlockView: View {
     }
 
     private var canToggle: Bool {
-        if selectionMode { return false }
-        if item.isRunning || controller.isStartingContainer(item.row) {
-            return controller.canStopContainer(item.row) || controller.isStartingContainer(item.row)
+        if selectionMode || transitioning { return false }
+        if item.isRunning {
+            return controller.canStopContainer(item.row) && !isStopping
         }
         return controller.uiCanStartContainer(item.row)
     }
 
     private var canOpenBrowser: Bool {
-        !selectionMode && item.isRunning && item.webPort != nil
+        !selectionMode && item.isRunning && item.webPort != nil && !transitioning
     }
 
     @ViewBuilder
@@ -1593,14 +1646,21 @@ struct AppBlockView: View {
         .accessibilityLabel("Управляется группой")
     }
 
-    private func blockButton(glyph: Glyph, enabled: Bool, size s: CGFloat, label: String, action: @escaping () -> Void, divider: Bool = false, glyphScale: CGFloat = 0.42) -> some View {
+    private func blockButton(glyph: Glyph, enabled: Bool, size s: CGFloat, label: String, action: @escaping () -> Void, divider: Bool = false, glyphScale: CGFloat = 0.42, busy: Bool = false) -> some View {
         Button(action: action) {
             ZStack {
                 Rectangle()
                     .fill(Color.black.opacity(enabled ? 0.5 : 0.42))
-                Image(systemName: glyph.systemName)
-                    .font(.system(size: s * 0.4 * glyphScale, weight: .bold))
-                    .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.25))
+                if busy {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(.white)
+                        .scaleEffect(max(0.7, s / 140))
+                } else {
+                    Image(systemName: glyph.systemName)
+                        .font(.system(size: s * 0.4 * glyphScale, weight: .bold))
+                        .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.25))
+                }
             }
             .overlay(alignment: .top) {
                 Rectangle().fill(Color.white.opacity(0.16)).frame(height: 0.5)

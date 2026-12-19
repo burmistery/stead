@@ -45,6 +45,7 @@ struct GroupBlockView: View {
     let onOpen: () -> Void
     let onToggle: () -> Void
     var isDropTarget = false
+    var isBusy = false
     var selectionMode = false
 
     @EnvironmentObject private var controller: EngineController
@@ -58,11 +59,12 @@ struct GroupBlockView: View {
     /// Достаточно, чтобы работало хотя бы одно приложение группы, — тогда
     /// точка всей группы зелёная.
     private var dotState: StatusDot.State {
-        anyRunning ? .ok : .off
+        if isBusy { return .busy }
+        return anyRunning ? .ok : .off
     }
 
     private var canToggle: Bool {
-        !selectionMode && !members.isEmpty && controller.canLocalOperate && !controller.busy && !controller.dockerSyncing
+        !selectionMode && !isBusy && !members.isEmpty && controller.canLocalOperate && !controller.busy && !controller.dockerSyncing
     }
 
     var body: some View {
@@ -92,9 +94,15 @@ struct GroupBlockView: View {
                     Button(action: onToggle) {
                         ZStack {
                             Rectangle().fill(Color.black.opacity(canToggle ? 0.5 : 0.42))
-                            Image(systemName: anyRunning ? Glyph.stop.systemName : Glyph.play.systemName)
-                                .font(.system(size: s * 0.4 * 0.42, weight: .bold))
-                                .foregroundStyle(canToggle ? Color.white : Color.white.opacity(0.25))
+                            if isBusy {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: anyRunning ? Glyph.stop.systemName : Glyph.play.systemName)
+                                    .font(.system(size: s * 0.4 * 0.42, weight: .bold))
+                                    .foregroundStyle(canToggle ? Color.white : Color.white.opacity(0.25))
+                            }
                         }
                         .overlay(alignment: .top) {
                             Rectangle().fill(Color.white.opacity(0.16)).frame(height: 0.5)

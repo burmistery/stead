@@ -17,10 +17,39 @@ struct AppDetailScreen: View {
     @State private var confirmDelete = false
     @State private var showQR = false
     @State private var toast: String?
+    /// Остановка идёт прямо сейчас: кнопки показывают прогресс и неактивны,
+    /// пока контейнер не остановится (или не истечёт таймаут).
+    @State private var stopping = false
 
     private var item: AppItem? {
         guard let row = controller.containerRows.first(where: { $0.id == itemID }) else { return nil }
         return controller.appItem(for: row)
+    }
+
+    private func isStarting(_ item: AppItem) -> Bool {
+        controller.isStartingContainer(item.row)
+    }
+
+    private func isStoppingNow(_ item: AppItem) -> Bool {
+        stopping
+    }
+
+    private func isTransitioning(_ item: AppItem) -> Bool {
+        isStarting(item) || isStoppingNow(item)
+    }
+
+    private func togglePower(_ item: AppItem) {
+        guard !isTransitioning(item) else { return }
+        if item.isRunning {
+            guard controller.canStopContainer(item.row) else { return }
+            stopping = true
+            Haptics.tap()
+            controller.stopContainer(item.row)
+        } else {
+            guard controller.uiCanStartContainer(item.row) else { return }
+            Haptics.tap()
+            controller.startContainer(item.row)
+        }
     }
 
     var body: some View {
@@ -87,18 +116,20 @@ struct AppDetailScreen: View {
                         }
                     }
                     Button {
-                        if item.isRunning || controller.isStartingContainer(item.row) {
-                            controller.stopContainer(item.row)
-                        } else {
-                            controller.startContainer(item.row)
-                        }
+                        togglePower(item)
                     } label: {
-                        Label(loc((item.isRunning || controller.isStartingContainer(item.row)) ? "Остановить" : "Запустить"),
-                              systemImage: (item.isRunning || controller.isStartingContainer(item.row)) ? Glyph.stop.systemName : Glyph.play.systemName)
+                        let busy = isTransitioning(item)
+                        let stopMode = item.isRunning && !isStarting(item)
+                        Label(
+                            loc(busy ? (isStarting(item) ? "Запускается…" : "Останавливается…")
+                                     : (stopMode ? "Остановить" : "Запустить")),
+                            systemImage: stopMode ? Glyph.stop.systemName : Glyph.play.systemName
+                        )
                     }
-                    .disabled((item.isRunning || controller.isStartingContainer(item.row))
-                              ? (!controller.canStopContainer(item.row) && !controller.isStartingContainer(item.row))
-                              : !controller.uiCanStartContainer(item.row))
+                    .disabled(isTransitioning(item)
+                              || (item.isRunning && !isStarting(item)
+                                  ? !controller.canStopContainer(item.row)
+                                  : !controller.uiCanStartContainer(item.row)))
                     Button {
                         if let local = item.local {
                             path.append(.edit(local.id))
@@ -208,6 +239,14 @@ struct AppDetailScreen: View {
         } message: {
             Text("Приложение будет остановлено и удалено. Образ и данные в томах останутся.")
         }
+        .onChange(of: item.isRunning) { _, running in
+            if !running { stopping = false }
+        }
+        .task(id: stopping) {
+            guard stopping else { return }
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            if !Task.isCancelled { stopping = false }
+        }
     }
 
     private func heroCard(_ item: AppItem) -> some View {
@@ -219,20 +258,25 @@ struct AppDetailScreen: View {
                         .font(.system(size: 21, weight: .bold))
                         .foregroundStyle(SteadColors.label)
                     HStack(spacing: 7) {
-                        let downloading = !item.isRunning && !controller.isStartingContainer(item.row) && controller.isImageDownloading(for: item.row)
+                        let starting = isStarting(item)
+                        let stoppingNow = isStoppingNow(item)
+                        let downloading = !item.isRunning && !starting && !stoppingNow && controller.isImageDownloading(for: item.row)
+                        let transitioning = starting || stoppingNow
                         StatusDot(
-                            state: item.isRunning ? .ok
-                                : ((controller.isStartingContainer(item.row) || downloading) ? .busy
-                                    : (item.hasError ? .error : .off)),
+                            state: stoppingNow ? .busy
+                                : (item.isRunning ? .ok
+                                   : ((starting || downloading) ? .busy
+                                      : (item.hasError ? .error : .off))),
                             size: 8
                         )
-                        Text(controller.isStartingContainer(item.row) && !item.isRunning
-                             ? "Запускается…" : (downloading ? "Скачивается…" : item.statusText))
+                        Text(stoppingNow ? "Останавливается…"
+                             : (starting && !item.isRunning ? "Запускается…" : (downloading ? "Скачивается…" : item.statusText)))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(
-                                item.isRunning ? SteadColors.green
-                                    : ((controller.isStartingContainer(item.row) || downloading) ? SteadColors.orange
-                                        : (item.hasError ? SteadColors.red : SteadColors.label2))
+                                stoppingNow ? SteadColors.orange
+                                    : (item.isRunning && !starting ? SteadColors.green
+                                       : (transitioning || downloading ? SteadColors.orange
+                                          : (item.hasError ? SteadColors.red : SteadColors.label2)))
                             )
                     }
                     if let look = AppCatalog.look(for: item.image), !look.tagline.isEmpty {
@@ -270,26 +314,32 @@ struct AppDetailScreen: View {
             }
 
             HStack(spacing: 8) {
-                let stopMode = item.isRunning || controller.isStartingContainer(item.row)
+                let starting = isStarting(item)
+                let busy = isTransitioning(item)
+                let stopMode = item.isRunning && !starting
                 Button {
-                    Haptics.tap()
-                    if stopMode {
-                        controller.stopContainer(item.row)
-                    } else {
-                        controller.startContainer(item.row)
-                    }
+                    togglePower(item)
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: stopMode ? Glyph.stop.systemName : Glyph.play.systemName)
+                        if busy {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(SteadColors.label)
+                        } else {
+                            Image(systemName: stopMode ? Glyph.stop.systemName : Glyph.play.systemName)
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                        Text(busy ? (starting ? "Запускается…" : "Останавливается…")
+                                  : (stopMode ? "Остановить" : "Запустить"))
                             .font(.system(size: 13, weight: .semibold))
-                        Text(stopMode ? "Остановить" : "Запустить")
-                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                 }
                 .buttonStyle(SecondaryButtonStyle())
-                .disabled(stopMode ? (!controller.canStopContainer(item.row) && !controller.isStartingContainer(item.row)) : !controller.uiCanStartContainer(item.row))
+                .disabled(busy || (stopMode ? !controller.canStopContainer(item.row) : !controller.uiCanStartContainer(item.row)))
 
                 Button {
                     Haptics.tap()
