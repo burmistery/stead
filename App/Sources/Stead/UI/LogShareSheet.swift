@@ -46,8 +46,10 @@ enum LogShareBuilder {
         } catch {
             return nil
         }
-        let base = (fileName as NSString).deletingPathExtension
-        let url = directory.appendingPathComponent(base + ".zip")
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        let url = directory.appendingPathComponent("stead-\(formatter.string(from: Date())).zip")
         do {
             try data.write(to: url, options: .atomic)
             return url

@@ -100,12 +100,13 @@ struct LibraryScreen: View {
         guard !needle.isEmpty else { return [] }
         return allCachedRepositories.filter { repo in
             repo.reference.lowercased().contains(needle)
-                || repo.shortDescription.lowercased().contains(needle)
         }
     }
 
     private var searchRepositories: [CatalogRepository] {
-        let api = searchResultsMatchQuery ? controller.catalogSearchResults.filter(isDockerImage) : []
+        let api = searchResultsMatchQuery
+            ? controller.catalogSearchResults.filter { isDockerImage($0) && $0.reference.lowercased().contains(needle) }
+            : []
         var seen = Set<String>()
         var merged: [CatalogRepository] = []
         for repo in api + localPartialMatches {

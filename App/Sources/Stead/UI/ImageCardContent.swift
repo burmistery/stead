@@ -40,20 +40,24 @@ struct ImageInfoCardContent: View {
         return []
     }
 
-    /// Тег по умолчанию: явный тег из ссылки, иначе `latest`, если он есть,
-    /// иначе первый реальный тег образа — чтобы не создавать приложение с
-    /// несуществующим `:latest`.
-    private var initialTag: String {
-        if let explicit = Self.tag(from: initialReference), !explicit.isEmpty { return explicit }
+    /// Выбранный тег — только из реального списка Docker Hub. Пока теги не
+    /// загрузились, `nil`: несуществующий `latest` не предлагается.
+    private var resolvedTag: String? {
+        if let selectedTag, !selectedTag.isEmpty { return selectedTag }
         let names = loadedTagNames
+        if let explicit = Self.tag(from: initialReference), !explicit.isEmpty {
+            if names.isEmpty { return explicit }
+            if names.contains(explicit) { return explicit }
+            return names.contains("latest") ? "latest" : names.first
+        }
         if names.contains("latest") { return "latest" }
-        return names.first ?? "latest"
+        return names.first
     }
-    private var effectiveTag: String { selectedTag ?? initialTag }
+    private var effectiveTag: String { resolvedTag ?? "" }
     private var selectedReference: String {
         if let selectedTag, !selectedTag.isEmpty { return "\(repo.reference):\(selectedTag)" }
-        if let explicit = Self.tag(from: initialReference), !explicit.isEmpty { return initialReference }
-        return "\(repo.reference):\(effectiveTag)"
+        if let resolvedTag { return "\(repo.reference):\(resolvedTag)" }
+        return initialReference
     }
 
     private var initialInfo: CatalogImageInfo? {
@@ -72,14 +76,12 @@ struct ImageInfoCardContent: View {
     }
 
     private var options: [String] {
-        let names = loadedTagNames
-        if names.isEmpty { return [effectiveTag] }
-        return names.contains(effectiveTag) ? names : [effectiveTag] + names
+        loadedTagNames
     }
 
     private var currentTag: CatalogImageTag? {
         let list = tagsInfo?.tags ?? selectedInfo?.tags ?? []
-        return list.first { $0.name == effectiveTag }
+        return list.first { resolvedTag != nil && $0.name == resolvedTag }
     }
 
     private var infoForText: CatalogImageInfo? { initialInfo ?? selectedInfo }
@@ -249,7 +251,7 @@ struct ImageInfoCardContent: View {
                     .foregroundStyle(SteadColors.label)
                     .lineLimit(2)
                     .minimumScaleFactor(0.75)
-                Text("\(repo.reference):\(effectiveTag)")
+                Text(resolvedTag.map { "\(repo.reference):\($0)" } ?? repo.reference)
                     .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(SteadColors.label3)
                     .textSelection(.enabled)
@@ -269,7 +271,24 @@ struct ImageInfoCardContent: View {
 
     private var tagPicker: some View {
         Group {
-            if options.count <= 1 {
+            if options.isEmpty {
+                HStack(spacing: 8) {
+                    Text(tagLoading ? loc("Загружаю теги…") : loc("Теги не загрузились"))
+                        .font(SteadFont.sub)
+                        .foregroundStyle(SteadColors.label2)
+                    Spacer(minLength: 8)
+                    if tagLoading {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button(loc("Повторить")) {
+                            Task { await controller.fetchCatalogImageInfo(reference: selectedReference, refresh: true) }
+                        }
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(SteadColors.blue)
+                        .buttonStyle(.plain)
+                    }
+                }
+            } else if options.count <= 1 {
                 HStack(spacing: 8) {
                     Text(effectiveTag)
                         .font(.system(size: 15, weight: .semibold, design: .monospaced))
@@ -281,7 +300,7 @@ struct ImageInfoCardContent: View {
                 Menu {
                     ForEach(options, id: \.self) { name in
                         Button {
-                            selectedTag = name == initialTag ? nil : name
+                            selectedTag = name == (resolvedTag ?? "") ? nil : name
                         } label: {
                             if name == effectiveTag {
                                 Label(name, systemImage: "checkmark")
@@ -329,7 +348,7 @@ struct ImageInfoCardContent: View {
                     }
                 }
                 .buttonStyle(PrimaryButtonStyle(tint: SteadColors.blue))
-                .disabled(!controller.canLocalOperate || checkingTag || (tagLoading && loadedTagNames.isEmpty))
+                .disabled(!controller.canLocalOperate || checkingTag || loadedTagNames.isEmpty)
                 if installedRow != nil {
                     Button {
                         confirmDelete = true
@@ -409,8 +428,11 @@ struct ImageInfoCardContent: View {
     /// карточки; при отсутствии предлагает выбрать другой тег.
     private func beginCreate() {
         actionError = nil
-        let targetTag = effectiveTag
         let names = loadedTagNames
+        guard let targetTag = resolvedTag else {
+            actionError = loc("Не удалось проверить теги образа. Проверьте подключение к интернету.")
+            return
+        }
         if !names.isEmpty && !names.contains(targetTag) {
             missingTag = targetTag
             return
@@ -425,12 +447,12 @@ struct ImageInfoCardContent: View {
                     actionError = loc("Не удалось проверить теги образа. Проверьте подключение к интернету.")
                     return
                 }
-                if !freshNames.contains(effectiveTag) {
-                    missingTag = effectiveTag
+                guard let freshTag = resolvedTag, freshNames.contains(freshTag) else {
+                    missingTag = targetTag
                     return
                 }
                 actionError = nil
-                onCreate(selectedReference)
+                onCreate("\(repo.reference):\(freshTag)")
             }
             return
         }

@@ -590,3 +590,7 @@
 "Выбрать другой тег" = "Choose another tag";
 "В образе %@ нет тега «%@». Выберите другой тег в списке выше." = "The image %@ has no tag “%@”. Choose another tag above.";
 "Не удалось проверить теги образа. Проверьте подключение к интернету." = "Could not check the image tags. Check your internet connection.";
+
+"Загружаю теги…" = "Loading tags…";
+"Теги не загрузились" = "Tags failed to load";
+"Повторить" = "Retry";

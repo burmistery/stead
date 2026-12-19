@@ -441,7 +441,6 @@ struct AppDetailScreen: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!controller.canLocalOperate)
                 ListDivider()
                 Button {
                     path.append(.terminal(item.id))

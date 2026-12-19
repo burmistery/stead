@@ -2570,8 +2570,10 @@ final class EngineController: ObservableObject {
         if isStartingContainer(row) {
             return true
         }
-        return canLocalOperate && !busy && !dockerSyncing
-            && status.isReady && handle.current != nil && row.isRunning
+        // Остановка не ждёт окончания других операций (скачивания образа,
+        // синхронизации, запуска движка): у работающего контейнера она
+        // доступна всегда, пока Docker готов.
+        return row.isRunning && row.dockerID != nil && status.isReady && handle.current != nil
     }
 
     private struct CachedDockerPort: Codable {
@@ -4183,8 +4185,11 @@ final class EngineController: ObservableObject {
             operationError = "у контейнера \(row.displayName) нет идентификатора в Docker"
             return
         }
-        operationBusy = true
-        operationStage = "останавливаю контейнер \(row.displayName)"
+        let ownsBusy = !operationBusy
+        if ownsBusy {
+            operationBusy = true
+            operationStage = "останавливаю контейнер \(row.displayName)"
+        }
         let client = dockerClient
         let log = self.log
         let store = localStore
@@ -4213,8 +4218,10 @@ final class EngineController: ObservableObject {
                 }
                 await MainActor.run {
                     guard let self else { return }
-                    self.operationBusy = false
-                    self.operationStage = ""
+                    if ownsBusy {
+                        self.operationBusy = false
+                        self.operationStage = ""
+                    }
                     self.loadLocalState()
                     log.debug("контейнеры", "контейнер \(row.displayName) остановлен")
                     self.refreshLog()
@@ -4235,8 +4242,10 @@ final class EngineController: ObservableObject {
                 }
                 await MainActor.run {
                     guard let self else { return }
-                    self.operationBusy = false
-                    self.operationStage = ""
+                    if ownsBusy {
+                        self.operationBusy = false
+                        self.operationStage = ""
+                    }
                     self.operationError = message
                     self.loadLocalState()
                     log.error("контейнеры", "контейнер \(row.displayName) не остановился: \(message)")
