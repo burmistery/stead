@@ -54,6 +54,29 @@ public struct CatalogRepository: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
+/// Тег образа с Docker Hub: имя, digest манифеста и размер для архитектуры
+/// iPhone (arm64/linux), иначе общий размер тега.
+public struct CatalogImageTag: Codable, Equatable, Sendable, Identifiable {
+    public var name: String
+    public var digest: String?
+    public var sizeBytes: Int64?
+    public var lastUpdated: Date?
+
+    public var id: String { name }
+
+    public init(
+        name: String,
+        digest: String? = nil,
+        sizeBytes: Int64? = nil,
+        lastUpdated: Date? = nil
+    ) {
+        self.name = name
+        self.digest = digest
+        self.sizeBytes = sizeBytes
+        self.lastUpdated = lastUpdated
+    }
+}
+
 /// Полное описание образа с Docker Hub (английский текст, без перевода).
 public struct CatalogImageInfo: Codable, Equatable, Sendable {
     public var reference: String
@@ -64,6 +87,14 @@ public struct CatalogImageInfo: Codable, Equatable, Sendable {
     public var lastUpdated: Date?
     public var isOfficial: Bool
     public var isAutomated: Bool
+    /// Теги образа (последние/популярные из Docker Hub; выбранный тег — первым).
+    public var tags: [CatalogImageTag]
+    /// Всего тегов у образа на Docker Hub (`nil` — не получилось узнать).
+    public var tagCount: Int?
+    /// Digest выбранного тега (без тега — `latest`).
+    public var digest: String?
+    /// Размер образа выбранного тега (arm64/linux, иначе общий), байты.
+    public var sizeBytes: Int64?
 
     public init(
         reference: String,
@@ -73,7 +104,11 @@ public struct CatalogImageInfo: Codable, Equatable, Sendable {
         starCount: Int = 0,
         lastUpdated: Date? = nil,
         isOfficial: Bool = false,
-        isAutomated: Bool = false
+        isAutomated: Bool = false,
+        tags: [CatalogImageTag] = [],
+        tagCount: Int? = nil,
+        digest: String? = nil,
+        sizeBytes: Int64? = nil
     ) {
         self.reference = reference
         self.fullDescription = fullDescription
@@ -83,6 +118,10 @@ public struct CatalogImageInfo: Codable, Equatable, Sendable {
         self.lastUpdated = lastUpdated
         self.isOfficial = isOfficial
         self.isAutomated = isAutomated
+        self.tags = tags
+        self.tagCount = tagCount
+        self.digest = digest
+        self.sizeBytes = sizeBytes
     }
 }
 
@@ -332,8 +371,41 @@ public enum DockerHubCatalog {
         return "https://hub.docker.com/v2/repositories/\(o)/\(n)/"
     }
 
+    public static func repositoryTagsURL(
+        owner: String,
+        name: String,
+        pageSize: Int = 25,
+        page: Int = 1
+    ) -> String {
+        let o = owner.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? owner
+        let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+        return "https://hub.docker.com/v2/repositories/\(o)/\(n)/tags/?page_size=\(max(1, pageSize))&page=\(max(1, page))&ordering=last_updated"
+    }
+
+    public static func repositoryTagURL(owner: String, name: String, tag: String) -> String {
+        let o = owner.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? owner
+        let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+        let t = tag.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? tag
+        return "https://hub.docker.com/v2/repositories/\(o)/\(n)/tags/\(t)/"
+    }
+
+    /// Тег из ссылки образа: `"nginx"` → `latest`, `"nginx:1.27"` → `1.27`,
+    /// ссылка с digest — `latest`.
+    public static func referenceTag(from reference: String) -> String {
+        var clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let at = clean.firstIndex(of: "@") {
+            clean = String(clean[..<at])
+        }
+        let part = clean.split(separator: "/").last.map(String.init) ?? clean
+        if let colon = part.lastIndex(of: ":") {
+            let tag = String(part[part.index(after: colon)...])
+            return tag.isEmpty ? "latest" : tag
+        }
+        return "latest"
+    }
+
     public static func cacheFileURL(root: URL) -> URL {
-        root.appendingPathComponent("catalog-cache-v2.json")
+        root.appendingPathComponent("catalog-cache-v3.json")
     }
 
     // MARK: Фильтр не-образов Docker Hub
@@ -626,6 +698,61 @@ public enum DockerHubCatalog {
             isOfficial: official,
             isAutomated: automated
         )
+    }
+
+    /// Разбор одного тега из `/tags/` или `/tags/<tag>/`.
+    static func parseImageTagObject(_ object: [String: Any]) -> CatalogImageTag? {
+        guard let name = (object["name"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty else { return nil }
+        let rawDigest = (object["digest"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let digest = (rawDigest?.isEmpty ?? true) ? nil : rawDigest
+        var fallbackSize: Int64?
+        if let size = (object["full_size"] as? NSNumber)?.int64Value, size > 0 {
+            fallbackSize = size
+        }
+        var preferredSize: Int64?
+        if let images = object["images"] as? [[String: Any]] {
+            let linux = images.filter { image in
+                let os = (image["os"] as? String)?.lowercased() ?? ""
+                return os.isEmpty || os == "linux"
+            }
+            let arm = linux.first { ($0["architecture"] as? String)?.lowercased() == "arm64" }
+            let amd = linux.first { ($0["architecture"] as? String)?.lowercased() == "amd64" }
+            if let picked = arm ?? amd ?? linux.first,
+               let size = (picked["size"] as? NSNumber)?.int64Value, size > 0 {
+                preferredSize = size
+            }
+        }
+        return CatalogImageTag(
+            name: name,
+            digest: digest,
+            sizeBytes: preferredSize ?? fallbackSize,
+            lastUpdated: parseISODate(object["last_updated"] as? String)
+        )
+    }
+
+    /// Разбор `GET /v2/repositories/<owner>/<name>/tags/?page_size=N`.
+    public static func parseImageTagsResponse(
+        data: Data
+    ) throws -> (tags: [CatalogImageTag], total: Int?) {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let results = object["results"] as? [[String: Any]] else {
+            throw CatalogError.decoding
+        }
+        let tags = results.compactMap { parseImageTagObject($0) }
+        let total = (object["count"] as? NSNumber)?.intValue
+        return (tags, total)
+    }
+
+    /// Разбор `GET /v2/repositories/<owner>/<name>/tags/<tag>/`.
+    public static func parseImageTagResponse(data: Data) throws -> CatalogImageTag {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["digest"] is String || object["images"] is [[String: Any]],
+              let tag = parseImageTagObject(object) else {
+            throw CatalogError.decoding
+        }
+        return tag
     }
 
     /// Официальный образ (`nginx`) живёт под `library/nginx`; `docker.io/`
@@ -1040,13 +1167,49 @@ public actor DockerHubCatalogClient {
             return CatalogImageInfoResult(info: cached, fromCache: true, offline: false, error: nil)
         }
         let urlString = DockerHubCatalog.repositoryURL(owner: path.owner, name: path.name)
+        let tagName = DockerHubCatalog.referenceTag(from: reference)
+        let tagsURL = DockerHubCatalog.repositoryTagsURL(owner: path.owner, name: path.name)
+        let tagURL = DockerHubCatalog.repositoryTagURL(owner: path.owner, name: path.name, tag: tagName)
+        async let repositoryRequest = http.get(urlString)
+        async let tagsRequest: Data? = try? await http.get(tagsURL)
+        async let tagRequest: Data? = try? await http.get(tagURL)
         do {
-            let data = try await http.get(urlString)
-            let info = try DockerHubCatalog.parseImageInfoResponse(reference: reference, data: data)
-            var updated = readCache() ?? CatalogCache()
-            updated.imageInfo[key] = info
-            updated.imageInfoUpdatedAt[key] = Date()
-            writeCache(updated)
+            let data = try await repositoryRequest
+            let tagsPayload = await tagsRequest
+            let tagPayload = await tagRequest
+            var info = try DockerHubCatalog.parseImageInfoResponse(reference: reference, data: data)
+            var tagsKnown = false
+            var tagKnown = false
+            if let tagsPayload,
+               let parsed = try? DockerHubCatalog.parseImageTagsResponse(data: tagsPayload) {
+                info.tags = parsed.tags
+                info.tagCount = parsed.total
+                tagsKnown = true
+            }
+            if let tagPayload,
+               let detail = try? DockerHubCatalog.parseImageTagResponse(data: tagPayload) {
+                if let index = info.tags.firstIndex(where: { $0.name == detail.name }) {
+                    info.tags.remove(at: index)
+                }
+                info.tags.insert(detail, at: 0)
+                info.digest = detail.digest
+                info.sizeBytes = detail.sizeBytes
+                tagKnown = true
+            } else if let index = info.tags.firstIndex(where: { $0.name == tagName }) {
+                let selected = info.tags.remove(at: index)
+                info.tags.insert(selected, at: 0)
+                info.digest = selected.digest
+                info.sizeBytes = selected.sizeBytes
+                tagKnown = true
+            }
+            // Если запросы тегов не удались, не кладём в кэш неполную карточку:
+            // при следующем открытии попробуем получить digest/размер снова.
+            if tagsKnown || tagKnown {
+                var updated = readCache() ?? CatalogCache()
+                updated.imageInfo[key] = info
+                updated.imageInfoUpdatedAt[key] = Date()
+                writeCache(updated)
+            }
             return CatalogImageInfoResult(info: info, fromCache: false, offline: false, error: nil)
         } catch {
             let message = (error as? CatalogError)?.description ?? String(describing: error)

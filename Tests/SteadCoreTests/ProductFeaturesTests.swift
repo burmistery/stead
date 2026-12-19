@@ -274,16 +274,28 @@ final class StateDiskResizeTests: XCTestCase {
 
 final class DockerHubCatalogTests: XCTestCase {
     final class FakeHTTP: CatalogHTTPClient, @unchecked Sendable {
-        var calls: [String] = []
+        private let lock = NSLock()
+        private var _calls: [String] = []
+        var calls: [String] {
+            get { lock.withLock { _calls } }
+            set { lock.withLock { _calls = newValue } }
+        }
         var fail = false
-        var responder: ((String) -> Data?)?
+        var responder: ((String) -> Data?)? {
+            get { lock.withLock { _responder } }
+            set { lock.withLock { _responder = newValue } }
+        }
+        private var _responder: ((String) -> Data?)?
         let payload: Data
         init(payload: Data = Data()) { self.payload = payload }
         func get(_ url: String) async throws -> Data {
-            calls.append(url)
-            if fail { throw CatalogError.network("нет сети") }
-            if let responder, let data = responder(url) { return data }
-            return payload
+            let snapshot = lock.withLock { () -> (failed: Bool, handler: ((String) -> Data?)?, fallback: Data) in
+                _calls.append(url)
+                return (fail, _responder, payload)
+            }
+            if snapshot.failed { throw CatalogError.network("нет сети") }
+            if let handler = snapshot.handler, let data = handler(url) { return data }
+            return snapshot.fallback
         }
     }
 
@@ -521,7 +533,7 @@ final class DockerHubCatalogTests: XCTestCase {
         XCTAssertEqual(DockerHubCatalog.repositoryPath(for: "nginx")?.owner, "library")
         XCTAssertEqual(DockerHubCatalog.repositoryPath(for: "nginx")?.name, "nginx")
         XCTAssertEqual(DockerHubCatalog.repositoryPath(for: "nginx:1.27")?.name, "nginx")
-        XCTAssertEqual(DockerHubCatalog.repositoryPath(for: "nginx@sha256:abc")?.name, "nginx")
+        XCTAssertEqual(DockerHubCatalog.repositoryPath(for: "nginx@sha256:8b8128748339583ca951af03dfe02a9a4d7363f61a216226fc28030731a5a61f")?.name, "nginx")
         XCTAssertEqual(DockerHubCatalog.repositoryPath(for: "docker.io/library/nginx:1.27")?.owner, "library")
         XCTAssertEqual(DockerHubCatalog.repositoryPath(for: "bitnami/redis:7")?.owner, "bitnami")
         XCTAssertEqual(DockerHubCatalog.repositoryPath(for: "bitnami/redis")?.name, "redis")
@@ -715,17 +727,48 @@ final class DockerHubCatalogTests: XCTestCase {
     func testImageInfoOfficialPathCacheAndOffline() async throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("stead-catalog-info-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: temp) }
+        let repoURL = "https://hub.docker.com/v2/repositories/library/nginx/"
+        let tagsURL = DockerHubCatalog.repositoryTagsURL(owner: "library", name: "nginx")
+        let latestURL = DockerHubCatalog.repositoryTagURL(owner: "library", name: "nginx", tag: "latest")
         let json = """
         {"name":"nginx","namespace":"library","description":"Official build of Nginx.",
          "full_description":"# Nginx\\nEXPOSE 80\\nENV NGINX_VERSION=1.27",
          "pull_count":13743569149,"star_count":21451,
          "last_updated":"2026-12-14T19:52:22.854967Z","is_automated":false}
         """
+        let tagsJSON = """
+        {"count":1465,"results":[
+          {"name":"latest","digest":"sha256:8b8128748339583ca951af03dfe02a9a4d7363f61a216226fc28030731a5a61f",
+           "full_size":22548366,
+           "images":[{"architecture":"amd64","os":"linux","size":22548366},
+                     {"architecture":"arm64","os":"linux","size":23576837}],
+           "last_updated":"2026-02-13T00:25:19.20013Z"},
+          {"name":"1.27","digest":"sha256:80e849af5c4451783be37d205560e6f731b34db6e2c01b69961dd874f29f56e8",
+           "full_size":76194761,
+           "images":[{"architecture":"amd64","os":"linux","size":76194761}],
+           "last_updated":"2026-01-13T00:25:19.20013Z"}
+        ]}
+        """
         let http = FakeHTTP(payload: Data(json.utf8))
+        http.responder = { url in
+            if url == repoURL { return Data(json.utf8) }
+            if url == tagsURL { return Data(tagsJSON.utf8) }
+            if url == latestURL {
+                return Data("""
+                {"name":"latest","digest":"sha256:8b8128748339583ca951af03dfe02a9a4d7363f61a216226fc28030731a5a61f",
+                 "full_size":22548366,
+                 "images":[{"architecture":"amd64","os":"linux","size":22548366},
+                           {"architecture":"arm64","os":"linux","size":23576837}],
+                 "last_updated":"2026-02-13T00:25:19.20013Z"}
+                """.utf8)
+            }
+            return nil
+        }
         let client = DockerHubCatalogClient(cacheURL: DockerHubCatalog.cacheFileURL(root: temp), http: http)
 
         let fresh = await client.imageInfo(reference: "nginx:latest")
-        XCTAssertEqual(http.calls, ["https://hub.docker.com/v2/repositories/library/nginx/"])
+        XCTAssertEqual(Set(http.calls), Set([repoURL, tagsURL, latestURL]))
+        XCTAssertEqual(http.calls.count, 3)
         let info = try XCTUnwrap(fresh.info)
         XCTAssertFalse(fresh.offline)
         XCTAssertTrue(info.fullDescription.contains("EXPOSE 80"))
@@ -735,17 +778,73 @@ final class DockerHubCatalogTests: XCTestCase {
         XCTAssertNotNil(info.lastUpdated)
         XCTAssertTrue(info.isOfficial)
         XCTAssertFalse(info.isAutomated)
+        XCTAssertEqual(info.tagCount, 1465)
+        XCTAssertEqual(info.tags.map(\.name), ["latest", "1.27"])
+        XCTAssertEqual(info.digest, "sha256:8b8128748339583ca951af03dfe02a9a4d7363f61a216226fc28030731a5a61f")
+        XCTAssertEqual(info.sizeBytes, 23_576_837)
+        XCTAssertEqual(info.tags.first?.sizeBytes, 23_576_837)
 
         let cached = await client.imageInfo(reference: "nginx:latest")
         XCTAssertTrue(cached.fromCache)
-        XCTAssertEqual(http.calls.count, 1)
+        XCTAssertEqual(http.calls.count, 3)
+        XCTAssertEqual(cached.info?.tags.map(\.name), ["latest", "1.27"])
+        XCTAssertEqual(cached.info?.digest, info.digest)
 
         http.fail = true
         let offline = await client.imageInfo(reference: "nginx:latest", refresh: true)
         XCTAssertTrue(offline.offline)
         XCTAssertTrue(offline.fromCache)
         XCTAssertEqual(offline.info?.fullDescription, info.fullDescription)
+        XCTAssertEqual(offline.info?.tags.map(\.name), ["latest", "1.27"])
         XCTAssertNotNil(offline.error)
+    }
+
+    func testImageInfoWithoutTagsKeepsInfoAndDoesNotCachePartialDetails() async throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("stead-catalog-partial-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let repoURL = "https://hub.docker.com/v2/repositories/library/nginx/"
+        let json = """
+        {"name":"nginx","namespace":"library","description":"Official build of Nginx.",
+         "full_description":"# Nginx\\nEXPOSE 80","pull_count":1,"star_count":2,
+         "last_updated":"2026-12-14T19:52:22.854967Z","is_automated":false}
+        """
+        let http = FakeHTTP(payload: Data(json.utf8))
+        http.responder = { url in
+            url == repoURL ? Data(json.utf8) : nil
+        }
+        let client = DockerHubCatalogClient(cacheURL: DockerHubCatalog.cacheFileURL(root: temp), http: http)
+
+        let first = await client.imageInfo(reference: "nginx:latest")
+        let info = try XCTUnwrap(first.info)
+        XCTAssertEqual(info.fullDescription, "# Nginx\nEXPOSE 80")
+        XCTAssertTrue(info.tags.isEmpty)
+        XCTAssertNil(info.digest)
+        XCTAssertNil(info.sizeBytes)
+        XCTAssertNil(info.tagCount)
+        XCTAssertEqual(http.calls.count, 3)
+
+        // Неполная карточка не закэширована: повторное открытие снова идёт в сеть.
+        _ = await client.imageInfo(reference: "nginx:latest")
+        XCTAssertEqual(http.calls.count, 6)
+    }
+
+    func testImageTagParsingPrefersArm64AndReadsDigest() throws {
+        let json = """
+        {"name":"latest","digest":"sha256:8b8128748339583ca951af03dfe02a9a4d7363f61a216226fc28030731a5a61f",
+         "full_size":22548366,
+         "images":[{"architecture":"amd64","os":"linux","size":22548366},
+                   {"architecture":"arm64","os":"linux","size":23576837}],
+         "last_updated":"2026-02-13T00:25:19.20013Z"}
+        """
+        let tag = try DockerHubCatalog.parseImageTagResponse(data: Data(json.utf8))
+        XCTAssertEqual(tag.name, "latest")
+        XCTAssertEqual(tag.digest, "sha256:8b8128748339583ca951af03dfe02a9a4d7363f61a216226fc28030731a5a61f")
+        XCTAssertEqual(tag.sizeBytes, 23_576_837)
+        XCTAssertNotNil(tag.lastUpdated)
+        XCTAssertEqual(DockerHubCatalog.referenceTag(from: "nginx"), "latest")
+        XCTAssertEqual(DockerHubCatalog.referenceTag(from: "nginx:1.27"), "1.27")
+        XCTAssertEqual(DockerHubCatalog.referenceTag(from: "ghcr.io/team/app:dev"), "dev")
+        XCTAssertEqual(DockerHubCatalog.referenceTag(from: "nginx@sha256:8b8128748339583ca951af03dfe02a9a4d7363f61a216226fc28030731a5a61f"), "latest")
     }
 
     func testImageInfoRejectsNonDockerHubReference() async {
@@ -777,7 +876,7 @@ final class DockerHubCatalogTests: XCTestCase {
         try encoder.encode(oldCache).write(to: oldURL)
 
         let cacheURL = DockerHubCatalog.cacheFileURL(root: temp)
-        XCTAssertEqual(cacheURL.lastPathComponent, "catalog-cache-v2.json")
+        XCTAssertEqual(cacheURL.lastPathComponent, "catalog-cache-v3.json")
         let payload = Data("""
         [{"name":"Web servers","slug":"web-servers"},{"name":"AI/ML","slug":"ai-ml"}]
         """.utf8)
