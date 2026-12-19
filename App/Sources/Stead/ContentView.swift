@@ -95,12 +95,12 @@ struct MainTabs: View {
         Binding(
             get: { tab },
             set: { newValue in
-                // Переключение вкладки — только смена видимости уже готовых
-                // экранов (без пересборки дерева и сброса состояния). Сброс к
-                // корню — по повторному нажатию на активную вкладку.
-                guard newValue == tab else {
+                // Нажатие на любую вкладку (активную или нет) всегда
+                // возвращает её на корневой экран: переключаем видимость
+                // уже смонтированных экранов и сбрасываем подменю/подокна
+                // и поиск во всех вкладках.
+                if newValue != tab {
                     tab = newValue
-                    return
                 }
                 resetToken &+= 1
             }
@@ -262,9 +262,9 @@ struct SteadTabBar: View {
                     ForEach(Array(tabs.enumerated()), id: \.element) { index, item in
                         Button {
                             guard dragX == nil else { return }
-                            // Сначала переключаем экран, отклик — следом,
-                            // чтобы визуальная реакция не ждала haptic.
-                            if tab != item { tab = item }
+                            // Всегда присваиваем вкладку (даже активную), чтобы
+                            // сработал сброс к корневому экрану.
+                            tab = item
                             Haptics.tap()
                         } label: {
                             Image(systemName: item.glyph.systemName)
@@ -301,10 +301,8 @@ struct SteadTabBar: View {
                             dragX = nil
                             dragIndex = nil
                         }
-                        if target != tab {
-                            tab = target
-                            Haptics.tap()
-                        }
+                        tab = target
+                        Haptics.tap()
                     }
             )
         }

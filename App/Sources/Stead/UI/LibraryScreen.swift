@@ -17,6 +17,7 @@ struct LibraryScreen: View {
     @State private var showInstalled = false
     @State private var categoryID = ""
     @State private var selectedRepo: CatalogRepository?
+    @State private var pendingImageDelete: String?
     @State private var sheetBrowser: BrowserTarget?
     @FocusState private var searchFocused: Bool
     @State private var searchFrame: CGRect = .null
@@ -258,6 +259,25 @@ struct LibraryScreen: View {
                     searchFocused = false
                 }
             )
+            .confirmationDialog(
+                loc("Удалить образ?"),
+                isPresented: Binding(
+                    get: { pendingImageDelete != nil },
+                    set: { if !$0 { pendingImageDelete = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button(loc("Удалить"), role: .destructive) {
+                    guard let reference = pendingImageDelete else { return }
+                    pendingImageDelete = nil
+                    Task { @MainActor in
+                        _ = await controller.removeImage(reference: reference)
+                    }
+                }
+                Button(loc("Отмена"), role: .cancel) { pendingImageDelete = nil }
+            } message: {
+                Text(loc("Приложения, созданные из образа, останутся. Образ можно скачать заново."))
+            }
             .id("libraryTop")
             .onChange(of: scrollToTopToken) { _, _ in
                 withAnimation(.easeInOut(duration: 0.2)) {
@@ -821,6 +841,13 @@ struct LibraryScreen: View {
         .steadCard()
         .contentShape(Rectangle())
         .onTapGesture { selectedRepo = repo }
+        .contextMenu {
+            imageContextMenu(
+                reference: repo.reference,
+                installed: have,
+                downloadReference: "\(repo.reference):latest"
+            )
+        }
     }
 
     private func installedCard(_ row: ImageRow) -> some View {
@@ -863,6 +890,41 @@ struct LibraryScreen: View {
         }
         .padding(14)
         .steadCard()
+        .contextMenu {
+            imageContextMenu(
+                reference: row.reference,
+                installed: true,
+                downloadReference: row.reference
+            )
+        }
+    }
+
+    /// Меню долгого нажатия на образе: «Скачать» (для неустановленного),
+    /// «Создать приложение» и «Удалить» (для скачанного).
+    @ViewBuilder
+    private func imageContextMenu(reference: String, installed: Bool, downloadReference: String) -> some View {
+        if !installed {
+            Button {
+                controller.downloadImage(reference: downloadReference)
+            } label: {
+                Label(loc("Скачать"), systemImage: "arrow.down.circle")
+            }
+            .disabled(!controller.canLocalOperate || controller.operationBusy)
+        }
+        Button {
+            path.append(.create(image: reference, name: ""))
+        } label: {
+            Label(loc("Создать приложение"), systemImage: Glyph.plus.systemName)
+        }
+        .disabled(!controller.canLocalOperate || controller.operationBusy)
+        if installed {
+            Button(role: .destructive) {
+                pendingImageDelete = reference
+            } label: {
+                Label(loc("Удалить"), systemImage: Glyph.trash.systemName)
+            }
+            .disabled(!controller.canLocalOperate || controller.operationBusy)
+        }
     }
 
     private func repoMeta(_ repo: CatalogRepository, installed: Bool) -> String {
