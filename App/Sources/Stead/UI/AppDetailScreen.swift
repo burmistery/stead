@@ -242,6 +242,9 @@ struct AppDetailScreen: View {
         .onChange(of: item.isRunning) { _, running in
             if !running { stopping = false }
         }
+        .onChange(of: controller.operationError) { _, error in
+            if let error, !error.isEmpty { stopping = false }
+        }
         .task(id: stopping) {
             guard stopping else { return }
             try? await Task.sleep(nanoseconds: 15_000_000_000)
