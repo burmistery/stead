@@ -2605,9 +2605,11 @@ final class EngineController: ObservableObject {
     }
 
     var canToggleVM: Bool {
-        guard !busy, !operationBusy else { return false }
-        if status.isReady { return handle.current != nil }
-        return true
+        // Кнопка выключения остаётся доступной, пока ВМ запускается или
+        // занята фоновой операцией: нажатие откладывает выключение.
+        if busy { return true }
+        if status.isReady { return handle.current != nil || operationBusy }
+        return !operationBusy
     }
 
     /// Кнопка запуска контейнера. Доступна и при выключенной ВМ: нажатие
@@ -2774,9 +2776,12 @@ final class EngineController: ObservableObject {
     /// а включение возвращает ранний golden в том же движке через
     /// `snapshot-load` без перезапуска QEMU.
     func toggleVM() {
-        guard !busy, !operationBusy else { return }
+        if busy {
+            requestEngineStop(reason: "по кнопке")
+            return
+        }
         if status.isReady, let instance = handle.current, QEMU.isAlive(instance) {
-            stopEngine(reason: "по кнопке")
+            requestEngineStop(reason: "по кнопке")
             return
         }
         startEngineIfNeeded()
@@ -2785,9 +2790,36 @@ final class EngineController: ObservableObject {
     /// Выключить ядро (кнопку «Остановить ядро»): штатная остановка, как
     /// кнопкой «Выключить ВМ». Если ВМ уже выключена — ничего не делает.
     func stopEngineNow() {
-        guard !busy, !operationBusy else { return }
-        guard status.isReady, let instance = handle.current, QEMU.isAlive(instance) else { return }
-        stopEngine(reason: "по кнопке")
+        guard busy || (status.isReady && handle.current.map { QEMU.isAlive($0) } == true) else { return }
+        requestEngineStop(reason: "по кнопке")
+    }
+
+    /// Запрос выключения ВМ по кнопке или отмене запуска контейнера.
+    /// Если движок занят (идёт старт ВМ, синхронизация, скачивание образа),
+    /// выключение не теряется, а откладывается до конца операции.
+    private func requestEngineStop(reason: String) {
+        let action = EngineStopRequestFlow.decide(
+            engineReady: status.isReady,
+            engineStarting: busy,
+            operationBusy: operationBusy,
+            dockerSyncing: dockerSyncing,
+            imageDownloadActive: !downloadingImageReferences.isEmpty
+        )
+        switch action {
+        case .unavailable:
+            return
+        case .stopNow:
+            stopEngine(reason: reason)
+        case .deferStop:
+            clearAllStartTracking()
+            if !downloadingImageReferences.isEmpty {
+                imageDownloadToken?.cancel()
+            }
+            deferredEngineStopReason = reason
+            operationError = nil
+            log.info("engine", "выключение ВМ отложено до конца текущей операции: \(reason)")
+            refreshLog()
+        }
     }
 
     /// Перезапустить ядро: выключить ВМ и дождаться остановки, затем включить
@@ -2853,7 +2885,7 @@ final class EngineController: ObservableObject {
             return
         }
         deferredEngineStopReason = nil
-        guard status.isReady, handle.current != nil else { return }
+        guard status.isReady, let instance = handle.current, QEMU.isAlive(instance) else { return }
         stopEngine(reason: reason)
     }
 
@@ -3014,6 +3046,7 @@ final class EngineController: ObservableObject {
                         self.failPendingStart(self.status.detail.isEmpty ? "ВМ не запустилась" : self.status.detail)
                     }
                 }
+                self.stopEngineWhenIdleIfNeeded()
             }
         }
     }
@@ -3433,6 +3466,7 @@ final class EngineController: ObservableObject {
                         layout.cleanTemporaryFiles()
                         log.info("образы", "скачивание \(reference) отменено")
                         self.refreshLog()
+                        self.stopEngineWhenIdleIfNeeded()
                         return
                     }
                     self.operationError = message
@@ -4409,6 +4443,24 @@ final class EngineController: ObservableObject {
         log.debug("контейнеры", "запуск контейнера \(row.displayName) отменён")
         loadLocalState()
         refreshLog()
+        // Если отменён единственный запуск, ради которого поднималась ВМ,
+        // выключаем её (или откладываем выключение до готовности движка).
+        let anyRunning = localContainers.contains {
+            $0.id != row.localID && $0.id != row.id && $0.state == .running
+        }
+        let otherStartsPending = pendingStartContainerID != nil || !startingContainerIDs.isEmpty
+        let engineAliveOrStarting = busy || (handle.current.map { QEMU.isAlive($0) } ?? false)
+        switch EngineStopRequestFlow.afterCancelledStart(
+            anyRunning: anyRunning,
+            otherStartsPending: otherStartsPending,
+            engineReady: status.isReady,
+            engineAliveOrStarting: engineAliveOrStarting
+        ) {
+        case .unavailable:
+            break
+        case .stopNow, .deferStop:
+            requestEngineStop(reason: "запуск контейнера отменён")
+        }
     }
 
     private func performStartContainer(row: ContainerRow, dockerID: String, attempt: UUID) {
