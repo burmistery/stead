@@ -907,6 +907,9 @@ final class EngineController: ObservableObject {
     /// Образы, которые прямо сейчас скачиваются/готовятся (строки, как их
     /// запросили). Пока образ качается, запускать контейнер с ним нельзя.
     @Published private(set) var downloadingImageReferences: Set<String> = []
+    /// IPv4 телефона в локальной сети для ссылок приложений (диагностика;
+    /// обновляется `refreshDeviceLanAddress()`).
+    @Published private(set) var deviceLanAddress: String?
     /// Ошибка скачивания образа, которую можно исправить входом в реестр.
     /// UI показывает по этому признаку плашку с кнопкой `title`.
     @Published var registrySignIn: RegistrySignInPrompt?
@@ -3189,7 +3192,7 @@ final class EngineController: ObservableObject {
             for port in container.ports {
                 guard let publicPort = port.publicPort, !reserved.contains(publicPort) else { continue }
                 guard port.type.lowercased() == "tcp" else { continue }
-                wanted[publicPort] = lan ? "0.0.0.0" : "127.0.0.1"
+                wanted[publicPort] = ContainerLanAccessFlow.bindAddress(lanAccess: lan)
             }
         }
         var added: [String] = []
@@ -5748,13 +5751,42 @@ final class EngineController: ObservableObject {
     /// них значение хранится отдельно по Id/имени. При смене правило hostfwd
     /// переоформляется, при выключенной ВМ — при следующем запуске.
     func setContainerLanAccess(_ row: ContainerRow, enabled: Bool) {
-        if var draft = containerDraft(for: row) {
-            draft.lanAccess = enabled
-            editContainer(row, updated: draft)
+        guard canLocalOperate else { return }
+        if let local = localContainer(for: row) {
+            let before = localContainers
+            let change = ContainerLanAccessFlow.applying(
+                enabled: enabled,
+                localID: local.id,
+                to: before
+            )
+            guard change.changed else {
+                operationError = "контейнер \(row.displayName) не найден в записях приложения"
+                refreshLog()
+                return
+            }
+            do {
+                try localStore.saveContainers(change.containers)
+            } catch {
+                operationError = "не удалось сохранить доступ из локальной сети: \(error.localizedDescription)"
+                log.error("порты", "доступ из локальной сети для \(row.displayName) не сохранён: \(error)")
+                refreshLog()
+                return
+            }
+            operationError = nil
+            localContainers = change.containers
+            syncHostForwards(for: dockerContainers)
+            let address = refreshDeviceLanAddress()
+            let changed = before.first { $0.id == local.id }?.lanAccess != enabled
+            log.info("порты", "доступ из локальной сети для \(row.displayName): \(enabled ? "включён (LAN и iPhone)" : "выключен (только iPhone)") — \(changed ? "сохранено без пересоздания" : "без изменений")")
+            if enabled {
+                log.info("порты", "IPv4 телефона для ссылок приложений: \(address ?? "не определён (UI покажет 127.0.0.1)")")
+            }
+            refreshLog()
             return
         }
         guard row.localID == nil, !row.displayName.isEmpty else {
             operationError = "контейнер создан не в приложении — изменить доступ из сети нельзя"
+            refreshLog()
             return
         }
         if let dockerID = row.dockerID, !dockerID.isEmpty {
@@ -5763,8 +5795,24 @@ final class EngineController: ObservableObject {
         lanAccessOverrides["name:\(row.displayName)"] = enabled
         saveLanAccessOverrides()
         syncHostForwards(for: dockerContainers)
+        let address = refreshDeviceLanAddress()
         log.info("порты", "доступ из локальной сети для \(row.displayName): \(enabled ? "включён (LAN и iPhone)" : "выключен (только iPhone)")")
+        if enabled {
+            log.info("порты", "IPv4 телефона для ссылок приложений: \(address ?? "не определён (UI покажет 127.0.0.1)")")
+        }
         refreshLog()
+    }
+
+    /// IPv4 телефона в локальной сети — тот же, что UI берёт для ссылок «Всем в
+    /// локальной сети»; `nil` значит, что адрес не определён и UI покажет
+    /// 127.0.0.1. Доступно как published-свойство для диагностики.
+    @discardableResult
+    func refreshDeviceLanAddress() -> String? {
+        let address = DeviceNetwork.lanAddress()
+        if deviceLanAddress != address {
+            deviceLanAddress = address
+        }
+        return address
     }
 
     /// Текущее эффективное значение переключателя «Доступ из локальной сети»
