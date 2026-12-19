@@ -18,6 +18,10 @@ struct LibraryScreen: View {
     @State private var categoryID = ""
     @State private var selectedRepo: CatalogRepository?
     @State private var pendingImageDelete: String?
+    @State private var selectingImages = false
+    @State private var selectedImageIDs: Set<String> = []
+    @State private var pendingBulkImageDelete = false
+    @State private var hiddenImageIDs: Set<String> = []
     @State private var sheetBrowser: BrowserTarget?
     @FocusState private var searchFocused: Bool
     @State private var searchFrame: CGRect = .null
@@ -37,7 +41,80 @@ struct LibraryScreen: View {
     }
 
     private var installed: [ImageRow] {
-        controller.imageRows.filter { $0.inStore || $0.inDocker }
+        controller.imageRows.filter {
+            ($0.inStore || $0.inDocker) && !hiddenImageIDs.contains($0.id)
+        }
+    }
+
+    /// Образы, доступные для отметки в режиме выбора (то, что видно в
+    /// «Только установленные»).
+    private var imageSelectionCandidates: [ImageRow] {
+        showInstalled ? installedMatches : installed
+    }
+
+    private var allImagesSelected: Bool {
+        let ids = Set(imageSelectionCandidates.map(\.id))
+        return !ids.isEmpty && ids.isSubset(of: selectedImageIDs)
+    }
+
+    private func toggleImageSelection(_ id: String) {
+        if selectedImageIDs.contains(id) {
+            selectedImageIDs.remove(id)
+        } else {
+            selectedImageIDs.insert(id)
+        }
+        Haptics.tap()
+    }
+
+    private func exitImageSelection() {
+        selectingImages = false
+        selectedImageIDs = []
+    }
+
+    private func toggleSelectAllImages() {
+        let ids = Set(imageSelectionCandidates.map(\.id))
+        if allImagesSelected {
+            selectedImageIDs = []
+        } else {
+            selectedImageIDs = ids
+        }
+        Haptics.tap()
+    }
+
+    /// Удаление выбранных образов: строки скрываются сразу, удаление идёт
+    /// в фоне по очереди (каждый вызов ждёт завершения предыдущего), ошибки
+    /// собираются и показываются баннером; неудалённое возвращается в список.
+    private func deleteSelectedImages() {
+        pendingBulkImageDelete = false
+        let rows = imageSelectionCandidates.filter { selectedImageIDs.contains($0.id) }
+        guard !rows.isEmpty else { exitImageSelection(); return }
+        let ids = Set(rows.map(\.id))
+        hiddenImageIDs.formUnion(ids)
+        exitImageSelection()
+        Haptics.tap()
+        Task { @MainActor in
+            var errors: [String] = []
+            for row in rows {
+                await waitForOperationIdle()
+                if let error = await controller.removeImage(reference: row.reference),
+                   !error.isEmpty {
+                    errors.append(error)
+                }
+            }
+            hiddenImageIDs.subtract(ids)
+            if !errors.isEmpty {
+                controller.operationError = errors.joined(separator: "; ")
+            }
+        }
+    }
+
+    @MainActor
+    private func waitForOperationIdle() async {
+        var tries = 0
+        while controller.operationBusy && tries < 900 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            tries += 1
+        }
     }
 
     private var needle: String {
@@ -247,7 +324,7 @@ struct LibraryScreen: View {
                     catalogSection
                 }
                 .padding(.horizontal, SteadMetrics.screenPadding)
-                .padding(.bottom, 132)
+                .padding(.bottom, selectingImages ? 190 : 132)
             }
             .scrollIndicators(.hidden)
             .steadScreenBackground()
@@ -277,6 +354,26 @@ struct LibraryScreen: View {
                 Button(loc("Отмена"), role: .cancel) { pendingImageDelete = nil }
             } message: {
                 Text(loc("Приложения, созданные из образа, останутся. Образ можно скачать заново."))
+            }
+            .confirmationDialog(
+                loc("Удалить выбранное?"),
+                isPresented: $pendingBulkImageDelete,
+                titleVisibility: .visible
+            ) {
+                Button(loc("Удалить (%lld)", selectedImageIDs.count), role: .destructive) {
+                    deleteSelectedImages()
+                }
+                Button(loc("Отмена"), role: .cancel) {}
+            } message: {
+                Text(loc("Приложения, созданные из образов, останутся. Образы можно скачать заново."))
+            }
+            .overlay(alignment: .bottom) {
+                if selectingImages {
+                    imageSelectionBar
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 96)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
             .id("libraryTop")
             .onChange(of: scrollToTopToken) { _, _ in
@@ -404,7 +501,11 @@ struct LibraryScreen: View {
                 selectedRepo = nil
                 sheetBrowser = nil
                 showInstalled = false
+                exitImageSelection()
                 scrollToTopToken += 1
+            }
+            .onChange(of: showInstalled) { _, installedOnly in
+                if !installedOnly { exitImageSelection() }
             }
             .onChange(of: controller.catalogCategories) { _, categories in
                 guard categoryID.isEmpty || !categories.contains(where: { $0.id == categoryID }) else { return }
@@ -481,22 +582,76 @@ struct LibraryScreen: View {
 
     private var header: some View {
         LargeHeader(title: "Библиотека", compact: true, subtitle: "Образы — из них вы создаёте свои приложения") {
-            Menu {
-                Picker("Сортировка", selection: $sort) {
-                    ForEach(LibrarySort.allCases, id: \.self) { option in
-                        Text(option.title).tag(option)
+            HStack(spacing: 8) {
+                if selectingImages {
+                    Button(loc("Отмена")) {
+                        exitImageSelection()
                     }
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(SteadColors.blue)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(SteadColors.bg2, in: Capsule())
+                } else {
+                    if showInstalled && !installed.isEmpty {
+                        Button(loc("Выбрать")) {
+                            selectingImages = true
+                            selectedImageIDs = []
+                        }
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(SteadColors.label)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .glassPill(radius: 20)
+                    }
+                    Menu {
+                        Picker("Сортировка", selection: $sort) {
+                            ForEach(LibrarySort.allCases, id: \.self) { option in
+                                Text(option.title).tag(option)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(SteadColors.label)
+                            .frame(width: 40, height: 40)
+                            .glassPill(radius: 20)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Сортировка")
                 }
-            } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(SteadColors.label)
-                    .frame(width: 40, height: 40)
-                    .glassPill(radius: 20)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Сортировка")
         }
+    }
+
+    private var imageSelectionBar: some View {
+        HStack(spacing: 8) {
+            Text(loc("Выбрано: %lld", selectedImageIDs.count))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(SteadColors.label)
+            Spacer(minLength: 4)
+            Button(allImagesSelected ? loc("Снять выбор") : loc("Выделить все")) {
+                toggleSelectAllImages()
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(SteadColors.label)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color.primary.opacity(0.08), in: Capsule())
+            .disabled(imageSelectionCandidates.isEmpty)
+            Button(loc("Удалить (%lld)", selectedImageIDs.count)) {
+                pendingBulkImageDelete = true
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(SteadColors.red.opacity(selectedImageIDs.isEmpty ? 0.45 : 1), in: Capsule())
+            .disabled(selectedImageIDs.isEmpty)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .glassPill(radius: 22)
     }
 
     private var operationBanner: some View {
@@ -804,7 +959,8 @@ struct LibraryScreen: View {
     }
 
     private func catalogCard(_ repo: CatalogRepository) -> some View {
-        let have = installed.contains { ImageNameMatch.same($0.reference, repo.reference) }
+        let existingRow = installed.first { ImageNameMatch.same($0.reference, repo.reference) }
+        let have = existingRow != nil
         let title = AppCatalog.nativeName(for: repo.reference)
         return HStack(spacing: 12) {
             GlyphTile(glyph: AppCatalog.glyph(for: repo.reference), tint: AppCatalog.tint(for: repo.reference), image: repo.reference)
@@ -845,18 +1001,27 @@ struct LibraryScreen: View {
             imageContextMenu(
                 reference: repo.reference,
                 installed: have,
-                downloadReference: "\(repo.reference):latest"
+                downloadReference: "\(repo.reference):latest",
+                installedRowID: existingRow?.id
             )
         }
     }
 
     private func installedCard(_ row: ImageRow) -> some View {
         let title = AppCatalog.nativeName(for: row.reference)
+        let selected = selectedImageIDs.contains(row.id)
         return HStack(spacing: 12) {
             Button {
-                path.append(.imageDetail(row.reference))
+                if selectingImages {
+                    toggleImageSelection(row.id)
+                } else {
+                    path.append(.imageDetail(row.reference))
+                }
             } label: {
                 HStack(spacing: 12) {
+                    if selectingImages {
+                        imageSelectionCheck(selected)
+                    }
                     GlyphTile(glyph: AppCatalog.glyph(for: row.reference), tint: AppCatalog.tint(for: row.reference), image: row.reference)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title)
@@ -881,12 +1046,14 @@ struct LibraryScreen: View {
             }
             .buttonStyle(.plain)
 
-            Button("Создать") {
-                path.append(.create(image: row.reference, name: ""))
+            if !selectingImages {
+                Button("Создать") {
+                    path.append(.create(image: row.reference, name: ""))
+                }
+                .buttonStyle(SoftSmallButtonStyle())
+                .disabled(!controller.canLocalOperate || controller.operationBusy)
+                .fixedSize()
             }
-            .buttonStyle(SoftSmallButtonStyle())
-            .disabled(!controller.canLocalOperate || controller.operationBusy)
-            .fixedSize()
         }
         .padding(14)
         .steadCard()
@@ -894,36 +1061,64 @@ struct LibraryScreen: View {
             imageContextMenu(
                 reference: row.reference,
                 installed: true,
-                downloadReference: row.reference
+                downloadReference: row.reference,
+                installedRowID: row.id
             )
         }
     }
 
+    private func imageSelectionCheck(_ on: Bool) -> some View {
+        ZStack {
+            Circle().fill(on ? SteadColors.blue : Color.black.opacity(0.25))
+            Circle().strokeBorder(Color.white.opacity(on ? 0.9 : 0.55), lineWidth: 1.5)
+            if on {
+                Image(systemName: Glyph.check.systemName)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: 22, height: 22)
+    }
+
     /// Меню долгого нажатия на образе: «Скачать» (для неустановленного),
-    /// «Создать приложение» и «Удалить» (для скачанного).
+    /// «Создать приложение», «Выбрать несколько» и «Удалить» (для скачанного).
     @ViewBuilder
-    private func imageContextMenu(reference: String, installed: Bool, downloadReference: String) -> some View {
-        if !installed {
+    private func imageContextMenu(
+        reference: String,
+        installed: Bool,
+        downloadReference: String,
+        installedRowID: String? = nil
+    ) -> some View {
+        if !selectingImages {
+            if !installed {
+                Button {
+                    controller.downloadImage(reference: downloadReference)
+                } label: {
+                    Label(loc("Скачать"), systemImage: "arrow.down.circle")
+                }
+                .disabled(!controller.canLocalOperate || controller.operationBusy)
+            }
             Button {
-                controller.downloadImage(reference: downloadReference)
+                path.append(.create(image: reference, name: ""))
             } label: {
-                Label(loc("Скачать"), systemImage: "arrow.down.circle")
+                Label(loc("Создать приложение"), systemImage: Glyph.plus.systemName)
             }
             .disabled(!controller.canLocalOperate || controller.operationBusy)
-        }
-        Button {
-            path.append(.create(image: reference, name: ""))
-        } label: {
-            Label(loc("Создать приложение"), systemImage: Glyph.plus.systemName)
-        }
-        .disabled(!controller.canLocalOperate || controller.operationBusy)
-        if installed {
-            Button(role: .destructive) {
-                pendingImageDelete = reference
-            } label: {
-                Label(loc("Удалить"), systemImage: Glyph.trash.systemName)
+            if installed {
+                Button {
+                    selectingImages = true
+                    selectedImageIDs = installedRowID.map { [$0] } ?? []
+                    showInstalled = true
+                } label: {
+                    Label(loc("Выбрать несколько"), systemImage: "checkmark.circle")
+                }
+                Button(role: .destructive) {
+                    pendingImageDelete = reference
+                } label: {
+                    Label(loc("Удалить"), systemImage: Glyph.trash.systemName)
+                }
+                .disabled(!controller.canLocalOperate || controller.operationBusy)
             }
-            .disabled(!controller.canLocalOperate || controller.operationBusy)
         }
     }
 

@@ -296,7 +296,9 @@
 "Приложение убрано из группы" = "App removed from group";
 "Приложение удалено" = "App deleted";
 "Приложения" = "Apps";
-"Приложения, созданные из образа, останутся. Образ можно скачать заново." = "Apps created from this image will remain. The image can be downloaded again.";
+"Приложения, созданные из образа, останутся. Образ можно скачать заново." = "Apps created from the image will remain. The image can be downloaded again.";
+"Приложения, созданные из образов, останутся. Образы можно скачать заново." = "Apps created from the images will remain. Images can be downloaded again.";
+"Выбрать тег из списка" = "Choose a tag from the list";
 "Проброс порта: порт на телефоне открывает порт внутри контейнера. Слева — порт телефона (localhost:8080), справа — порт контейнера (80)." = "Port mapping: a phone port opens a port inside the container. Left — phone port (localhost:8080), right — container port (80).";
 "Проброс устройства гостевого Linux (docker run --device): /dev/путь[:цель[:права]], например /dev/null." = "Guest Linux device mapping (docker run --device): /dev/path[:target[:permissions]], e.g. /dev/null.";
 "Проверенный издатель" = "Verified publisher";

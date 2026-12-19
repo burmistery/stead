@@ -20,43 +20,81 @@ struct ImageInfoCardContent: View {
     let onOpenHub: (URL) -> Void
 
     @State private var selectedTag: String?
+    /// Поле тега в карточке: можно выбрать тег из списка или ввести любой
+    /// свой, даже отсутствующий в Docker Hub — создание не блокируется.
+    @State private var tagInput: String = ""
+    @State private var tagEdited = false
     @State private var confirmDelete = false
     @State private var deleting = false
     @State private var actionError: String?
-    @State private var missingTag: String?
-    @State private var checkingTag = false
+
+    init(
+        repo: CatalogRepository,
+        initialReference: String,
+        showsActions: Bool,
+        initialInstalled: Bool,
+        onCreate: @escaping (String) -> Void,
+        onDeleted: (() -> Void)? = nil,
+        onOpenHub: @escaping (URL) -> Void
+    ) {
+        self.repo = repo
+        self.initialReference = initialReference
+        self.showsActions = showsActions
+        self.initialInstalled = initialInstalled
+        self.onCreate = onCreate
+        self.onDeleted = onDeleted
+        self.onOpenHub = onOpenHub
+        let explicit = Self.tag(from: initialReference)
+        let initial = explicit ?? "latest"
+        _tagInput = State(initialValue: initial)
+        _tagEdited = State(initialValue: explicit != nil)
+    }
 
     private var unknown: String { loc("неизвестно") }
 
     /// Теги, уже пришедшие с Docker Hub (для выбранного или исходного образа).
+    /// Служебные теги-артефакты (`sha256-*.sig`, `*.sbom`) в список не идут.
     private var loadedTagNames: [String] {
-        if let names = initialInfo?.tags.map(\.name), !names.isEmpty { return names }
-        if let names = controller.catalogImageInfo[repo.reference]?.tags.map(\.name), !names.isEmpty { return names }
-        if let names = controller.catalogImageInfo[initialReference]?.tags.map(\.name), !names.isEmpty { return names }
-        let prefix = repo.reference + ":"
-        for (key, info) in controller.catalogImageInfo where key.hasPrefix(prefix) && !info.tags.isEmpty {
-            return info.tags.map(\.name)
+        let raw: [String]
+        if let names = initialInfo?.tags.map(\.name), !names.isEmpty { raw = names }
+        else if let names = controller.catalogImageInfo[repo.reference]?.tags.map(\.name), !names.isEmpty { raw = names }
+        else if let names = controller.catalogImageInfo[initialReference]?.tags.map(\.name), !names.isEmpty { raw = names }
+        else {
+            let prefix = repo.reference + ":"
+            raw = controller.catalogImageInfo.first { entry in
+                entry.key.hasPrefix(prefix) && !entry.value.tags.isEmpty
+            }?.value.tags.map(\.name) ?? []
         }
-        return []
+        return raw.filter { !Self.isArtifactTag($0) }
     }
 
-    /// Выбранный тег — только из реального списка Docker Hub. Пока теги не
-    /// загрузились, `nil`: несуществующий `latest` не предлагается.
-    private var resolvedTag: String? {
-        if let selectedTag, !selectedTag.isEmpty { return selectedTag }
-        let names = loadedTagNames
-        if let explicit = Self.tag(from: initialReference), !explicit.isEmpty {
-            if names.isEmpty { return explicit }
-            if names.contains(explicit) { return explicit }
-            return names.contains("latest") ? "latest" : names.first
-        }
+    private static func isArtifactTag(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        return lower.hasSuffix(".sig")
+            || lower.hasSuffix(".sbom")
+            || lower.hasSuffix(".att")
+            || lower.hasPrefix("sha256-")
+    }
+
+    /// Тег по умолчанию, если пользователь не ввёл свой: latest → stable →
+    /// первый осмысленный тег из списка.
+    private func defaultTag(from names: [String]) -> String? {
         if names.contains("latest") { return "latest" }
+        if names.contains("stable") { return "stable" }
         return names.first
     }
-    private var effectiveTag: String { resolvedTag ?? "" }
+
+    /// Выбранный тег: поле можно редактировать и вводить любой тег, даже
+    /// несуществующий, — кнопка «Создать приложение» не блокируется.
+    private var resolvedTag: String? {
+        let typed = tagInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty { return typed }
+        if let explicit = Self.tag(from: initialReference), !explicit.isEmpty { return explicit }
+        return defaultTag(from: loadedTagNames)
+    }
+    private var effectiveTag: String { resolvedTag ?? "latest" }
     private var selectedReference: String {
-        if let selectedTag, !selectedTag.isEmpty { return "\(repo.reference):\(selectedTag)" }
-        if let resolvedTag { return "\(repo.reference):\(resolvedTag)" }
+        if let tag = resolvedTag, !tag.isEmpty { return "\(repo.reference):\(tag)" }
         return initialReference
     }
 
@@ -221,13 +259,11 @@ struct ImageInfoCardContent: View {
         .task(id: selectedReference) {
             await controller.fetchCatalogImageInfo(reference: selectedReference)
         }
-        .alert(
-            loc("Тега нет в образе"),
-            isPresented: Binding(get: { missingTag != nil }, set: { if !$0 { missingTag = nil } })
-        ) {
-            Button(loc("Выбрать другой тег"), role: .cancel) { missingTag = nil }
-        } message: {
-            Text(loc("В образе %@ нет тега «%@». Выберите другой тег в списке выше.", repo.reference, missingTag ?? ""))
+        .onChange(of: loadedTagNames) { _, names in
+            guard !tagEdited, !names.isEmpty else { return }
+            if let best = defaultTag(from: names), best != tagInput {
+                tagInput = best
+            }
         }
         .confirmationDialog("Удалить образ?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { deleteInstalled() }
@@ -270,37 +306,48 @@ struct ImageInfoCardContent: View {
     }
 
     private var tagPicker: some View {
-        Group {
-            if options.isEmpty {
-                HStack(spacing: 8) {
-                    Text(tagLoading ? loc("Загружаю теги…") : loc("Теги не загрузились"))
-                        .font(SteadFont.sub)
-                        .foregroundStyle(SteadColors.label2)
-                    Spacer(minLength: 8)
-                    if tagLoading {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Button(loc("Повторить")) {
-                            Task { await controller.fetchCatalogImageInfo(reference: selectedReference, refresh: true) }
-                        }
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(SteadColors.blue)
-                        .buttonStyle(.plain)
+        HStack(spacing: 8) {
+            Text("Тег")
+                .font(SteadFont.sub)
+                .foregroundStyle(SteadColors.label2)
+            TextField(
+                "",
+                text: Binding(
+                    get: { tagInput },
+                    set: { value in
+                        tagInput = value
+                        tagEdited = true
+                        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                        selectedTag = trimmed.isEmpty ? nil : trimmed
                     }
+                ),
+                prompt: Text("latest").foregroundStyle(SteadColors.label3)
+            )
+            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+            .foregroundStyle(SteadColors.label)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .submitLabel(.done)
+            .frame(minWidth: 0)
+
+            if tagLoading {
+                ProgressView().controlSize(.small)
+            } else if options.isEmpty {
+                Button(loc("Повторить")) {
+                    Task { await controller.fetchCatalogImageInfo(reference: selectedReference, refresh: true) }
                 }
-            } else if options.count <= 1 {
-                HStack(spacing: 8) {
-                    Text(effectiveTag)
-                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(SteadColors.label)
-                    Spacer()
-                    if tagLoading { ProgressView().controlSize(.small) }
-                }
-            } else {
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(SteadColors.blue)
+                .buttonStyle(.plain)
+                .fixedSize()
+            }
+            if !options.isEmpty {
                 Menu {
                     ForEach(options, id: \.self) { name in
                         Button {
-                            selectedTag = name == (resolvedTag ?? "") ? nil : name
+                            tagInput = name
+                            selectedTag = name
+                            tagEdited = true
                         } label: {
                             if name == effectiveTag {
                                 Label(name, systemImage: "checkmark")
@@ -310,22 +357,14 @@ struct ImageInfoCardContent: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 8) {
-                        Text("Тег")
-                            .font(SteadFont.sub)
-                            .foregroundStyle(SteadColors.label2)
-                        Spacer(minLength: 8)
-                        Text(effectiveTag)
-                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(SteadColors.label)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(SteadColors.label3)
-                    }
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SteadColors.label3)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(loc("Выбрать тег из списка"))
             }
         }
         .padding(.horizontal, 14)
@@ -340,15 +379,10 @@ struct ImageInfoCardContent: View {
                 Button {
                     beginCreate()
                 } label: {
-                    HStack(spacing: 8) {
-                        if checkingTag {
-                            ProgressView().controlSize(.small).tint(.white)
-                        }
-                        Text("Создать приложение")
-                    }
+                    Text("Создать приложение")
                 }
                 .buttonStyle(PrimaryButtonStyle(tint: SteadColors.blue))
-                .disabled(!controller.canLocalOperate || checkingTag || loadedTagNames.isEmpty)
+                .disabled(!controller.canLocalOperate || deleting)
                 if installedRow != nil {
                     Button {
                         confirmDelete = true
@@ -424,39 +458,13 @@ struct ImageInfoCardContent: View {
         .steadCard()
     }
 
-    /// Проверяет, что выбранный тег реально есть у образа, до закрытия
-    /// карточки; при отсутствии предлагает выбрать другой тег.
+    /// Создание с любым тегом (даже несуществующим): не проверяем наличие
+    /// тега по Docker Hub и не блокируем кнопку, если список тегов не пришёл.
     private func beginCreate() {
         actionError = nil
-        let names = loadedTagNames
-        guard let targetTag = resolvedTag else {
-            actionError = loc("Не удалось проверить теги образа. Проверьте подключение к интернету.")
-            return
-        }
-        if !names.isEmpty && !names.contains(targetTag) {
-            missingTag = targetTag
-            return
-        }
-        if names.isEmpty {
-            checkingTag = true
-            Task { @MainActor in
-                await controller.fetchCatalogImageInfo(reference: selectedReference)
-                checkingTag = false
-                let freshNames = loadedTagNames
-                if freshNames.isEmpty {
-                    actionError = loc("Не удалось проверить теги образа. Проверьте подключение к интернету.")
-                    return
-                }
-                guard let freshTag = resolvedTag, freshNames.contains(freshTag) else {
-                    missingTag = targetTag
-                    return
-                }
-                actionError = nil
-                onCreate("\(repo.reference):\(freshTag)")
-            }
-            return
-        }
-        onCreate(selectedReference)
+        let tag = resolvedTag?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let finalTag = tag.isEmpty ? "latest" : tag
+        onCreate("\(repo.reference):\(finalTag)")
     }
 
     private func deleteInstalled() {
