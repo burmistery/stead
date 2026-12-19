@@ -1635,14 +1635,15 @@ enum DeviceNetwork {
         let skipped: Set<String> = ["utun", "ipsec", "ppp", "pdp_ip", "awdl", "llw", "bridge", "lo"]
         for item in sequence(first: first, next: { $0.pointee.ifa_next }) {
             let flags = Int32(item.pointee.ifa_flags)
-            let family = item.pointee.ifa_addr.pointee.sa_family
+            guard let addr = item.pointee.ifa_addr else { continue }
+            let family = addr.pointee.sa_family
             guard family == UInt8(AF_INET),
                   (flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING),
                   (flags & IFF_LOOPBACK) == 0 else { continue }
             let interface = String(cString: item.pointee.ifa_name)
             if skipped.contains(where: { interface.hasPrefix($0) }) { continue }
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            if getnameinfo(item.pointee.ifa_addr, socklen_t(item.pointee.ifa_addr.pointee.sa_len), &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST) == 0 {
+            if getnameinfo(addr, socklen_t(addr.pointee.sa_len), &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST) == 0 {
                 let bytes = hostname.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
                 let value = String(decoding: bytes, as: UTF8.self)
                 guard !value.isEmpty, !value.hasPrefix("169.254.") else { continue }
@@ -1657,10 +1658,10 @@ enum DeviceNetwork {
             }
             return false
         }
-        if let wifi = candidates.first(where: { $0.name == "en0" && isPrivate($0.address) }) {
+        if let wifi = candidates.first(where: { ($0.name == "en0" || $0.name.hasPrefix("en")) && isPrivate($0.address) }) {
             return wifi.address
         }
-        if let wifi = candidates.first(where: { $0.name == "en0" }) {
+        if let wifi = candidates.first(where: { $0.name == "en0" || $0.name.hasPrefix("en") }) {
             return wifi.address
         }
         if let local = candidates.first(where: { isPrivate($0.address) }) {
