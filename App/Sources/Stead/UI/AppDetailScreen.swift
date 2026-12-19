@@ -52,6 +52,10 @@ struct AppDetailScreen: View {
         }
         .scrollIndicators(.hidden)
         .steadScreenBackground()
+        .task(id: mountTaskKey(item)) {
+            guard controller.status.isReady, let dockerID = item.row.dockerID, !dockerID.isEmpty else { return }
+            await controller.loadDockerMounts(for: dockerID)
+        }
         .navigationTitle(item.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $browser) { target in
@@ -428,6 +432,25 @@ struct AppDetailScreen: View {
         }
     }
 
+    private func mountTaskKey(_ item: AppItem) -> String {
+        "\(item.row.dockerID ?? "")-\(controller.status.isReady)"
+    }
+
+    /// Все тома приложения: прописанные у нас и фактические из Docker
+    /// (включая анонимные тома, созданные образом).
+    private func allMounts(for item: AppItem) -> [ContainerMount] {
+        var list = item.local?.mounts ?? []
+        if let dockerID = item.row.dockerID,
+           let actual = controller.containerDockerMounts[dockerID] {
+            for mount in actual where !list.contains(where: {
+                $0.volumeName == mount.volumeName && $0.containerPath == mount.containerPath
+            }) {
+                list.append(mount)
+            }
+        }
+        return list
+    }
+
     private func howItRuns(_ item: AppItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             PlainSectionLabel(text: "Открыть")
@@ -452,8 +475,9 @@ struct AppDetailScreen: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!item.isRunning || item.row.dockerID == nil)
-                if let local = item.local, !local.mounts.isEmpty {
-                    ForEach(local.mounts, id: \.self) { mount in
+                let volumeMounts = allMounts(for: item)
+                if !volumeMounts.isEmpty {
+                    ForEach(volumeMounts, id: \.self) { mount in
                         ListDivider()
                         Button {
                             path.append(.volumeFiles(volume: mount.volumeName, path: "/"))
@@ -523,8 +547,9 @@ struct AppDetailScreen: View {
                     .disabled(!controller.canLocalOperate)
                     ListDivider()
                     groupRow(item, local: local)
-                    if !local.mounts.isEmpty {
-                        ForEach(local.mounts, id: \.self) { mount in
+                    let volumeMounts = allMounts(for: item)
+                    if !volumeMounts.isEmpty {
+                        ForEach(volumeMounts, id: \.self) { mount in
                             ListDivider()
                             KeyValueRow(
                                 key: "Данные",

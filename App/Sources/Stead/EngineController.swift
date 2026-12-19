@@ -4991,6 +4991,68 @@ final class EngineController: ObservableObject {
         return localContainers.first { $0.id == localID }
     }
 
+    /// Фактические тома контейнеров из Docker inspect (`Mounts`), включая
+    /// анонимные тома образа (например VOLUME `/var/opt/memos` у memos) и
+    /// чужие тома, а не только прописанные в локальной записи.
+    @Published var containerDockerMounts: [String: [ContainerMount]] = [:]
+
+    /// Загрузить фактические тома контейнера из Docker inspect (по dockerID)
+    /// и запомнить их для отображения в деталях/форме. Возвращает тома.
+    @discardableResult
+    func loadDockerMounts(for dockerID: String) async -> [ContainerMount] {
+        guard !dockerID.isEmpty, status.isReady, handle.current != nil else { return [] }
+        guard let info = try? await dockerClient.inspectContainer(id: dockerID) else { return [] }
+        let infos = info.mounts ?? []
+        let mounts = Self.containerMounts(from: infos)
+        if containerDockerMounts[dockerID] != mounts {
+            containerDockerMounts[dockerID] = mounts
+        }
+        let namedVolumes = Self.namedVolumeMounts(from: infos)
+        if !namedVolumes.isEmpty,
+           let index = localContainers.firstIndex(where: { $0.dockerID == dockerID }) {
+            var updated = localContainers[index]
+            var changed = false
+            for mount in namedVolumes where !updated.mounts.contains(where: {
+                $0.volumeName == mount.volumeName && $0.containerPath == mount.containerPath
+            }) {
+                updated.mounts.append(mount)
+                changed = true
+            }
+            if changed {
+                var list = localContainers
+                list[index] = updated
+                if (try? localStore.saveContainers(list)) != nil {
+                    loadLocalState()
+                }
+            }
+        }
+        return mounts
+    }
+
+    nonisolated static func containerMounts(from infos: [DockerContainerInspect.MountInfo]) -> [ContainerMount] {
+        var result: [ContainerMount] = []
+        for info in infos {
+            let destination = (info.destination ?? "").trimmingCharacters(in: .whitespaces)
+            guard !destination.isEmpty else { continue }
+            let name = (info.name ?? "").trimmingCharacters(in: .whitespaces)
+            let source = (info.source ?? "").trimmingCharacters(in: .whitespaces)
+            let volume = !name.isEmpty ? name : source
+            guard !volume.isEmpty else { continue }
+            let readOnly = (info.rw == false) || ((info.mode ?? "").contains("ro"))
+            let mount = ContainerMount(volumeName: volume, containerPath: destination, readOnly: readOnly)
+            if !result.contains(mount) { result.append(mount) }
+        }
+        return result
+    }
+
+    nonisolated static func namedVolumeMounts(from infos: [DockerContainerInspect.MountInfo]) -> [ContainerMount] {
+        let named = infos.filter { info in
+            let type = (info.type ?? "volume").lowercased()
+            return type == "volume" && !((info.name ?? "").isEmpty)
+        }
+        return containerMounts(from: named)
+    }
+
     /// Подхватить контейнер, который есть в Docker, но не имеет локальной
     /// записи (например, старый `containers.json` не прочитался): создаём
     /// запись по `inspect`, чтобы его можно было изменить и удалить из
@@ -5061,6 +5123,9 @@ final class EngineController: ObservableObject {
                !display.isEmpty {
                 local.groupID = display
             }
+            let inspectedMounts = Self.namedVolumeMounts(from: info.mounts ?? [])
+            if !inspectedMounts.isEmpty { local.mounts = inspectedMounts }
+            containerDockerMounts[dockerID] = Self.containerMounts(from: info.mounts ?? [])
             if let bindings = info.networkSettings?.ports {
                 var mappings: [PortMapping] = []
                 for (key, values) in bindings {

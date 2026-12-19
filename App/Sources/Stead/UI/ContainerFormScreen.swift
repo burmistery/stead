@@ -26,6 +26,7 @@ struct ContainerFormScreen: View {
     @State private var lanAccess = true
     @State private var scheme: AppWebScheme = .http
     @State private var advItems: [AdvItem] = []
+    @State private var loadedDockerMountID: String?
     @State private var showAdvanced = false
     @State private var showRunPaste = false
     @State private var runPasteText = ""
@@ -127,6 +128,9 @@ struct ContainerFormScreen: View {
         .navigationTitle(isEdit ? loc("Изменить приложение") : loc("Новое приложение"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: loadInitial)
+        .task(id: dockerMountsTaskKey) {
+            await loadDockerMountsIfNeeded()
+        }
         .sheet(isPresented: $showRunPaste) {
             pasteRunSheet
         }
@@ -813,6 +817,28 @@ struct ContainerFormScreen: View {
         !image.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && controller.canLocalOperate
             && !controller.operationBusy
+    }
+
+    private var dockerMountsTaskKey: String {
+        "\(editDraft?.dockerID ?? "")-\(controller.status.isReady)"
+    }
+
+    /// Показать в «Данных» все фактические тома контейнера из Docker,
+    /// включая анонимные тома образа (VOLUME), которых нет в локальной записи.
+    private func loadDockerMountsIfNeeded() async {
+        loadInitial()
+        guard isEdit else { return }
+        guard let dockerID = editDraft?.dockerID, !dockerID.isEmpty,
+              loadedDockerMountID != dockerID,
+              controller.status.isReady else { return }
+        loadedDockerMountID = dockerID
+        let mounts = await controller.loadDockerMounts(for: dockerID)
+        for mount in mounts {
+            let value = "\(mount.volumeName):\(mount.containerPath)\(mount.readOnly ? ":ro" : "")"
+            if !advItems.contains(where: { $0.option == .volumes && $0.value == value }) {
+                advItems.append(AdvItem(option: .volumes, value: value))
+            }
+        }
     }
 
     private func loadInitial() {
