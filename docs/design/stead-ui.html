@@ -4535,7 +4535,6 @@ CMD ["python3", "app.py"]</textarea>
       }
     }
     if (clr) clr.hidden = !(inp && inp.value.length);
-    syncLibDlBanner();
   }
   function enterLibSearch(){
     if (libSearchMode) return;
@@ -4550,20 +4549,11 @@ CMD ["python3", "app.py"]</textarea>
     var box = document.getElementById('libsearch');
     if (box) box.classList.remove('open');
     filterLib('');
-    syncLibDlBanner();
-  }
-  function syncLibDlBanner(){
-    var b = document.getElementById('libDlBanner'); if (!b) return;
-    var box = document.getElementById('libsearch');
-    var inp = document.getElementById('libqinput');
-    var active = !!(box && box.classList.contains('open')) || !!(inp && (document.activeElement === inp || inp.value.trim().length));
-    b.hidden = active;
   }
   var libQInput = document.getElementById('libqinput');
   if (libQInput){
-    libQInput.addEventListener('focus', function(){ enterLibSearch(); syncLibDlBanner(); });
-    libQInput.addEventListener('click', function(){ enterLibSearch(); syncLibDlBanner(); });
-    libQInput.addEventListener('blur', function(){ setTimeout(syncLibDlBanner, 0); });
+    libQInput.addEventListener('focus', enterLibSearch);
+    libQInput.addEventListener('click', enterLibSearch);
   }
   var libQCancel = document.getElementById('libqcancel');
   if (libQCancel) libQCancel.addEventListener('click', function(e){
@@ -7067,9 +7057,8 @@ CMD ["python3", "app.py"]</textarea>
   function openPullSearch(id, inputId){
     var panel = document.getElementById(id); if (!panel) return;
     panel.classList.add('open');
-    if (typeof syncLibDlBanner === 'function') syncLibDlBanner();
     var inp = document.getElementById(inputId);
-    if (inp) setTimeout(function(){ inp.focus(); if (typeof syncLibDlBanner === 'function') syncLibDlBanner(); }, 140);
+    if (inp) setTimeout(function(){ inp.focus(); }, 140);
   }
   document.querySelectorAll('.scroll').forEach(function(sc){
     var host = sc.closest('#s-apps') ? {panel:'appsearch', input:'qinput'} : sc.closest('#s-library') ? {panel:'libsearch', input:'libqinput'} : null;
@@ -7097,7 +7086,6 @@ CMD ["python3", "app.py"]</textarea>
       var inp = p.querySelector('.qinput');
       if (inp && inp.value.trim()) return;
       p.classList.remove('open');
-      if (id === 'libsearch' && typeof syncLibDlBanner === 'function') syncLibDlBanner();
     });
   });
   document.addEventListener('keydown', function(e){
