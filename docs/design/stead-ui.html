@@ -130,6 +130,7 @@ button{font-family:inherit}
 @keyframes folderIn{from{opacity:0;transform:scale(.58) translateY(70px)}to{opacity:1;transform:none}}
 @keyframes screenIn{from{opacity:.25;transform:translateX(16px)}to{opacity:1;transform:none}}
 .screen.sheetmode{background:#050507}
+#s-image .navbar{touch-action:none}
 .screen.sheetmode.active{animation:sheetIn .34s cubic-bezier(.32,.72,0,1)}
 @keyframes sheetIn{from{opacity:.4;transform:translateY(30px)}to{opacity:1;transform:none}}
 .scroll{flex:1;overflow-y:auto;padding:62px 16px 130px;scrollbar-width:none}
@@ -731,6 +732,20 @@ button.blk-cell{cursor:pointer}
 .blk-btn.open svg{height:56%;stroke-width:2.8}
 .blk-btn.dim{background:rgba(0,0,0,.42);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.07);color:rgba(255,255,255,.25);cursor:default;pointer-events:none}
 .blk-btn.dim svg{height:56%;stroke-width:2.8}
+.dot.busy{background:var(--orange);box-shadow:0 0 0 3px rgba(255,159,10,.18)}
+.blk-info .dot.busy{box-shadow:0 2px 5px rgba(0,0,0,.55),inset 0 1px 1px rgba(255,255,255,.25),0 0 0 3px rgba(255,159,10,.16)}
+.dot.busy.live,.blk-info .dot.busy.live{animation:pulse 1.2s infinite}
+.spin.pw-spin{width:18px;height:18px;border-width:2px;border-color:rgba(255,255,255,.28);border-top-color:#fff;flex:none}
+.blk-btn.busy{display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);color:#fff;cursor:default;opacity:.85}
+.blk-btn.busy .pw-spin{height:42%;width:auto;aspect-ratio:1/1;box-sizing:border-box}
+.block.is-busy .blk-note{display:block;font-size:9.5px;line-height:1.1;color:#ffb340;margin-top:2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px}
+.fld-power.busy{opacity:.8;cursor:default}
+.fld-power .pw-spin{width:13px;height:13px;border-width:1.8px;border-color:rgba(255,255,255,.35);border-top-color:#fff}
+.btn.busy{opacity:.78;cursor:default}
+.btn .pw-spin{width:15px;height:15px;border-width:2px;border-color:rgba(120,120,128,.35);border-top-color:var(--label)}
+body.light .btn .pw-spin{border-color:rgba(60,60,67,.25);border-top-color:#111}
+body.light .block.is-busy .blk-note{color:#b86a00}
+
 .blk-btn + .blk-btn{border:0;box-shadow:none}
 .blk-grid>.blk-btn.bl,.blk-grid>.blk-btn.br{box-shadow:none;border-top:1px solid rgba(255,255,255,.16);border-bottom:1px solid rgba(255,255,255,.16)}
 .blk-grid>.blk-btn.bl{border-left:1px solid rgba(255,255,255,.16)}
@@ -1358,16 +1373,16 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                   <button class="bcap" data-goto="detail">Блог</button>
                 </div>
                 <div class="bcell">
-                  <div class="block" style="--bc:112,226,232">
+                  <div class="block is-busy" style="--bc:112,226,232">
                     <div class="blk-grid">
                       <button class="blk-cell tl" data-goto="detail">
                         <span class="blk-ico g-teal"><svg class="ic"><use href="#i-folder"/></svg></span>
                       </button>
                       <button class="blk-cell tr blk-info" data-goto="detail" title="Запускается…">
-                        <span class="blk-port"><span class="dot warm live"></span>9000</span>
-                        <span class="blk-note">minio</span>
+                        <span class="blk-port"><span class="dot busy live"></span>9000</span>
+                        <span class="blk-note">Запускается…</span>
                       </button>
-                      <button class="blk-cell bl blk-btn pw-off" title="Запускается…"><svg class="ic fill"><use href="#i-play"/></svg></button>
+                      <button class="blk-cell bl blk-btn pw-off busy" title="Запускается…" disabled><span class="spin pw-spin"></span></button>
                       <button class="blk-cell br blk-btn dim" title="Открыть в браузере"><svg class="ic"><use href="#i-arrow-ne"/></svg></button>
                     </div>
                   </div>
@@ -1495,7 +1510,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                 <button class="btn primary" data-goto="browser"><svg class="ic"><use href="#i-arrow-ne"/></svg>Открыть в браузере</button>
                 <button class="btn secondary" id="connQRBtn" style="margin-top:10px" data-conn-port="8081"><svg class="ic"><use href="#i-qr"/></svg>Показать QR-код для подключения</button>
                 <div class="btnrow three detail-actions">
-                  <button class="btn secondary" data-act="stop-app"><svg class="ic"><use href="#i-stop"/></svg>Остановить</button>
+                  <button class="btn secondary" id="detailPowerBtn" data-act="stop-app"><svg class="ic"><use href="#i-stop"/></svg>Остановить</button>
                   <button class="btn secondary" data-goto="edit"><svg class="ic"><use href="#i-pencil"/></svg>Изменить</button>
                   <button class="btn secondary share-btn" data-goto="sharemenu"><svg class="ic"><use href="#i-share"/></svg>Поделиться</button>
                 </div>
@@ -1782,7 +1797,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t" style="font-size:15px;font-weight:600">nginx</div>
                   <div class="sub mono" style="font-size:11.5px">library/nginx:1.27</div>
-                  <div class="sub" style="font-size:12px">веб-сервер и статические сайты<span class="pbadge ok">linux/arm64</span></div>
+                  <div class="sub" style="font-size:12px">веб-сервер и статические сайты<span class="pbadge ok">linux/arm64</span><span class="libtag">установлен</span></div>
                   <div class="sub2">61 МБ</div>
                 </div>
                 <button class="btn soft small" data-goto="create">Создать</button>
@@ -1792,7 +1807,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t" style="font-size:15px;font-weight:600">postgres</div>
                   <div class="sub mono" style="font-size:11.5px">library/postgres:16</div>
-                  <div class="sub" style="font-size:12px">PostgreSQL<span class="pbadge ok">linux/arm64</span></div>
+                  <div class="sub" style="font-size:12px">PostgreSQL<span class="pbadge ok">linux/arm64</span><span class="libtag">установлен</span></div>
                   <div class="sub2">428 МБ</div>
                 </div>
                 <button class="btn soft small" data-goto="create">Создать</button>
@@ -1812,7 +1827,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t" style="font-size:15px;font-weight:600">nextcloud</div>
                   <div class="sub mono" style="font-size:11.5px">library/nextcloud:29</div>
-                  <div class="sub" style="font-size:12px">файлы и фото<span class="pbadge ok">linux/arm64</span></div>
+                  <div class="sub" style="font-size:12px">файлы и фото<span class="pbadge ok">linux/arm64</span><span class="libtag">установлен</span></div>
                   <div class="sub2">1,18 ГБ · 12 слоёв</div>
                 </div>
                 <button class="btn soft small" data-goto="create">Создать</button>
@@ -1842,7 +1857,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t" style="font-size:15px;font-weight:600">it-tools</div>
                   <div class="sub mono" style="font-size:11.5px">corentinth/it-tools:latest</div>
-                  <div class="sub" style="font-size:12px">полезные утилиты для разработчика</div>
+                  <div class="sub" style="font-size:12px">полезные утилиты для разработчика<span class="libtag">установлен</span></div>
                   <div class="sub2">18 МБ</div>
                 </div>
                 <button class="btn soft small" data-goto="create">Создать</button>
@@ -3085,9 +3100,9 @@ CMD ["python3", "app.py"]</textarea>
                 <div class="row plain"><span class="k">Звёзд</span><span class="v" id="imgStars">8,1 тыс.</span></div>
                 <div class="row plain"><span class="k">Обновлён</span><span class="v" id="imgUpdated">5 дней назад</span></div>
               </div>
+              <p class="caption-line" style="margin-top:8px"><a id="imgDocs" href="#" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none;font-weight:600">Открыть на Docker Hub ↗</a></p>
               <div class="secl">Описание</div>
               <div class="card flat" style="margin-top:0"><div class="imgdesc" id="imgDesc"></div></div>
-              <p class="caption-line"><a id="imgDocs" href="#" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none;font-weight:600">Открыть на Docker Hub ↗</a></p>
             </div>
           </section>
 
@@ -3604,7 +3619,7 @@ CMD ["python3", "app.py"]</textarea>
     volumes: ["23", "Тома", "Вкладка и корневой заголовок «Тома»; список томов данных: занятое место, к какому приложению подключён. Тап по тому открывает файлы тома. Долгое нажатие — выбрать несколько и удалить. «+» создаёт новый том. Карточка «Хранилище» в настройках остаётся."],
     volfiles: ["", "Том · файлы", "Просмотр файлов тома: хождение по папкам, чтение и правка файлов, создание папок и текстовых файлов, загрузка из iPhone и скачивание."],
     voledit: ["", "Том · файл", "Чтение и редактирование текстового файла с сохранением в том и кнопкой «Скачать в iPhone»."],
-    image: ["", "Образ · описание", "Порядок сверху вниз: (1) родное имя образа с иконкой и бейджами, без размера рядом с именем; (2) выпадающий список тегов (выбранный тег; по умолчанию latest или тег из контекста), длинного списка тегов и «Своего тега» нет; (3) рядом кнопки «Создать приложение» и «Удалить» (destructive, только для установленного образа, с подтверждением); (4) «О образе»: Размер, Слоёв, Digest, Издатель, Загрузок, Звёзд, Обновлён — значения зависят от выбранного тега; (5) «Описание»: отрендеренный markdown (заголовки, абзацы, списки, цитаты, блоки кода, inline-код, жирный/курсив, кликабельные ссылки), без сырых markdown-картинок/бейджей, []() и HTML; внизу ссылка «Открыть на Docker Hub ↗». Кнопка «Создать приложение» переносит выбранный `repo:tag` в форму создания. При открытии из строки «Образ» в обзоре приложения пара кнопок «Создать приложение» / «Удалить» скрыта (fromDetail)."],
+    image: ["", "Образ · описание", "Порядок сверху вниз: (1) родное имя образа с иконкой и бейджами, без размера рядом с именем; (2) выпадающий список тегов (выбранный тег; по умолчанию latest или тег из контекста), длинного списка тегов и «Своего тега» нет; (3) рядом кнопки «Создать приложение» и «Удалить» (destructive, только для установленного образа, с подтверждением); (4) «О образе»: Размер, Слоёв, Digest, Издатель, Загрузок, Звёзд, Обновлён — значения зависят от выбранного тега; (5) «Описание»: отрендеренный markdown (заголовки, абзацы, списки, цитаты, блоки кода, inline-код, жирный/курсив, кликабельные ссылки), без сырых markdown-картинок/бейджей, []() и HTML; ссылка «Открыть на Docker Hub ↗» сразу под блоком «О образе», перед «Описанием». Кнопка «Создать приложение» переносит выбранный `repo:tag` в форму создания. При открытии из строки «Образ» в обзоре приложения пара кнопок «Создать приложение» / «Удалить» скрыта (fromDetail)."],
     portbusy: ["", "Ошибка запуска · порт занят", "Ошибка запуска при занятом порте с кнопкой «Изменить порт»."],
     nospace: ["", "Недостаточно места", "Блокирующая ошибка до старта скачивания при нехватке места на iPhone, переход в «Тома»."],
     ingerror: ["", "Импорт · образ не найден", "Ошибка импорта, когда образа нет локально и скачать его нельзя: переход в Библиотеку или ввод другого образа."],
@@ -3759,6 +3774,85 @@ CMD ["python3", "app.py"]</textarea>
       ], {duration:420, easing:'cubic-bezier(.32,.72,0,1)'});
     }
   }
+  function quickPowerTargetBtn(){
+    if (ctxScreen && ctxScreen.classList && ctxScreen.classList.contains('active') && quickTarget && quickTarget.closest && quickTarget.closest('.screen') === ctxScreen){
+      var blk = quickTarget.closest('.block');
+      if (blk){
+        var pb = blk.querySelector('.blk-btn.pw-on, .blk-btn.pw-off');
+        if (pb) return pb;
+      }
+      if (ctxScreen.id === 's-group'){
+        var fp = document.querySelector('#s-group .fld-power');
+        if (fp) return fp;
+      }
+    }
+    return null;
+  }
+  function beginPowerBusy(btn){
+    if (!btn || btn.disabled || btn.classList.contains('busy')) return;
+    var isField = btn.classList.contains('fld-power');
+    var running = isField ? !btn.classList.contains('on') : btn.classList.contains('pw-on');
+    var label = running ? 'Останавливается…' : 'Запускается…';
+    btn.disabled = true;
+    btn.classList.add('busy');
+    btn.title = label;
+    btn.innerHTML = '<span class="spin pw-spin"></span>' + (isField ? label : '');
+    if (isField){
+      var scrG = btn.closest('.screen');
+      var gcur = (scrG && scrG.getAttribute('data-current-group')) || 'Домашнее облако';
+      var gscr = document.getElementById('s-group');
+      if (gscr) gscr.querySelectorAll('.fld-grid .block').forEach(function(b){
+        b.classList.add('is-busy');
+        b.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; });
+      });
+      var gblk = document.querySelector('#s-apps .block.grp[data-group="' + gcur + '"]');
+      if (gblk){
+        gblk.classList.add('is-busy');
+        gblk.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; });
+        var gn = gblk.querySelector('.blk-note');
+        if (gn){ if (gblk._noteOrig === undefined) gblk._noteOrig = gn.textContent; gn.textContent = label; }
+      }
+      var gsub = btn.closest('.folder') && btn.closest('.folder').querySelector('.fld-sub');
+      if (gsub){ if (gsub._origText === undefined) gsub._origText = gsub.textContent; gsub.textContent = label; }
+    } else {
+      var cell = btn.closest('.bcell');
+      var block = cell && cell.querySelector('.block');
+      if (block){
+        block.classList.add('is-busy');
+        block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; });
+        var note = block.querySelector('.blk-note');
+        if (note){ if (block._noteOrig === undefined) block._noteOrig = note.textContent; note.textContent = label; }
+      }
+    }
+    setTimeout(function(){
+      btn.disabled = false;
+      btn.classList.remove('busy');
+      if (isField){
+        var scrG2 = btn.closest('.screen');
+        var gcur2 = (scrG2 && scrG2.getAttribute('data-current-group')) || 'Домашнее облако';
+        var gscr2 = document.getElementById('s-group');
+        if (gscr2) gscr2.querySelectorAll('.fld-grid .block').forEach(function(b){ b.classList.remove('is-busy'); });
+        var gblk2 = document.querySelector('#s-apps .block.grp[data-group="' + gcur2 + '"]');
+        if (gblk2){
+          gblk2.classList.remove('is-busy');
+          var n2 = gblk2.querySelector('.blk-note');
+          if (n2 && gblk2._noteOrig !== undefined){ n2.textContent = gblk2._noteOrig; gblk2._noteOrig = undefined; }
+        }
+        var gsub2 = btn.closest('.folder') && btn.closest('.folder').querySelector('.fld-sub');
+        if (gsub2 && gsub2._origText !== undefined){ gsub2.textContent = gsub2._origText; gsub2._origText = undefined; }
+        togglePower(btn);
+      } else {
+        var cell2 = btn.closest('.bcell');
+        var block2 = cell2 && cell2.querySelector('.block');
+        if (block2){
+          block2.classList.remove('is-busy');
+          var note2 = block2.querySelector('.blk-note');
+          if (note2 && block2._noteOrig !== undefined){ note2.textContent = block2._noteOrig; block2._noteOrig = undefined; }
+        }
+        togglePower(btn);
+      }
+    }, 1400);
+  }
   function togglePower(btn){
     if (btn.classList.contains('fld-power')){
       var stoppedNow = btn.classList.toggle('on');
@@ -3781,7 +3875,7 @@ CMD ["python3", "app.py"]</textarea>
         if (gscr){
           gscr.querySelectorAll('.fld-grid .block').forEach(function(b, idx){
             var a = gdata.apps[idx]; if (!a) return;
-            b.querySelectorAll('.dot').forEach(function(d){ d.classList.toggle('ok', runningNow); });
+            b.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot' + (runningNow ? ' ok' : ''); });
             var ob = b.querySelector('.blk-btn.br');
             if (ob){
               var okOpen = runningNow && a.web;
@@ -3795,7 +3889,7 @@ CMD ["python3", "app.py"]</textarea>
       }
       var gblk = document.querySelector('#s-apps .block.grp[data-group="' + gcur + '"]');
       if (gblk){
-        gblk.querySelectorAll('.dot').forEach(function(d){ d.classList.toggle('ok', runningNow); });
+        gblk.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot' + (runningNow ? ' ok' : ''); });
         var gb = gblk.querySelector('.blk-btn.pw-on, .blk-btn.pw-off');
         if (gb){
           gb.classList.toggle('pw-on', runningNow);
@@ -3834,7 +3928,7 @@ CMD ["python3", "app.py"]</textarea>
       }
     }
     btn.title = (running ? 'Запустить' : 'Остановить') + (isGrp ? ' группу' : '');
-    if (block) block.querySelectorAll('.dot').forEach(function(d){ d.classList.toggle('ok', !running); });
+    if (block) block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot' + (!running ? ' ok' : ''); });
     if (isGrp && block){
       var gnm = block.getAttribute('data-group');
       if (gnm && GROUPS[gnm]){
@@ -3854,9 +3948,10 @@ CMD ["python3", "app.py"]</textarea>
   document.addEventListener('click', function(e){
     var pwb = e.target.closest('#s-apps .blk-btn.pw-on, #s-apps .blk-btn.pw-off, #s-group .fld-power');
     if (pwb){
+      if (pwb.disabled || pwb.classList.contains('busy')) return;
       var offScr = pwb.closest('#s-apps');
       if (offScr && offScr.classList.contains('engine-off')){ showToast('Ядро не запущено'); return; }
-      togglePower(pwb); return;
+      beginPowerBusy(pwb); return;
     }
     var shareTrig = e.target.closest('[data-goto="sharemenu"]');
     if (shareTrig){
@@ -5371,7 +5466,7 @@ CMD ["python3", "app.py"]</textarea>
       var cb1 = document.getElementById('imageDelConfirm'); if (cb1) cb1.textContent = 'Удалить';
     } else {
       setText('imageDelTitle', 'Удалить образ?');
-      setText('imageDelText', 'Образ будет удалён с устройства. Данные приложений и тома останутся.');
+      setText('imageDelText', 'Приложения, созданные из образа, останутся. Образ можно скачать заново.');
       var cb2 = document.getElementById('imageDelConfirm'); if (cb2) cb2.textContent = 'Удалить';
     }
     var m = document.getElementById('imageDelModal'); if (m) m.style.display = 'flex';
@@ -5736,10 +5831,10 @@ CMD ["python3", "app.py"]</textarea>
     var a = el.getAttribute('data-act');
     if (a === 'retry-engine'){ showToast('Ядро запускается…'); setTimeout(function(){ go('apps'); }, 400); }
     else if (a === 'reset-snap'){ showToast('Снимок ядра сброшен · ядро запускается'); setTimeout(function(){ go('apps'); }, 500); }
-    else if (a === 'stop-app'){ showToast('Приложение остановлено'); }
+    else if (a === 'stop-app'){ if (el.id === 'detailPowerBtn') return; var qpb = quickPowerTargetBtn(); if (qpb){ closeQuick(); beginPowerBusy(qpb); return; } showToast('Приложение остановлено'); }
     else if (a === 'clone-app'){ cloneFromMenu(false); }
     else if (a === 'clone-group'){ cloneFromMenu(true); }
-    else if (a === 'stop-group'){ showToast('Группа остановлена'); }
+    else if (a === 'stop-group'){ var gpq = quickPowerTargetBtn(); if (gpq){ closeQuick(); beginPowerBusy(gpq); return; } showToast('Группа остановлена'); }
     else if (a === 'engine-log-share-open'){
       showMenuAt(el.getBoundingClientRect(), '<div class="qhead">Поделиться журналом</div>' +
         '<button data-act="engine-log-share" data-format="text">Текстом <svg class="ic"><use href="#i-doc"/></svg></button>' +
@@ -5748,6 +5843,37 @@ CMD ["python3", "app.py"]</textarea>
     else if (a === 'engine-log-share'){
       closeQuick();
       showToast(el.getAttribute('data-format') === 'zip' ? 'Системный лист iOS · журнал в ZIP' : 'Системный лист iOS · журнал текстом');
+    }
+    else if (a === 'lib-image-download'){
+      closeQuick();
+      var dlKey = el.getAttribute('data-image-key') || '';
+      var dlTag = el.getAttribute('data-image-tag') || 'latest';
+      var banner = document.getElementById('libDlBanner');
+      if (banner){
+        banner.hidden = false;
+        var bt = banner.querySelector('.dltitle'); if (bt) bt.textContent = 'Скачиваю ' + dlKey + ':' + dlTag;
+        var bs = banner.querySelector('.dlsize'); if (bs) bs.textContent = 'размер неизвестен · linux/arm64';
+        var bar = banner.querySelector('.dlbar');
+        if (bar){ bar.classList.add('indet'); var fill = bar.querySelector('i'); if (fill) fill.style.width = ''; }
+        var meta = banner.querySelector('.dlmeta');
+        if (meta) meta.innerHTML = '<span>скачано 18 МБ · размер неизвестен</span><span>скачиваю слои · 1.2 МБ/с</span>';
+      }
+      showToast('Скачиваю ' + dlKey + ':' + dlTag);
+    }
+    else if (a === 'lib-image-create'){
+      closeQuick();
+      var cKey = el.getAttribute('data-image-key') || '';
+      var cTag = el.getAttribute('data-image-tag') || 'latest';
+      setCreateImage(cKey, cTag);
+      go('create');
+    }
+    else if (a === 'lib-image-delete'){
+      closeQuick();
+      pendingImgDel = []; pendingImgCtx = 'imagecard';
+      setText('imageDelTitle', 'Удалить образ?');
+      setText('imageDelText', 'Приложения, созданные из образа, останутся. Образ можно скачать заново.');
+      var delCb = document.getElementById('imageDelConfirm'); if (delCb) delCb.textContent = 'Удалить';
+      var delM = document.getElementById('imageDelModal'); if (delM) delM.style.display = 'flex';
     }
     else if (a === 'lib-retry'){ showToast('Каталог обновляется…'); setTimeout(function(){ go('library'); }, 400); }
     else if (a === 'cancel-run'){ showToast('Установка отменена'); setTimeout(function(){ go('image'); }, 300); }
@@ -5915,25 +6041,74 @@ CMD ["python3", "app.py"]</textarea>
     showToast('Письмо с отчётом открыто в Почте');
   });
 
-  // демо-состояние детали: порт занят / обычное / запускается
+  // демо-состояние детали: порт занят / обычное / запускается / кнопка питания в процессе
+  var detailRunning = true;
+  var detailPowerBtn = document.getElementById('detailPowerBtn');
+  function setDetailStatus(running, busyText){
+    var row = document.getElementById('detailStatusRow');
+    var dot = document.getElementById('detailStatusDot');
+    var txt = document.getElementById('detailStatusText');
+    if (busyText){
+      if (dot) dot.className = 'dot busy live';
+      if (txt) txt.textContent = busyText;
+      if (row) row.style.color = 'var(--orange)';
+      return;
+    }
+    if (running){
+      if (dot) dot.className = 'dot ok live';
+      if (txt) txt.textContent = 'Работает 2 ч 14 мин';
+      if (row) row.style.color = 'var(--green)';
+    } else {
+      if (dot) dot.className = 'dot';
+      if (txt) txt.textContent = 'Остановлено';
+      if (row) row.style.color = 'var(--label2)';
+    }
+  }
+  function setDetailPowerIdle(running){
+    if (!detailPowerBtn) return;
+    detailPowerBtn.disabled = false;
+    detailPowerBtn.classList.remove('busy');
+    detailPowerBtn.innerHTML = running
+      ? '<svg class="ic"><use href="#i-stop"/></svg>Остановить'
+      : '<svg class="ic"><use href="#i-play"/></svg>Запустить';
+    detailPowerBtn.title = running ? 'Остановить' : 'Запустить';
+  }
+  function setDetailPowerBusy(label){
+    if (!detailPowerBtn) return;
+    detailPowerBtn.disabled = true;
+    detailPowerBtn.classList.add('busy');
+    detailPowerBtn.innerHTML = '<span class="spin pw-spin"></span>' + label;
+    detailPowerBtn.title = label;
+    setDetailStatus(detailRunning, label);
+  }
+  if (detailPowerBtn){
+    detailPowerBtn.addEventListener('click', function(){
+      if (detailPowerBtn.disabled || detailPowerBtn.classList.contains('busy')) return;
+      var stopping = detailRunning;
+      var label = stopping ? 'Останавливается…' : 'Запускается…';
+      setDetailPowerBusy(label);
+      detailRunning = !stopping;
+      setTimeout(function(){
+        setDetailPowerIdle(detailRunning);
+        setDetailStatus(detailRunning);
+        showToast(detailRunning ? 'Приложение запущено' : 'Приложение остановлено');
+      }, 1400);
+    });
+  }
   document.querySelectorAll('#detailDemoChips .chip').forEach(function(ch){
     ch.addEventListener('click', function(){
       document.querySelectorAll('#detailDemoChips .chip').forEach(function(c){ c.classList.remove('on'); });
       ch.classList.add('on');
       var st = ch.getAttribute('data-detail-state');
-      var row = document.getElementById('detailStatusRow');
-      var dot = document.getElementById('detailStatusDot');
-      var txt = document.getElementById('detailStatusText');
-      if (st === 'starting'){
-        if (dot) dot.className = 'dot warm live';
-        if (txt) txt.textContent = 'Запускается…';
-        if (row) row.style.color = 'var(--orange)';
-      } else {
-        if (dot) dot.className = 'dot ok live';
-        if (txt) txt.textContent = 'Работает 2 ч 14 мин';
-        if (row) row.style.color = 'var(--green)';
-      }
       var pv = document.getElementById('detailPortVal');
+      if (st === 'starting'){
+        detailRunning = true;
+        setDetailPowerBusy('Запускается…');
+      } else {
+        detailRunning = true;
+        setDetailPowerIdle(true);
+        setDetailStatus(true);
+      }
       if (pv){
         if (st === 'busy'){
           pv.textContent = '8080 · занят приложением «Веб-сервер»';
@@ -6906,8 +7081,8 @@ CMD ["python3", "app.py"]</textarea>
     var imgDeleteBtn = document.getElementById('imgDelete');
     if (imgDeleteBtn) imgDeleteBtn.addEventListener('click', function(){
       pendingImgDel = []; pendingImgCtx = 'imagecard';
-      setText('imageDelTitle', 'Удалить образ «' + currentImage + ':' + currentTag + '»?');
-      setText('imageDelText', 'Образ будет удалён с устройства. Данные приложений и тома останутся.');
+      setText('imageDelTitle', 'Удалить образ?');
+      setText('imageDelText', 'Приложения, созданные из образа, останутся. Образ можно скачать заново.');
       var cb = document.getElementById('imageDelConfirm'); if (cb) cb.textContent = 'Удалить';
       var m = document.getElementById('imageDelModal'); if (m) m.style.display = 'flex';
     });
@@ -6917,8 +7092,64 @@ CMD ["python3", "app.py"]</textarea>
     openImageDetail('nginx', 'latest', true);
     go('image');
   });
+  var sImageSheet = document.getElementById('s-image');
+  if (sImageSheet){
+    var imgSwipe = null;
+    sImageSheet.addEventListener('pointerdown', function(e){
+      if (e.button && e.button !== 0) return;
+      if (e.target.closest && e.target.closest('button,a,input,select,textarea,.btn')) return;
+      var sc = sImageSheet.querySelector('.scroll');
+      var inNav = !!(e.target.closest && e.target.closest('.navbar'));
+      if (!inNav && sc && sc.scrollTop > 0) return;
+      imgSwipe = {x:e.clientX, y:e.clientY, active:false, dy:0};
+    });
+    sImageSheet.addEventListener('pointermove', function(e){
+      if (!imgSwipe) return;
+      var dx = e.clientX - imgSwipe.x, dy = e.clientY - imgSwipe.y;
+      if (!imgSwipe.active){
+        if (Math.abs(dy) < 10 && Math.abs(dx) < 10) return;
+        if (dy > 0 && dy > Math.abs(dx) * 1.2){
+          imgSwipe.active = true;
+          if (e.cancelable) e.preventDefault();
+          try { sImageSheet.setPointerCapture(e.pointerId); } catch(_e){}
+        } else { imgSwipe = null; return; }
+      }
+      if (e.cancelable) e.preventDefault();
+      imgSwipe.dy = Math.max(0, dy);
+      sImageSheet.style.transition = 'none';
+      sImageSheet.style.transform = 'translateY(' + Math.min(imgSwipe.dy, 180) + 'px)';
+      sImageSheet.style.opacity = String(Math.max(0.55, 1 - imgSwipe.dy / 420));
+    });
+    function endImgSwipe(){
+      if (!imgSwipe) return;
+      var sw = imgSwipe; imgSwipe = null;
+      sImageSheet.style.transition = 'transform .24s cubic-bezier(.32,.72,0,1), opacity .2s';
+      if (sw.active && sw.dy > 90){
+        sImageSheet.style.transform = 'translateY(100%)';
+        sImageSheet.style.opacity = '0';
+        setTimeout(function(){
+          sImageSheet.style.transition = '';
+          sImageSheet.style.transform = '';
+          sImageSheet.style.opacity = '';
+          back();
+        }, 220);
+      } else {
+        sImageSheet.style.transform = '';
+        sImageSheet.style.opacity = '';
+      }
+    }
+    sImageSheet.addEventListener('pointerup', endImgSwipe);
+    sImageSheet.addEventListener('pointercancel', endImgSwipe);
+  }
+
   document.addEventListener('click', function(e){
     if (multi.screen) return;
+    if (Date.now() < suppressLibCardClickUntil && e.target.closest && e.target.closest('#s-library .card[data-image-detail]') && !e.target.closest('.qpop')){
+      suppressLibCardClickUntil = 0;
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
     var lcq = e.target.closest && e.target.closest('#libCreateFromQuery');
     if (lcq){
       e.stopPropagation();
@@ -6949,6 +7180,72 @@ CMD ["python3", "app.py"]</textarea>
       go('image');
     }
   }, true);
+
+  // ---------- долгое нажатие на карточке образа в Библиотеке: меню действий ----------
+  var libCardPress = null;
+  var suppressLibCardClickUntil = 0;
+  var libMenuCard = null;
+  function libMenuEsc(v){ return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+  function isInstalledImageKey(key, card){
+    if (card && card.hasAttribute && card.hasAttribute('data-installed-card')) return true;
+    return !!(typeof INSTALLED_IMAGES !== 'undefined' && INSTALLED_IMAGES && INSTALLED_IMAGES[key]);
+  }
+  function openLibImageMenu(card, x, y){
+    if (!card) return;
+    var key = card.getAttribute('data-image-detail') || '';
+    var tag = card.getAttribute('data-tag') || 'latest';
+    if (!key) return;
+    var installed = isInstalledImageKey(key, card);
+    var ek = libMenuEsc(key), et = libMenuEsc(tag);
+    var html = '<div class="qhead">' + libMenuEsc(key + ':' + tag) + '</div>';
+    if (!installed){
+      html += '<button data-act="lib-image-download" data-image-key="' + ek + '" data-image-tag="' + et + '">Скачать <svg class="ic"><use href="#i-layers"/></svg></button>';
+    }
+    html += '<button data-act="lib-image-create" data-image-key="' + ek + '" data-image-tag="' + et + '">Создать приложение <svg class="ic"><use href="#i-plus"/></svg></button>';
+    if (installed){
+      html += '<button class="red" data-act="lib-image-delete" data-image-key="' + ek + '" data-image-tag="' + et + '">Удалить <svg class="ic"><use href="#i-trash"/></svg></button>';
+    }
+    var rect = (typeof x === 'number' && typeof y === 'number' && (x || y))
+      ? {left:x, right:x, top:y, bottom:y, width:0, height:0}
+      : card.getBoundingClientRect();
+    libMenuCard = card;
+    showMenuAt(rect, html, 248);
+  }
+  document.addEventListener('pointerdown', function(e){
+    var card = e.target.closest && e.target.closest('#s-library .card[data-image-detail]');
+    if (!card || (e.button && e.button !== 0)) return;
+    if (e.target.closest && e.target.closest('button,input,select,textarea')) return;
+    if (libCardPress && libCardPress.timer) clearTimeout(libCardPress.timer);
+    var p = {card:card, x:e.clientX, y:e.clientY, timer:null};
+    p.timer = setTimeout(function(){
+      p.timer = null;
+      if (libCardPress !== p) return;
+      if (document.querySelector('.qpop') && libMenuCard === p.card) return;
+      openLibImageMenu(p.card, p.x, p.y);
+      suppressLibCardClickUntil = Date.now() + 700;
+    }, 550);
+    libCardPress = p;
+  });
+  document.addEventListener('pointermove', function(e){
+    if (!libCardPress || !libCardPress.timer) return;
+    if (Math.abs(e.clientX - libCardPress.x) > 10 || Math.abs(e.clientY - libCardPress.y) > 10){
+      clearTimeout(libCardPress.timer); libCardPress = null;
+    }
+  });
+  ['pointerup','pointercancel'].forEach(function(ev){
+    document.addEventListener(ev, function(){
+      if (libCardPress && libCardPress.timer){ clearTimeout(libCardPress.timer); libCardPress = null; }
+    });
+  });
+  document.addEventListener('contextmenu', function(e){
+    var card = e.target.closest && e.target.closest('#s-library .card[data-image-detail]');
+    if (!card) return;
+    e.preventDefault();
+    if (libCardPress && libCardPress.timer){ clearTimeout(libCardPress.timer); libCardPress = null; }
+    if (document.querySelector('.qpop') && libMenuCard === card) return;
+    openLibImageMenu(card, e.clientX, e.clientY);
+    suppressLibCardClickUntil = Date.now() + 400;
+  });
 
   var libSortBtn = document.getElementById('libSortBtn');
   if (libSortBtn) libSortBtn.addEventListener('click', function(e){
