@@ -382,7 +382,7 @@ body.light .imgdesc pre{background:#151822}
 .tabbar .tab svg{width:24px;height:24px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
 .tabbar .tab.ai-tab svg{width:27px;height:27px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35))}
 .tabbar .tab.active{color:#fff;background:0;box-shadow:none}
-.tabbar .tab-pill{position:absolute;z-index:0;left:0;top:0;width:0;height:0;border-radius:24px;pointer-events:none;opacity:0;background:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.15),inset 0 0 0 .5px rgba(255,255,255,.1),0 6px 12px -5px rgba(0,0,0,.55);transition:left .34s cubic-bezier(.32,.72,0,1),top .34s cubic-bezier(.32,.72,0,1),width .34s cubic-bezier(.32,.72,0,1),height .34s cubic-bezier(.32,.72,0,1),opacity .22s ease}
+.tabbar .tab-pill{position:absolute;z-index:0;left:0;top:0;width:0;height:0;border-radius:23px;pointer-events:none;opacity:0;background:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.15),inset 0 0 0 .5px rgba(255,255,255,.1),0 6px 12px -5px rgba(0,0,0,.55);transition:left .34s cubic-bezier(.32,.72,0,1),top .34s cubic-bezier(.32,.72,0,1),width .34s cubic-bezier(.32,.72,0,1),height .34s cubic-bezier(.32,.72,0,1),opacity .22s ease}
 
 /* ---------- sheets ---------- */
 .sheet{position:absolute;left:0;right:0;top:50px;bottom:0;background:#131316;border-radius:16px 16px 0 0;box-shadow:0 -10px 44px rgba(0,0,0,.65);display:flex;flex-direction:column;overflow:hidden}
@@ -942,7 +942,8 @@ body.light #vfPrompt .vfcard input{background:rgba(0,0,0,.06);color:#111}
 .input.adv-num{width:64px;max-width:64px;text-align:right;font-size:12.5px;flex:none;padding-left:8px;padding-right:8px}
 .input.adv-input{width:168px;max-width:168px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;text-align:right;flex:none;min-width:0}
 body.light .adv-select{background:rgba(0,0,0,.06);color:#111}
-.swipe-row{position:relative;overflow:hidden;border-radius:16px}
+.swipe-row{position:relative;overflow:hidden;border-radius:16px;touch-action:pan-y}
+.swipe-row.dragging .row{transition:none}
 .swipe-row .row{position:relative;z-index:1;transition:transform .22s cubic-bezier(.32,.72,0,1);margin:0}
 .swipe-row.swiped .row{transform:translateX(-96px)}
 .swipe-del{position:absolute;right:0;top:0;bottom:0;width:96px;border:0;background:var(--red);color:#fff;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;z-index:0}
@@ -1587,7 +1588,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
             <div class="sf">
               <div class="sf-top">
                 <button class="sf-done" data-back>Готово</button>
-                <div class="sf-pill"><svg class="ic"><use href="#i-lock"/></svg><span>192.168.1.10:8081</span></div>
+                <div class="sf-pill"><svg class="ic"><use href="#i-lock"/></svg><span id="browserAddrText">http://192.168.1.10:8081</span></div>
                 <button class="sf-rl" title="Обновить"><svg class="ic"><use href="#i-rotate"/></svg></button>
               </div>
               <div class="sf-page">
@@ -1720,6 +1721,19 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 </div>
               </header>
 
+              <div class="dlbanner" id="libDlBanner">
+                <div class="dlhead">
+                  <span class="tile sm g-indigo logo-nginx"><svg class="ic"><use href="#i-layers"/></svg></span>
+                  <div class="grow">
+                    <div class="dltitle">Скачиваю nginx:1.27</div>
+                    <div class="dlsize">61 МБ · linux/arm64</div>
+                  </div>
+                  <button class="btn ghost small" data-act="cancel-download">Отменить</button>
+                </div>
+                <div class="dlbar"><i style="width:42%"></i></div>
+                <div class="dlmeta"><span>скачано 25,6 МБ из 61 МБ · 42%</span><span>скачиваю слои · 1.2 МБ/с · осталось ~3 с</span></div>
+              </div>
+
               <div class="searchbox" id="libsearch" style="margin-top:0">
                 <svg class="ic"><use href="#i-search"/></svg>
                 <input id="libqinput" class="qinput" placeholder="Поиск в библиотеке" autocomplete="off">
@@ -1733,19 +1747,6 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                   <div class="grow"><div class="t" style="font-size:15px;font-weight:500">Только установленные</div></div>
                   <span class="switch" id="libInstalledSwitch"></span>
                 </div>
-              </div>
-
-              <div class="dlbanner" id="libDlBanner">
-                <div class="dlhead">
-                  <span class="tile sm g-indigo logo-nginx"><svg class="ic"><use href="#i-layers"/></svg></span>
-                  <div class="grow">
-                    <div class="dltitle">Скачиваю nginx:1.27</div>
-                    <div class="dlsize">61 МБ · linux/arm64</div>
-                  </div>
-                  <button class="btn ghost small" data-act="cancel-download">Отменить</button>
-                </div>
-                <div class="dlbar"><i style="width:42%"></i></div>
-                <div class="dlmeta"><span>скачано 25,6 МБ из 61 МБ · 42%</span><span>скачиваю слои · 1.2 МБ/с · осталось ~3 с</span></div>
               </div>
 
               <button class="card" id="libCreateFromQuery" hidden data-act="lib-create-query" style="display:none;align-items:center;gap:12px;padding:13px 14px;margin-top:10px;width:100%;text-align:left;border:0;cursor:pointer">
@@ -2071,7 +2072,15 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                     <option value="self">Только с этого iPhone</option>
                   </select>
                 </div>
+                <div class="row plain">
+                  <span class="k">Протокол</span>
+                  <select class="adv-select access-select" id="createProtoSelect" data-proto-select="create" aria-label="Протокол">
+                    <option value="http" selected>HTTP</option>
+                    <option value="https">HTTPS</option>
+                  </select>
+                </div>
               </div>
+              <p class="caption-line" id="createAddrLine">Адрес для подключения: <span class="mono">http://192.168.1.10:&lt;порт&gt;</span></p>
               <div class="warnbox" id="createPortWarn" hidden>
                 <div class="wt">Порт 8080 уже занят приложением «Веб-сервер»</div>
                 <div class="wbrow">
@@ -2079,7 +2088,6 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                   <button class="btn secondary small" id="createKeepPort">Оставить 8080</button>
                 </div>
               </div>
-              <p class="caption-line" id="createAddrLine">Адрес: <span class="mono">http://192.168.1.10:&lt;порт&gt;</span></p>
 
               <div class="secl">Данные</div>
               <div class="list">
@@ -2295,6 +2303,13 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                     <option value="self">Только с этого iPhone</option>
                   </select>
                 </div>
+                <div class="row plain">
+                  <span class="k">Протокол</span>
+                  <select class="adv-select access-select" id="editProtoSelect" data-proto-select="edit" aria-label="Протокол">
+                    <option value="http" selected>HTTP</option>
+                    <option value="https">HTTPS</option>
+                  </select>
+                </div>
               </div>
               <p class="caption-line" id="editAddrLine">Адрес для подключения: <span class="mono">http://192.168.1.10:8081</span></p>
               <p class="caption-line">Порт 8081 свободен</p>
@@ -2345,6 +2360,12 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
             </div>
               <button class="btn ghost" style="margin-top:10px" id="editPasteDocker">Вставить из docker run</button>
             </div>
+            </div>
+            <div class="list" style="margin-top:14px">
+              <div class="row tiled tap" data-delapp>
+                <span class="tile sm g-red"><svg class="ic"><use href="#i-trash"/></svg></span>
+                <div class="grow"><div class="t" style="font-size:15.5px;color:var(--red)">Удалить приложение</div><div class="sub">Данные сохранятся</div></div>
+              </div>
             </div>
           </section>
 
@@ -3556,23 +3577,23 @@ CMD ["python3", "app.py"]</textarea>
     error: ["2", "Ошибка ядра", "Человеческое объяснение, что случилось и что сделать дальше. Машинный код — компактной строкой, подробности — в журнале, а не на экране."],
     apps: ["3", "Приложения · блоки", "Квадратные виджеты в стиле iOS, название под блоком, цветной фон в тон иконки. У группы в блоке-папке только реально оставшиеся мини-иконки (до 3) и счётчик по фактическому числу; пустых серых ячеек и залипших иконок нет; при одном оставшемся приложении группа распускается («Папка стала приложением»). «+» → «Из буфера» при пустом буфере обмена показывает внизу экрана временное облачко-тост «Буфер пуст» (существующий toast-компонент, исчезает сам через ~1,9 с), экран остаётся s-apps; при непустом буфере открывается s-found. При выключенном ядре/Docker: секции «Работают» нет, все приложения показаны остановленными, зелёных точек и активных стрелок нет, индикатор ядра в шапке не зелёный. Долгое нажатие — быстрое меню; «Выбрать несколько» включает режим мультивыбора: отмечаются и приложения, и группы (бейдж-галочка), действия блоков заблокированы, нижняя панель «Выбрано: N», «Выбрать все/Снять выбор», «Клонировать (N)», «Удалить (N)», «Отмена». Копия создаётся сразу с именем «оригинал-1», «оригинал-2»…; удаление выбранного — с подтверждением, для группы в тексте указано, что удаляются группа и её приложения."],
     empty: ["4", "Приложения · пусто", "Первое, что видит человек. Два пути крупными кнопками: установить готовое из библиотеки или добавить то, чем поделились (QR, буфер, вручную)."],
-    detail: ["5", "Приложение · обзор", "Пример — «Веб-сервер»: что это, работает ли, что можно сделать. Строка «Доступ» — выпадающий список из двух вариантов: «Всем в локальной сети» / «Только с этого iPhone» (не переход в редактирование); адрес http://192.168.1.10:8081 и подпись «доступно с других устройств» / «только с этого iPhone». Адреса везде с локальным IP 192.168.1.10. Главная кнопка — «Открыть в браузере» (встроенный браузер), ниже три компактные горизонтальные кнопки (иконка + текст в одну строку): «Остановить», «Изменить», «Поделиться». «Поделиться» всегда активна и открывает меню «Скопировать текст / Показать QR-код / Отправить текст…», даже если доступ выключен. Строка «Группа» — только для чтения (состав меняется перетаскиванием). Строка «Образ» показывает полное имя с тегом (например nginx:latest) и открывает карточку образа как в Библиотеке, но без пары кнопок «Создать приложение» и «Удалить»."],
+    detail: ["5", "Приложение · обзор", "Пример — «Веб-сервер»: что это, работает ли, что можно сделать. Строка «Доступ» — выпадающий список из двух вариантов: «Всем в локальной сети» / «Только с этого iPhone» (не переход в редактирование); адрес http(s)://192.168.1.10:8081 или http(s)://127.0.0.1:8081 по выбранному протоколу и доступ, подпись «доступно с других устройств» / «только с этого iPhone»; тап по адресу и «Показать QR-код для подключения» показывают QR с этим же адресом. Адреса везде с локальным IP 192.168.1.10. Главная кнопка — «Открыть в браузере» (встроенный браузер), ниже три компактные горизонтальные кнопки (иконка + текст в одну строку): «Остановить», «Изменить», «Поделиться». «Поделиться» всегда активна и открывает меню «Скопировать текст / Показать QR-код / Отправить текст…», даже если доступ выключен. Строка «Группа» — только для чтения (состав меняется перетаскиванием). Строка «Образ» показывает полное имя с тегом (например nginx:latest) и открывает карточку образа как в Библиотеке, но без пары кнопок «Создать приложение» и «Удалить»."],
     browser: ["", "Safari · предпросмотр", "Кнопка ↗ открывает сайт приложения во встроенном предпросмотре Safari (SFSafariViewController), а не в полном браузере: сверху «Готово» и адресная капсула с замком, страница на весь экран, снизу назад / вперёд / «Поделиться» / «Открыть в Safari»."],
-    edit: ["6", "Приложение · изменить", "Основная форма: поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт и выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?»), данные, переменные. Кнопка внизу формы — только «Сохранить». В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и выпадающий список «Параметр Docker» (31 параметр: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Тома, Ещё порты, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением свайпом влево и кнопкой «Вставить из docker run». Журнал остаётся отдельной строкой в расширенных настройках."],
+    edit: ["6", "Приложение · изменить", "Основная форма: поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, данные, переменные; внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка внизу формы — только «Сохранить». В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и выпадающий список «Параметр Docker» (31 параметр: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Тома, Ещё порты, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением свайпом влево и кнопкой «Вставить из docker run». Журнал остаётся отдельной строкой в расширенных настройках."],
     logs: ["7", "Журнал контейнера", "Чистое тёмное окно-лист: моноширинные строки без цветных категорий и бейджей; ошибки красным, предупреждения жёлтым, успешный старт зелёным. В панели навигации — выбор сеанса (иконка часов; последний или любой сохранённый сеанс, старые доступны и у остановленного контейнера), «Готово» и «Поделиться» с меню «Текстом» / «ZIP» (системный лист iOS) вместо копирования. Под выбранный сеанс вверху — подпись («Сеанс: сегодня 14:02 · текущий»), ниже — его строки; пусто — «Журнал пуст». Открывается из обзора приложения строкой «Журнал»."],
     terminal: ["8", "Приложение · терминал", "Настоящий /bin/sh под капотом, но с подсказками частых команд для новичков. Таб-бар скрыт, ряда быстрых команд нет. В шапке — заголовок «Терминал» и «Очистить». Клавиатурная панель как в Termius: esc, tab, ctrl, alt, стрелки, ⌫, | / - ~; при активном ctrl/alt появляется строка букв A–Z. Поле ввода с «$» и кнопкой отправки."],
     group: ["9", "Группа · окно поверх списка", "Открывается как небольшое окно поверх списка приложений: затемнённый фон (тап по фону закрывает), скруглённая карточка, без отдельного экрана навигации и без стрелки «назад». В шапке — иконка папки, название, состояние и кнопка «Запустить / Остановить» всей группы; ниже строка «Доступ с других устройств» с «?» (групповая настройка приоритетнее индивидуальной). Внутри — те же квадратные блоки, что на s-apps, но без кнопки питания: серый прочерк «—». Кнопок и пунктов добавления в группу, изъятия из группы и изменения состава нет — состав меняется только перетаскиванием (в папку и из окна группы за его пределы). Запущенные и остановленные участники разделены заметной горизонтальной полоской. Высота окна — по содержимому (по числу приложений), при большом числе — прокрутка по доступной высоте. Долгое нажатие на приложение внутри группы — те же пункты, что у приложения вне группы, кроме «Запустить/Остановить» (питание общее в шапке). Закрыть — тап по фону. Индикатор группы зелёный, если запущено хотя бы одно приложение группы (не жёлтый «смешанный»), серый — если остановлены все."],
     newgroup: ["10", "Новая группа", "Одно поле «Название» без ограничений (любые буквы, эмодзи, символы) и честная подпись: цвет рамки выбирается случайно и остаётся за группой. Создать группу можно и из формы нового приложения."],
     scan: ["12", "Сканировать QR", "Камера с рамкой и одна строка подсказки. Как только код распознан — снизу карточка «Найдено» с кнопкой «Добавить». Камера недоступна — есть буфер и ручной ввод."],
     found: ["13", "Из буфера · найдено", "Stead показывает, что распознал в буфере: строка команды, образ, порт, переменные. Ничего не ставится, пока не нажали «Добавить приложение». Не распознал — подсказка, что положить в буфер."],
-    library: ["14", "Библиотека", "Каталог как App Store: карточки только docker-образов (sandbox-образы, compose-стеки и плагины не показываются), кнопка «Создать». Крупно — родное имя образа (nginx, postgres, nextcloud, portainer-ce, minio, alpine, traefik, it-tools), строкой ниже — полное `namespace/name:tag` (library/nginx:1.27, portainer/portainer-ce:latest, corentinth/it-tools:latest); для неизвестных образов крупно имя образа (legacy-admin, my-tool), без автозаполнения портов и переменных. Встроенная иконка; сетевая иконка Docker Hub приоритетнее встроенной. Категории — 16 динамических с Docker Hub в порядке сайта (не по алфавиту); при открытии сразу выбрана первая категория (Networking), список не пустой. В шапке — кнопка сортировки (↓↑): выпадающий список «По загрузкам» / «По звёздам» / «По названию», по умолчанию «По загрузкам»; сортировка меняет порядок карточек и Hub, и установленных. Нажатие на поле поиска (даже с пустой строкой) скрывает категории и показывает единый список всех популярных образов в порядке Docker Hub (официальные → число загрузок); при вводе — результаты Hub; выход из поиска — «Отмена» и крестик в поле. Тумблер «Только установленные» (по умолчанию выкл.): включён — видны только установленные карточки, отфильтрованные поиском, остальные карточки и категории скрыты; пусто — «Нет установленных образов». Поиск: есть на Docker Hub → карточка Hub; иначе скачан на iPhone → карточка установленного образа с «Создать»; иначе — карточка «Создать из неизвестного образа». При скачивании образа — баннер прогресса с линейным баром, «скачано X из Y · N%», фазой и кнопкой «Отменить»; при неизвестном размере — индикатор без делений."],
+    library: ["14", "Библиотека", "Каталог как App Store: карточки только docker-образов (sandbox-образы, compose-стеки и плагины не показываются), кнопка «Создать». Крупно — родное имя образа (nginx, postgres, nextcloud, portainer-ce, minio, alpine, traefik, it-tools), строкой ниже — полное `namespace/name:tag` (library/nginx:1.27, portainer/portainer-ce:latest, corentinth/it-tools:latest); для неизвестных образов крупно имя образа (legacy-admin, my-tool), без автозаполнения портов и переменных. Встроенная иконка; сетевая иконка Docker Hub приоритетнее встроенной. Категории — 16 динамических с Docker Hub в порядке сайта (не по алфавиту); при открытии сразу выбрана первая категория (Networking), список не пустой. В шапке — кнопка сортировки (↓↑): выпадающий список «По загрузкам» / «По звёздам» / «По названию», по умолчанию «По загрузкам»; сортировка меняет порядок карточек и Hub, и установленных. Нажатие на поле поиска (даже с пустой строкой) скрывает категории и показывает единый список всех популярных образов в порядке Docker Hub (официальные → число загрузок); при вводе — результаты Hub; выход из поиска — «Отмена» и крестик в поле. Тумблер «Только установленные» (по умолчанию выкл.): включён — видны только установленные карточки, отфильтрованные поиском, остальные карточки и категории скрыты; пусто — «Нет установленных образов». Поиск: есть на Docker Hub → карточка Hub; иначе скачан на iPhone → карточка установленного образа с «Создать»; иначе — карточка «Создать из неизвестного образа». При скачивании образа — баннер прогресса с линейным баром, «скачано X из Y · N%», фазой и кнопкой «Отменить»; при неизвестном размере — индикатор без делений. Баннер расположен над строкой поиска и скрывается, пока активен поиск (поле в фокусе или введён запрос)."],
     offline: ["15", "Библиотека · нет сети", "Офлайн ничего не ломает: установленные приложения работают, каталог честно говорит, что недоступен, и предлагает «Повторить». Добавление по QR или из буфера продолжает работать."],
     install: ["16", "Установка · форма", "Одна кнопка и два вопроса, на которые уже даны разумные ответы: имя и порт. «Открыть после установки» включено."],
     installp: ["17", "Установка · прогресс", "Вместо бесконечной крутилки — линейный прогресс-бар по доле, «скачано 512 МБ из 1,2 ГБ · 42%» и статус фазы «скачиваю слои · 1.2 МБ/с · осталось ~3 с», кнопка «Отменить» (скрывает баннер и показывает тост «Загрузка отменена»)."],
-    create: ["18", "Новое приложение", "Форма создания: основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт и выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?»), данные, переменные. Переключателя запуска после создания нет. Внизу формы рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт контейнер и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из каталога). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить»."],
-    sharemenu: ["19", "Поделиться · маленькое меню", "Всплывает рядом с кнопкой «Поделиться»: заголовок «Домашнее облако · рецепт · текст» и строки — «Скопировать текст» (в буфер), «Показать QR-код» (лист с QR) и «Отправить текст…» (системный лист получает строку, без файла)."],
+    create: ["18", "Новое приложение", "Форма создания: основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS) рядом с доступом; под блоком доступа — «Адрес для подключения: http(s)://192.168.1.10:<порт>» при «Всем в локальной сети» и http(s)://127.0.0.1:<порт> при «Только с этого iPhone», данные, переменные. Переключателя запуска после создания нет. Внизу формы рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт контейнер и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из каталога). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить»."],
+    sharemenu: ["19", "Поделиться · маленькое меню", "Всплывает рядом с кнопкой «Поделиться»: заголовок «Домашнее облако · рецепт · текст» и строки — «Скопировать текст» (в буфер), «Показать QR-код» (лист с QR), «Отправить текст…» (системный лист получает строку, без файла), а для приложения — «Скопировать адрес» и «Отправить адрес…» (адрес http(s)://192.168.1.10:<порт> или 127.0.0.1 с выбранным протоколом)."],
     qr: ["20", "QR-код рецепта", "Большой QR-код на светлой карточке: получатель наведёт камеру: «+» → «Сканировать QR». Только рецепт, текст, без образа. При выключенном доступе с других устройств вместо QR — «Доступ только с этого iPhone» и кнопка «Разрешить доступ с других устройств»."],
-    share: ["21", "Меню «Поделиться»", "Кнопка «Поделиться» всегда активна (даже если доступ с других устройств выключен) и открывает компактное меню: «Скопировать текст», «Показать QR-код», «Отправить текст…» (системный лист iOS получает строку рецепта — только текст, без файла и образа). Для контейнера без доступа в рецепте подпись «только этот iPhone»; QR в этом случае предлагает разрешить доступ. Образом не делимся, данные и пароли не передаются."],
+    share: ["21", "Меню «Поделиться»", "Кнопка «Поделиться» всегда активна (даже если доступ с других устройств выключен) и открывает компактное меню: «Скопировать текст», «Показать QR-код», «Отправить текст…» (системный лист iOS получает строку рецепта — только текст, без файла и образа), а у приложения ещё «Скопировать адрес» и «Отправить адрес…» с выбранным протоколом. Для контейнера без доступа в рецепте подпись «только этот iPhone»; QR в этом случае предлагает разрешить доступ. Образом не делимся, данные и пароли не передаются."],
     data: ["", "Образы и данные", "Управление хранилищем: отметка вручную, «Выбрать все», удаление выбранного и отдельно «Удалить неиспользуемые» образы и тома."],
     build: ["", "Новый образ", "Сборка образа из Dockerfile или Compose: название, редактор, «Собрать». Образ попадает в библиотеку и используется для создания приложений."],
     about: ["", "О программе", "Скрытый раздел с техническими подробностями: версия, ядро контейнеров, гостевая система, устройство. В строке «Устройство» — полное имя модели, например «iPhone 16 Pro» (модель по utsname.machine), а при пользовательском имени — «Имя (iPhone 16 Pro)» (имя из UIDevice.current.name)."],
@@ -3592,6 +3613,7 @@ CMD ["python3", "app.py"]</textarea>
   };
 
   var state = { screen: null, hist: [] };
+  var appScheme = 'http';
   var screens = Array.prototype.slice.call(document.querySelectorAll('.screen'));
   var navs = Array.prototype.slice.call(document.querySelectorAll('.navitem'));
   var device = document.getElementById('device');
@@ -3647,10 +3669,17 @@ CMD ["python3", "app.py"]</textarea>
     go(prev, false);
   }
 
-  var SHARE_ITEMS = '<div class="qhead">Домашнее облако · рецепт</div>' +
-    '<button data-share-copy="1">Скопировать текст <svg class="ic"><use href="#i-copy"/></svg></button>' +
-    '<button data-goto="qr">Показать QR-код <svg class="ic"><use href="#i-qr"/></svg></button>' +
-    '<button data-goto="share">Отправить текст… <svg class="ic"><use href="#i-share"/></svg></button>';
+  function shareItemsHtml(withAddr){
+    var h = '<div class="qhead">Домашнее облако · рецепт</div>' +
+      '<button data-share-copy="1">Скопировать текст <svg class="ic"><use href="#i-copy"/></svg></button>' +
+      '<button data-goto="qr">Показать QR-код <svg class="ic"><use href="#i-qr"/></svg></button>' +
+      '<button data-goto="share">Отправить текст… <svg class="ic"><use href="#i-share"/></svg></button>';
+    if (withAddr){
+      h += '<button data-share-addr-copy="1">Скопировать адрес <svg class="ic"><use href="#i-copy"/></svg></button>' +
+        '<button data-share-addr-send="1">Отправить адрес… <svg class="ic"><use href="#i-share"/></svg></button>';
+    }
+    return h;
+  }
 
   function showToast(msg){
     var scr = document.querySelector('.screen.overlay.active') || document.querySelector('.screen.active');
@@ -3663,7 +3692,7 @@ CMD ["python3", "app.py"]</textarea>
     setTimeout(function(){ if (d.parentNode) d.remove(); }, 1900);
   }
 
-  function showShareMenuAt(rc){
+  function showShareMenuAt(rc, withAddr){
     closeQuick();
     var scr = document.querySelector('.screen.overlay.active') || document.querySelector('.screen.active') || document.getElementById('s-apps');
     if (!scr) return;
@@ -3672,7 +3701,7 @@ CMD ["python3", "app.py"]</textarea>
     back.className = 'qback';
     var m = document.createElement('div');
     m.className = 'qmenu qpop';
-    m.innerHTML = SHARE_ITEMS;
+    m.innerHTML = shareItemsHtml(!!withAddr);
     scr.appendChild(back);
     scr.appendChild(m);
     var w = Math.min(280, sr.width - 16);
@@ -3831,7 +3860,8 @@ CMD ["python3", "app.py"]</textarea>
     var shareTrig = e.target.closest('[data-goto="sharemenu"]');
     if (shareTrig){
       if (shareTrig.disabled || shareTrig.classList.contains('is-disabled')){ showToast(shareTrig.classList.contains('share-group') ? 'Включите доступ группы с других устройств' : 'Включите доступ с других устройств'); return; }
-      showShareMenuAt(shareTrig.getBoundingClientRect());
+      var isGroupShare = shareTrig.classList.contains('share-group') || /групп/i.test(shareTrig.textContent || '');
+      showShareMenuAt(shareTrig.getBoundingClientRect(), !isGroupShare);
       return;
     }
     var shareCopy = e.target.closest('[data-share-copy]');
@@ -3839,6 +3869,19 @@ CMD ["python3", "app.py"]</textarea>
       closeQuick();
       try { navigator.clipboard && navigator.clipboard.writeText('nextcloud:29 · порт 8080 → 80 · TZ=Europe/Moscow' + (lanAllowed ? '' : ' · только этот iPhone') + ' — рецепт Stead'); } catch(err){}
       showToast('Текст рецепта скопирован');
+      return;
+    }
+    var shareAddrCopy = e.target.closest('[data-share-addr-copy]');
+    if (shareAddrCopy){
+      closeQuick();
+      try { navigator.clipboard && navigator.clipboard.writeText(appAddr('8081')); } catch(err){}
+      showToast('Адрес скопирован');
+      return;
+    }
+    var shareAddrSend = e.target.closest('[data-share-addr-send]');
+    if (shareAddrSend){
+      closeQuick();
+      showToast('Системный лист iOS · ' + appAddr('8081'));
       return;
     }
     var popupEl = document.querySelector('.qpop');
@@ -3943,6 +3986,10 @@ CMD ["python3", "app.py"]</textarea>
     var g = e.target.closest('[data-goto]');
     if (g){
       var gid = g.getAttribute('data-goto');
+      if (g.classList.contains('tab') && g.classList.contains('active')){
+        resetTabRoot(gid);
+        return;
+      }
       if (gid === 'group'){
         var host = g.closest('.block.grp') || g.closest('[data-group]') || (g.closest('.bcell') && g.closest('.bcell').querySelector('[data-group]'));
         fillGroup((host && host.getAttribute('data-group')) || 'Домашнее облако');
@@ -4488,6 +4535,7 @@ CMD ["python3", "app.py"]</textarea>
       }
     }
     if (clr) clr.hidden = !(inp && inp.value.length);
+    syncLibDlBanner();
   }
   function enterLibSearch(){
     if (libSearchMode) return;
@@ -4502,11 +4550,20 @@ CMD ["python3", "app.py"]</textarea>
     var box = document.getElementById('libsearch');
     if (box) box.classList.remove('open');
     filterLib('');
+    syncLibDlBanner();
+  }
+  function syncLibDlBanner(){
+    var b = document.getElementById('libDlBanner'); if (!b) return;
+    var box = document.getElementById('libsearch');
+    var inp = document.getElementById('libqinput');
+    var active = !!(box && box.classList.contains('open')) || !!(inp && (document.activeElement === inp || inp.value.trim().length));
+    b.hidden = active;
   }
   var libQInput = document.getElementById('libqinput');
   if (libQInput){
-    libQInput.addEventListener('focus', enterLibSearch);
-    libQInput.addEventListener('click', enterLibSearch);
+    libQInput.addEventListener('focus', function(){ enterLibSearch(); syncLibDlBanner(); });
+    libQInput.addEventListener('click', function(){ enterLibSearch(); syncLibDlBanner(); });
+    libQInput.addEventListener('blur', function(){ setTimeout(syncLibDlBanner, 0); });
   }
   var libQCancel = document.getElementById('libqcancel');
   if (libQCancel) libQCancel.addEventListener('click', function(e){
@@ -4839,14 +4896,14 @@ CMD ["python3", "app.py"]</textarea>
     addrMenu.style.cssText = 'display:none;position:absolute;inset:0;z-index:70;background:rgba(0,0,0,.35)';
     addrMenu.innerHTML = '<div class="qmenu" style="position:absolute;left:16px;right:16px;bottom:28px;width:auto">' +
       '<div class="qhead">Поделиться адресом для подключения</div>' +
-      '<button data-addr-copy="1">Скопировать адрес <span class="mono" style="color:rgba(255,255,255,.55)">192.168.1.10:8081</span></button>' +
+      '<button data-addr-copy="1">Скопировать адрес <span class="mono" id="addrMenuVal" style="color:rgba(255,255,255,.55)">http://192.168.1.10:8081</span></button>' +
       '<button data-addr-close="1" class="red">Отмена</button></div>';
     swrap.appendChild(addrMenu);
     addrMenu.addEventListener('click', function(e){
       var act = e.target.closest('[data-addr-copy],[data-addr-close]');
       if (!act){ if (e.target === addrMenu) addrMenu.style.display = 'none'; return; }
       if (act.hasAttribute('data-addr-copy')){
-        try { navigator.clipboard && navigator.clipboard.writeText('http://192.168.1.10:8081'); } catch(err){}
+        try { navigator.clipboard && navigator.clipboard.writeText(appAddr('8081')); } catch(err){}
         var t = document.createElement('div');
         t.className = 'gtoast'; t.textContent = 'Адрес скопирован';
         swrap.appendChild(t);
@@ -4861,8 +4918,8 @@ CMD ["python3", "app.py"]</textarea>
     connQR.innerHTML = '<div class="qrcard" style="flex-direction:column;align-items:center;text-align:center;gap:14px;padding:22px 18px;width:100%">' +
       '<div class="qrbox" id="connQRBox" style="width:212px;height:212px;padding:12px"></div>' +
       '<div><div style="font-size:16px;font-weight:600">Веб-сервер</div>' +
-      '<div class="qrcap" style="margin-top:4px">http://192.168.1.10:8081</div>' +
-      '<div class="qrcap" style="margin-top:4px">Подключение с других устройств</div></div>' +
+      '<div class="qrcap" id="connQRAddr" style="margin-top:4px">http://192.168.1.10:8081</div>' +
+      '<div class="qrcap" id="connQRSub" style="margin-top:4px">Подключение с других устройств</div></div>' +
       '<button class="btn primary" data-conn-close="1" style="width:100%">Готово</button></div>';
     swrap.appendChild(connQR);
     var cqBox = byId('connQRBox');
@@ -4875,6 +4932,12 @@ CMD ["python3", "app.py"]</textarea>
     connQR.addEventListener('click', function(e){
       if (e.target === connQR || (e.target.closest && e.target.closest('[data-conn-close]'))) connQR.style.display = 'none';
     });
+    var detailAddrEl = document.getElementById('detailAddr');
+    if (detailAddrEl){
+      detailAddrEl.style.cursor = 'pointer';
+      detailAddrEl.title = 'Показать QR-код для подключения';
+      detailAddrEl.addEventListener('click', function(){ connQR.style.display = 'flex'; });
+    }
 
     var HELPS = {
       name: ['Имя', 'Понятное название приложения — видно на главном экране и в списках.', 'https://docs.docker.com/reference/cli/docker/container/run/#name'],
@@ -5070,28 +5133,67 @@ CMD ["python3", "app.py"]</textarea>
       refreshAdvOptions(mode);
       showToast('Параметр удалён');
     }
+    var swipeMovedAt = 0;
     ['createAdvRows','advSettingsList'].forEach(function(id){
       var container = document.getElementById(id);
       if (!container) return;
       var swipe = null;
       container.addEventListener('pointerdown', function(e){
+        if (e.button && e.button !== 0) return;
         if (e.target.closest && e.target.closest('button,input,select,textarea')) return;
         var r = e.target.closest && e.target.closest('.adv-row');
         if (!r) return;
-        swipe = {x:e.clientX, y:e.clientY, wrap:r.closest('.swipe-row')};
+        var wrap = r.closest('.swipe-row');
+        if (!wrap) return;
+        var base = wrap.classList.contains('swiped') ? -96 : 0;
+        swipe = {x:e.clientX, y:e.clientY, wrap:wrap, base:base, lock:false, moved:false, tx:base};
       });
       container.addEventListener('pointermove', function(e){
         if (!swipe || !swipe.wrap) return;
         var dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
-        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-        if (Math.abs(dx) > Math.abs(dy) * 1.3){
-          container.querySelectorAll('.swipe-row.swiped').forEach(function(w){ if (w !== swipe.wrap) w.classList.remove('swiped'); });
-          if (dx < -45) swipe.wrap.classList.add('swiped');
-          else if (dx > 25) swipe.wrap.classList.remove('swiped');
+        if (!swipe.lock){
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          if (Math.abs(dy) > Math.abs(dx) * 1.15){ swipe = null; return; }
+          if (Math.abs(dx) > Math.abs(dy) * 1.15){
+            swipe.lock = true;
+            swipe.wrap.classList.add('dragging');
+            try { container.setPointerCapture(e.pointerId); } catch(_e){}
+          } else return;
         }
+        if (e.cancelable) e.preventDefault();
+        swipe.moved = true;
+        var tx = swipe.base + dx;
+        if (tx > 0) tx = 0;
+        if (tx < -160) tx = -160;
+        swipe.tx = tx;
+        var row = swipe.wrap.querySelector('.row');
+        if (row) row.style.transform = 'translateX(' + tx + 'px)';
       });
-      container.addEventListener('pointerup', function(){ swipe = null; });
-      container.addEventListener('pointercancel', function(){ swipe = null; });
+      function finishSwipe(e){
+        if (!swipe) return;
+        var sw = swipe; swipe = null;
+        var wrap = sw.wrap;
+        if (!wrap) return;
+        wrap.classList.remove('dragging');
+        var row = wrap.querySelector('.row');
+        if (row) row.style.transform = '';
+        if (!sw.lock) return;
+        swipeMovedAt = Date.now();
+        try { container.releasePointerCapture(e.pointerId); } catch(_e){}
+        if (sw.tx <= -140){ advDeleteWrap(wrap); return; }
+        if (sw.tx <= -48) wrap.classList.add('swiped');
+        else wrap.classList.remove('swiped');
+        container.querySelectorAll('.swipe-row.swiped').forEach(function(w){ if (w !== wrap) w.classList.remove('swiped'); });
+      }
+      container.addEventListener('pointerup', finishSwipe);
+      container.addEventListener('pointercancel', function(){
+        if (!swipe) return;
+        var wrap = swipe.wrap;
+        var row = wrap && wrap.querySelector('.row');
+        if (wrap) wrap.classList.remove('dragging');
+        if (row) row.style.transform = '';
+        swipe = null;
+      });
       container.addEventListener('contextmenu', function(e){
         var r = e.target.closest && e.target.closest('.adv-row');
         if (!r) return;
@@ -5101,6 +5203,7 @@ CMD ["python3", "app.py"]</textarea>
         if (w) w.classList.toggle('swiped');
       });
       container.addEventListener('click', function(e){
+        if (Date.now() - swipeMovedAt < 300) return;
         var del = e.target.closest && e.target.closest('[data-adv-del]');
         if (del){
           advDeleteWrap(del.closest('.swipe-row'));
@@ -5116,6 +5219,15 @@ CMD ["python3", "app.py"]</textarea>
         }
       });
     });
+    // демо-строки для проверки свайпа (удаляются свайпом влево)
+    if (document.getElementById('createAdvRows')){
+      addAdvParam('create', 'restart', 'on-failure:3');
+      addAdvParam('create', 'memory', '512');
+    }
+    if (document.getElementById('advSettingsList')){
+      addAdvParam('edit', 'restart', 'on-failure:3');
+      addAdvParam('edit', 'memory', '512');
+    }
     // «Вставить из docker run» — лист вставки команды и разбор параметров
     var pasteRunMode = 'create';
     var pasteRunModal = document.getElementById('pasteRunModal');
@@ -5286,12 +5398,14 @@ CMD ["python3", "app.py"]</textarea>
       b.title = '';
     });
   }
-  function lanAddr(port){ return 'http://192.168.1.10:' + port; }
+  function appHost(){ return lanAllowed ? '192.168.1.10' : '127.0.0.1'; }
+  function appAddr(port){ return appScheme + '://' + appHost() + ':' + port; }
+  function lanAddr(port){ return appAddr(port); }
   function applyLanState(skipId){
     var addr = document.getElementById('detailAddr');
-    if (addr) addr.textContent = lanAddr('8081');
+    if (addr) addr.textContent = appAddr('8081');
     var row = document.getElementById('detailAddrRowVal');
-    if (row) row.textContent = '192.168.1.10:8081 → 80';
+    if (row) row.textContent = appAddr('8081') + ' → 80';
     var sub = document.getElementById('detailAddrSub');
     if (sub) sub.textContent = lanAllowed ? 'доступно с других устройств' : 'только с этого iPhone';
     var cn = document.getElementById('qrNormal'), co = document.getElementById('qrLanOff');
@@ -5303,11 +5417,22 @@ CMD ["python3", "app.py"]</textarea>
     if (ls) ls.value = lanAllowed ? 'lan' : 'self';
     var cs = document.getElementById('createLanSelect');
     if (cs) cs.value = lanAllowed ? 'lan' : 'self';
+    document.querySelectorAll('[data-proto-select]').forEach(function(ps){ ps.value = appScheme; });
     var ea = document.getElementById('editAddrLine');
-    if (ea) ea.innerHTML = 'Адрес для подключения: <span class="mono">' + lanAddr('8081') + '</span>';
+    if (ea) ea.innerHTML = 'Адрес для подключения: <span class="mono">' + appAddr('8081') + '</span>';
     var cp = document.getElementById('createPort');
     var ca = document.getElementById('createAddrLine');
-    if (ca) ca.innerHTML = 'Адрес: <span class="mono">' + lanAddr(cp ? (cp.value.replace(/\D/g, '') || '<порт>') : '<порт>') + '</span>';
+    if (ca) ca.innerHTML = 'Адрес для подключения: <span class="mono">' + appAddr(cp ? (cp.value.replace(/\D/g, '') || '<порт>') : '<порт>') + '</span>';
+    var batt = document.getElementById('browserAddrText');
+    if (batt) batt.textContent = appAddr('8081');
+    var addrMenuVal = byId('addrMenuVal');
+    if (addrMenuVal) addrMenuVal.textContent = appAddr('8081');
+    var cqAddr = byId('connQRAddr');
+    if (cqAddr) cqAddr.textContent = appAddr('8081');
+    var cqSub = byId('connQRSub');
+    if (cqSub) cqSub.textContent = lanAllowed ? 'Подключение с других устройств' : 'Только на этом iPhone';
+    var cqBox = byId('connQRBox');
+    if (cqBox && typeof drawQR === 'function') drawQR(cqBox, appAddr('8081'));
     var rt = document.getElementById('shareRecipeText');
     if (rt) rt.textContent = 'nextcloud:29 · порт 8080 → 80 · TZ=Europe/Moscow' + (lanAllowed ? '' : ' · только этот iPhone');
     document.querySelectorAll('.share-btn, .share-menu-item').forEach(function(b){
@@ -5323,19 +5448,21 @@ CMD ["python3", "app.py"]</textarea>
       showToast(lanAllowed ? 'Доступ с других устройств включён' : 'Доступ только с этого iPhone');
     });
   });
+  document.querySelectorAll('[data-proto-select]').forEach(function(sel){
+    sel.addEventListener('change', function(){
+      appScheme = sel.value === 'https' ? 'https' : 'http';
+      applyLanState(sel.id);
+      showToast('Протокол: ' + (appScheme === 'https' ? 'HTTPS' : 'HTTP'));
+    });
+  });
+  var createPortInput = document.getElementById('createPort');
+  if (createPortInput) createPortInput.addEventListener('input', function(){ applyLanState('createPort'); });
   var qrAllowLan = document.getElementById('qrAllowLan');
   if (qrAllowLan) qrAllowLan.addEventListener('click', function(){
     lanAllowed = true; applyLanState(); showToast('Доступ с других устройств разрешён');
   });
   applyLanState();
   applyGroupShare();
-  document.addEventListener('click', function(e){
-    var qb = e.target.closest && e.target.closest('#connQRBtn');
-    if (qb && !lanAllowed){
-      e.preventDefault(); e.stopPropagation();
-      applyLanState(); go('qr');
-    }
-  }, true);
 
   var createPickPort = document.getElementById('createPickPort');
   if (createPickPort) createPickPort.addEventListener('click', function(){
@@ -5892,6 +6019,21 @@ CMD ["python3", "app.py"]</textarea>
         }
       }
     });
+  }
+  function resetTabRoot(id){
+    var gid = id === 'empty' ? 'apps' : id === 'offline' ? 'library' : id;
+    if (gid === 'library'){
+      var sw = document.getElementById('libInstalledSwitch'); if (sw) sw.classList.remove('on');
+      if (typeof exitLibSearch === 'function') exitLibSearch();
+      if (typeof filterLib === 'function') filterLib('');
+    } else if (gid === 'apps'){
+      var q = document.getElementById('qinput'); if (q) q.value = '';
+      var ap = document.getElementById('appsearch'); if (ap) ap.classList.remove('open');
+      if (typeof filterApps === 'function') filterApps('');
+    }
+    go(gid, false);
+    var scr = document.getElementById('s-' + gid);
+    if (scr) scr.querySelectorAll('.scroll').forEach(function(el){ el.scrollTop = 0; });
   }
   document.querySelectorAll('.tabbar').forEach(function(nav){
     nav.innerHTML = '<span class="tab-pill" aria-hidden="true"></span>' + TAB_DEFS.map(function(t){
@@ -6922,39 +7064,12 @@ CMD ["python3", "app.py"]</textarea>
     syncData();
   }
 
-  var advSettings = document.getElementById('advSettingsList');
-  if (advSettings){
-    var swStartX = 0, swStartY = 0, swRow = null, swActive = false;
-    advSettings.addEventListener('pointerdown', function(e){
-      var r = e.target.closest && e.target.closest('.row');
-      if (!r || (e.target.closest && e.target.closest('.qhelp'))) return;
-      swRow = r; swStartX = e.clientX; swStartY = e.clientY; swActive = true; r.style.transition = 'none';
-      try { r.setPointerCapture(e.pointerId); } catch(_e){}
-    });
-    advSettings.addEventListener('pointermove', function(e){
-      if (!swActive || !swRow) return;
-      var dx = e.clientX - swStartX, dy = e.clientY - swStartY;
-      if (dx < 0 && Math.abs(dx) > Math.abs(dy)) swRow.style.transform = 'translateX(' + Math.max(dx, -120) + 'px)';
-    });
-    var endSwipe = function(e){
-      if (!swActive || !swRow) return;
-      swActive = false;
-      var r = swRow, dx = (e.clientX || swStartX) - swStartX; swRow = null;
-      r.style.transition = 'transform .2s ease, opacity .2s ease';
-      if (dx < -80){
-        r.style.transform = 'translateX(-110%)'; r.style.opacity = '0';
-        setTimeout(function(){ r.remove(); }, 200);
-      } else { r.style.transform = ''; }
-    };
-    advSettings.addEventListener('pointerup', endSwipe);
-    advSettings.addEventListener('pointercancel', endSwipe);
-  }
-
   function openPullSearch(id, inputId){
     var panel = document.getElementById(id); if (!panel) return;
     panel.classList.add('open');
+    if (typeof syncLibDlBanner === 'function') syncLibDlBanner();
     var inp = document.getElementById(inputId);
-    if (inp) setTimeout(function(){ inp.focus(); }, 140);
+    if (inp) setTimeout(function(){ inp.focus(); if (typeof syncLibDlBanner === 'function') syncLibDlBanner(); }, 140);
   }
   document.querySelectorAll('.scroll').forEach(function(sc){
     var host = sc.closest('#s-apps') ? {panel:'appsearch', input:'qinput'} : sc.closest('#s-library') ? {panel:'libsearch', input:'libqinput'} : null;
@@ -6982,6 +7097,7 @@ CMD ["python3", "app.py"]</textarea>
       var inp = p.querySelector('.qinput');
       if (inp && inp.value.trim()) return;
       p.classList.remove('open');
+      if (id === 'libsearch' && typeof syncLibDlBanner === 'function') syncLibDlBanner();
     });
   });
   document.addEventListener('keydown', function(e){
