@@ -229,7 +229,7 @@
 "Открыть порт" = "Expose port";
 "Открыть порт внутри сети" = "Expose port on internal network";
 "Открыть порт внутри сети контейнеров без проброса на телефон (docker run --expose): 80 или 53/udp." = "Expose port inside the container network without publishing to the phone (docker run --expose): 80 or 53/udp.";
-"Открыть после запуска" = "Open after start";
+"Открыть в браузере после запуска" = "Open in browser after start";
 "Открыть терминал" = "Open terminal";
 "Открыть файлы" = "Open files";
 "Отмена" = "Cancel";

@@ -58,6 +58,10 @@ struct ContentView: View {
             SteadBackground()
             content
         }
+        .sheet(item: $controller.browserRequest) { target in
+            SafariSheet(url: target.url)
+                .ignoresSafeArea()
+        }
         .preferredColorScheme(SteadAppearance(rawValue: appearanceRaw)?.colorScheme)
         .tint(SteadColors.blue)
     }

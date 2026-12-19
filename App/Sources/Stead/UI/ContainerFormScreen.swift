@@ -190,27 +190,29 @@ struct ContainerFormScreen: View {
                 ListDivider()
                 fieldRow(key: "Порт", help: "port") {
                     HStack(spacing: 8) {
-                        TextField("8080", text: $hostPort)
+                        TextField("порт", text: $hostPort)
                             .keyboardType(.numberPad)
                             .steadField()
                         Image(systemName: "arrow.right")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(SteadColors.label3)
-                        TextField("80", text: $containerPort)
+                        TextField("цель", text: $containerPort)
                             .keyboardType(.numberPad)
                             .steadField()
                     }
                 }
-                ListDivider()
-                Toggle(isOn: $openAfterRun) {
-                    Text("Открыть после запуска")
-                        .font(SteadFont.body)
-                        .foregroundStyle(SteadColors.label)
+                if !isEdit {
+                    ListDivider()
+                    Toggle(isOn: $openAfterRun) {
+                        Text("Открыть в браузере после запуска")
+                            .font(SteadFont.body)
+                            .foregroundStyle(SteadColors.label)
+                    }
+                    .tint(SteadColors.green)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 46)
                 }
-                .tint(SteadColors.green)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .frame(minHeight: 46)
                 ListDivider()
                 HStack(spacing: 8) {
                     HStack(spacing: 6) {
@@ -1439,14 +1441,12 @@ struct ContainerFormScreen: View {
             tty: true
         )
         if controller.operationError != nil { return }
-        if openAfterRun, let created = controller.localContainers.first(where: { $0.name == dockerName }) {
-            if wasReady || !imageReady {
-                // createContainer/загрузка сразу занимают операцию, поэтому
-                // запускаем, как только она закончится.
-                startWhenReady(localID: created.id)
-            } else if let row = controller.containerRows.first(where: { $0.localID == created.id }) {
-                controller.startContainer(row)
-            }
+        if let created = controller.localContainers.first(where: { $0.name == dockerName }) {
+            startWhenReady(
+                localID: created.id,
+                openAfterRun: openAfterRun,
+                triggerImmediately: !wasReady && imageReady
+            )
         }
         path.removeAll()
         if !imageReady {
@@ -1454,21 +1454,42 @@ struct ContainerFormScreen: View {
         }
     }
 
-    private func startWhenReady(localID: String) {
+    /// Кнопка «Запустить» всегда запускает созданный контейнер; переключатель
+    /// «Открыть в браузере после запуска» лишь открывает его адрес после
+    /// фактического старта в Docker.
+    private func startWhenReady(localID: String, openAfterRun: Bool, triggerImmediately: Bool) {
         Task { @MainActor in
-            for _ in 0..<1800 {
+            var startRequested = false
+            if triggerImmediately,
+               let row = controller.containerRows.first(where: { $0.localID == localID }),
+               controller.canStartContainer(row) {
+                controller.startContainer(row)
+                startRequested = true
+            }
+            for _ in 0..<2400 {
                 if controller.operationError != nil { return }
                 guard let row = controller.containerRows.first(where: { $0.localID == localID }) else {
                     try? await Task.sleep(nanoseconds: 200_000_000)
                     continue
                 }
-                if row.isRunning { return }
-                if let local = controller.localContainers.first(where: { $0.id == localID }) {
-                    if local.state == .failed { return }
-                    if row.dockerID != nil, !controller.operationBusy, !controller.dockerSyncing {
-                        controller.startContainer(row)
-                        return
+                if let local = controller.localContainers.first(where: { $0.id == localID }),
+                   local.state == .failed {
+                    return
+                }
+                if row.isRunning {
+                    if openAfterRun {
+                        let item = controller.appItem(for: row)
+                        if let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress()) {
+                            controller.presentBrowser(url)
+                        }
                     }
+                    return
+                }
+                if !startRequested,
+                   triggerImmediately || (row.dockerID != nil && !controller.operationBusy && !controller.dockerSyncing),
+                   controller.canStartContainer(row) {
+                    controller.startContainer(row)
+                    startRequested = true
                 }
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }

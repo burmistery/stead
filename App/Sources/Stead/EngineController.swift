@@ -911,6 +911,10 @@ final class EngineController: ObservableObject {
     /// «Реестры»: Docker Hub первым, остальные по алфавиту.
     @Published var registryAccounts: [RegistryAccount] = []
     @Published var pullProgress: DockerPullProgress?
+    /// Адрес, который нужно открыть в SafariSheet после создания приложения
+    /// (переключатель «Открыть в браузере после запуска»). Лист показывает
+    /// корневой ContentView, поэтому форма может закрыться до открытия.
+    @Published var browserRequest: BrowserTarget?
     @Published var containerLogsVisible = false
     @Published var containerLogsTitle = ""
     @Published var containerLogsText = ""
@@ -1048,6 +1052,11 @@ final class EngineController: ObservableObject {
     /// журнал повторно (опрос раз в 2 с иначе засыпал бы лог строками).
     private var lastLoggedImagesSignature: String?
     private var lastLoggedContainersSignature: String?
+    /// Последний успешно прочитанный список контейнеров Docker: хранится на
+    /// диске и показывается, пока ядро выключено, чтобы контейнеры не
+    /// пропадали с экрана до включения ВМ.
+    private var cachedDockerContainers: [DockerContainer] = []
+    private static let cachedDockerContainersKey = "stead.cachedDockerContainers.v1"
     private var warnedForwardPorts: Set<Int> = []
     /// Локальный id контейнера, который владелец попросил запустить при
     /// выключенной ВМ: запуск выполнится после готовности Docker и синхронизации.
@@ -1109,6 +1118,7 @@ final class EngineController: ObservableObject {
             Task { @MainActor in self?.refreshLog() }
         }
         sessions = SessionLog.sessions(in: paths.logsDir)
+        loadDockerContainerCache()
         loadLocalState()
         loadLanAccessOverrides()
         refreshRegistryAccounts()
@@ -2395,7 +2405,30 @@ final class EngineController: ObservableObject {
     }
 
     var containerRows: [ContainerRow] {
-        CatalogMerge.containers(local: localContainers, docker: dockerContainers, dockerKnown: dockerContainersKnown)
+        let docker: [DockerContainer]
+        let known: Bool
+        if dockerContainersKnown {
+            docker = dockerContainers
+            known = true
+        } else if !status.isReady, !cachedDockerContainers.isEmpty {
+            // Пока движок выключен, показываем последний известный список
+            // Docker, чтобы контейнеры не пропадали с экрана до включения ВМ.
+            docker = cachedDockerContainers.map { cached in
+                var copy = cached
+                copy.state = "exited"
+                copy.status = ""
+                return copy
+            }
+            known = true
+        } else {
+            docker = dockerContainers
+            known = false
+        }
+        return CatalogMerge.containers(local: localContainers, docker: docker, dockerKnown: known)
+    }
+
+    func presentBrowser(_ url: URL) {
+        browserRequest = BrowserTarget(url: url)
     }
 
     var vmToggleTitle: String {
@@ -2436,6 +2469,69 @@ final class EngineController: ObservableObject {
         }
         return canLocalOperate && !busy && !dockerSyncing
             && status.isReady && handle.current != nil && row.isRunning
+    }
+
+    private struct CachedDockerPort: Codable {
+        var privatePort: Int
+        var publicPort: Int?
+        var type: String
+        var hostIP: String?
+    }
+
+    private struct CachedDockerContainer: Codable {
+        var id: String
+        var names: [String]
+        var image: String
+        var state: String
+        var status: String
+        var ports: [CachedDockerPort]
+
+        init(_ container: DockerContainer) {
+            id = container.id
+            names = container.names
+            image = container.image
+            state = container.state
+            status = container.status
+            ports = container.ports.map {
+                CachedDockerPort(
+                    privatePort: $0.privatePort,
+                    publicPort: $0.publicPort,
+                    type: $0.type,
+                    hostIP: $0.hostIP
+                )
+            }
+        }
+
+        func dockerContainer() -> DockerContainer {
+            DockerContainer(
+                id: id,
+                names: names,
+                image: image,
+                state: state,
+                status: status,
+                ports: ports.map {
+                    DockerPort(
+                        privatePort: $0.privatePort,
+                        publicPort: $0.publicPort,
+                        type: $0.type,
+                        hostIP: $0.hostIP
+                    )
+                }
+            )
+        }
+    }
+
+    private func loadDockerContainerCache() {
+        guard let data = UserDefaults.standard.data(forKey: Self.cachedDockerContainersKey),
+              let decoded = try? JSONDecoder().decode([CachedDockerContainer].self, from: data)
+        else { return }
+        cachedDockerContainers = decoded.map { $0.dockerContainer() }
+    }
+
+    private func saveDockerContainerCache(_ list: [DockerContainer]) {
+        cachedDockerContainers = list
+        guard let data = try? JSONEncoder().encode(list.map { CachedDockerContainer($0) }) else { return }
+        UserDefaults.standard.set(data, forKey: Self.cachedDockerContainersKey)
     }
 
     private func loadLocalState() {
@@ -2778,6 +2874,7 @@ final class EngineController: ObservableObject {
         }
         dockerContainers = list
         dockerContainersKnown = true
+        saveDockerContainerCache(list)
         let signature = list
             .map { item in
                 let names = item.names.sorted().joined(separator: ",")
