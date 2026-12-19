@@ -2133,7 +2133,7 @@ final class EngineController: ObservableObject {
     /// должна исчезнуть мгновенно.
     private func removeGroupLocally(name: String) -> String? {
         Self.removeGroupNetworkMapping(name)
-        let groups = containerGroups.filter { $0.name != name }
+        let groups = GroupRemovalFlow.remainingGroups(containerGroups, closing: [name])
         do {
             try localStore.saveGroups(groups)
         } catch {
@@ -2147,20 +2147,28 @@ final class EngineController: ObservableObject {
 
     /// Удалить сеть группы в фоне: локальная группа уже убрана, ошибка сети
     /// не блокирует интерфейс (лишняя сеть подчищается при синхронизации).
+    /// Вызывающий deleteGroup/deleteContainersInBackground не ждёт эту задачу.
     private func removeGroupNetworkInBackground(_ name: String) {
         guard status.isReady, handle.current != nil else { return }
         let client = dockerClient
         let network = Self.dockerNetworkName(for: name)
-        Task {
-            do {
-                try await client.removeNetwork(idOrName: network)
-            } catch {
-                let message = (error as? DockerClientError)?.description ?? error.localizedDescription
+        let log = self.log
+        GroupRemovalFlow.scheduleNetworkRemoval(
+            networkNames: [network],
+            remove: { networkName in
+                do {
+                    try await client.removeNetwork(idOrName: networkName)
+                    return nil
+                } catch {
+                    return (error as? DockerClientError)?.description ?? error.localizedDescription
+                }
+            },
+            onFailure: { _, message in
                 await MainActor.run {
                     log.warn("сети", "сеть группы \(name) не удалена: \(message)")
                 }
             }
-        }
+        )
     }
 
     /// Переименовать группу. Контейнеры группы переносятся в новую сеть:
@@ -4953,9 +4961,11 @@ final class EngineController: ObservableObject {
             return message
         }
         localContainers = list
-        // Группы, которые удаляются вместе с содержимым, убираем из UI сразу,
-        // не дожидаясь медленного удаления контейнеров/сетей в Docker.
-        for group in closingGroups where containerGroups.contains(where: { $0.name == group }) {
+        // Группы, которые удаляются вместе с содержимым, убираем из UI и
+        // groups.json сразу, не дожидаясь медленного удаления контейнеров/сетей
+        // в Docker.
+        let closingGroupsLocally = GroupRemovalFlow.uniqueGroupNames(closingGroups)
+        for group in closingGroupsLocally where containerGroups.contains(where: { $0.name == group }) {
             if let error = removeGroupLocally(name: group) {
                 log.warn("сети", "группа \(group) не удалена локально: \(error)")
             }
@@ -4982,7 +4992,17 @@ final class EngineController: ObservableObject {
         refreshLog()
 
         let dockerReady = status.isReady && handle.current != nil
+        let closingGroupNetworks = GroupRemovalFlow.networkGroupNamesToRemove(
+            dockerReady: dockerReady,
+            closingGroups: closingGroupsLocally
+        )
         guard dockerReady, !dockerIDs.isEmpty else {
+            // Ранний выход: dockerID ещё нет (участники только в очереди
+            // iPhone), но сеть закрытой группы в готовом Docker могла остаться.
+            // Удаляем её так же в фоне, не ожидая ответа сети.
+            for group in closingGroupNetworks {
+                removeGroupNetworkInBackground(group)
+            }
             for row in rows {
                 log.debug(
                     "контейнеры",
@@ -5050,7 +5070,7 @@ final class EngineController: ObservableObject {
         } catch {
             log.warn("store", "очередь удалений не сохранилась: \(error)")
         }
-        for group in closingGroups {
+        for group in closingGroupNetworks {
             removeGroupNetworkInBackground(group)
         }
         refreshDocker(reason: "после фонового удаления")
