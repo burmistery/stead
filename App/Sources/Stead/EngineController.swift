@@ -2591,7 +2591,23 @@ final class EngineController: ObservableObject {
             // контейнер Docker с тем же уникальным именем — это один и тот же
             // контейнер (старая запись после сбоя/восстановления снимка).
             // Сводим их в одну строку, а не показываем два одинаковых приложения.
-            local = CatalogMerge.adoptingUniqueNameDockerIDs(local: local, docker: docker)
+            var claimed = Set(local.compactMap { item -> String? in
+                guard let id = item.dockerID, docker.contains(where: { $0.id == id }) else { return nil }
+                return id
+            })
+            var nameCounts: [String: Int] = [:]
+            for item in local where !item.name.isEmpty { nameCounts[item.name, default: 0] += 1 }
+            let dockerByName = Dictionary(grouping: docker.filter { !claimed.contains($0.id) }) { $0.displayName }
+            for index in local.indices {
+                let item = local[index]
+                if let id = item.dockerID, claimed.contains(id) { continue }
+                guard !item.name.isEmpty, nameCounts[item.name] == 1,
+                      let matches = dockerByName[item.name], matches.count == 1 else { continue }
+                let id = matches[0].id
+                if claimed.contains(id) { continue }
+                claimed.insert(id)
+                local[index].dockerID = id
+            }
         }
         return CatalogMerge.containers(local: local, docker: docker, dockerKnown: known)
     }
@@ -4932,6 +4948,8 @@ final class EngineController: ObservableObject {
     ) async -> String? {
         guard !rows.isEmpty else { return nil }
         operationError = nil
+        var localIDs = Set<String>()
+        var dockerIDs: [String] = []
         var affectedGroups = Set<String>()
         for row in rows {
             clearStartTracking(for: row.id)
@@ -4943,12 +4961,16 @@ final class EngineController: ObservableObject {
             }
             startAttemptIDs.removeValue(forKey: row.id)
             startingContainerIDs.remove(row.id)
+            if let localID = row.localID { localIDs.insert(localID) }
+            if let dockerID = row.dockerID, !dockerIDs.contains(dockerID) {
+                dockerIDs.append(dockerID)
+            }
         }
-        let before = (try? localStore.containers()) ?? localContainers
-        let plan = ContainerDeletionFlow.plan(rows: rows, local: before)
-        let dockerIDs = plan.dockerIDs
-        affectedGroups = plan.affectedGroups
-        let list = plan.remainingLocal
+        var list = (try? localStore.containers()) ?? localContainers
+        for container in list where localIDs.contains(container.id) {
+            if let group = container.groupID { affectedGroups.insert(group) }
+        }
+        list.removeAll { localIDs.contains($0.id) }
         do {
             try localStore.saveContainers(list)
         } catch {
@@ -4973,14 +4995,15 @@ final class EngineController: ObservableObject {
             removeCachedDockerContainers(ids)
         }
         if !dockerIDs.isEmpty {
-            let pending = (try? localStore.pendingDeletes()) ?? PendingDeletes()
-            let updated = ContainerDeletionFlow.queueingPendingDeletes(
-                pending,
-                dockerIDs: dockerIDs,
-                removeVolumes: removeVolumes
-            )
+            var pending = (try? localStore.pendingDeletes()) ?? PendingDeletes()
+            for id in dockerIDs {
+                if !pending.containerIDs.contains(id) { pending.containerIDs.append(id) }
+                if removeVolumes, !pending.removeVolumes.contains(id) {
+                    pending.removeVolumes.append(id)
+                }
+            }
             do {
-                try localStore.savePendingDeletes(updated)
+                try localStore.savePendingDeletes(pending)
             } catch {
                 log.warn("store", "очередь удалений не сохранилась: \(error)")
             }
@@ -5056,11 +5079,8 @@ final class EngineController: ObservableObject {
                 failures.append("\(name): \(message)")
                 log.error("контейнеры", "удаление \(name) не удалось: \(message)")
             } else {
-                jobsPending = ContainerDeletionFlow.applyingDeleteResult(
-                    jobsPending,
-                    dockerID: result.id,
-                    succeeded: true
-                )
+                jobsPending.containerIDs.removeAll { $0 == result.id }
+                jobsPending.removeVolumes.removeAll { $0 == result.id }
                 log.debug("контейнеры", "контейнер удалён: \(name)")
             }
         }
