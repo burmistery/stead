@@ -5187,10 +5187,10 @@ final class EngineController: ObservableObject {
     }
 
     /// Фоновое удаление нескольких контейнеров: локальные записи и строки
-    /// исчезают сразу, Docker-id ставятся в очередь отложенных удалений,
-    /// `removeContainer` идёт параллельно в `TaskGroup` (без `operationBusy`
-    /// по одному), в конце один раз обновляется Docker. При выключенной ВМ
-    /// контейнеры убираются сразу на дисках iPhone (containerd и `data.img`).
+    /// исчезают сразу; при готовом Docker удаление идёт через Docker API, при
+    /// выключенной ВМ контейнеры убираются сразу на дисках iPhone (containerd
+    /// и `data.img`). Удаление в Docker — параллельно в `TaskGroup` (без
+    /// `operationBusy` по одному), в конце один раз обновляется Docker.
     /// Возвращает `nil` или текст ошибок (он же публикуется в `operationError`).
     @discardableResult
     func deleteContainersInBackground(
