@@ -166,48 +166,81 @@ struct AdvItem: Identifiable, Equatable {
     var quinary: String = ""
 }
 
-/// Строка расширенных настроек со свайпом влево для удаления.
+/// Строка расширенных настроек со свайпом влево: красная кнопка «Удалить»
+/// выезжает из-под строки (как в системных списках), полный свайп удаляет.
 struct SwipeDeleteRow<Content: View>: View {
     let onDelete: () -> Void
     @ViewBuilder let content: () -> Content
     @State private var offset: CGFloat = 0
+    @State private var opened = false
+    @State private var dragStart: CGFloat?
+
+    private let revealWidth: CGFloat = 96
+    private let fullSwipeWidth: CGFloat = 176
 
     var body: some View {
         ZStack(alignment: .trailing) {
             Button(role: .destructive) {
+                withAnimation(.easeInOut(duration: 0.16)) { offset = 0 }
                 onDelete()
             } label: {
-                Text("Удалить")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 18)
-                    .frame(maxHeight: .infinity)
-                    .background(SteadColors.red)
+                VStack(spacing: 4) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text("Удалить")
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .frame(width: revealWidth)
+                .frame(maxHeight: .infinity)
+                .background(SteadColors.red)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Удалить")
 
             content()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(SteadColors.card)
                 .offset(x: offset)
-                .gesture(
+                .simultaneousGesture(
                     DragGesture(minimumDistance: 12)
                         .onChanged { gesture in
-                            guard abs(gesture.translation.width) > abs(gesture.translation.height) else { return }
-                            offset = max(-120, min(0, gesture.translation.width))
+                            if dragStart == nil {
+                                guard abs(gesture.translation.width) > abs(gesture.translation.height) else { return }
+                                dragStart = opened ? -revealWidth : 0
+                            }
+                            let base = dragStart ?? 0
+                            offset = min(0, max(-fullSwipeWidth, base + gesture.translation.width))
                         }
                         .onEnded { gesture in
-                            if gesture.translation.width < -90 {
-                                withAnimation(.easeInOut(duration: 0.15)) { offset = 0 }
+                            dragStart = nil
+                            let horizontal = abs(gesture.translation.width) >= abs(gesture.translation.height)
+                            if !horizontal {
+                                withAnimation(.easeInOut(duration: 0.16)) {
+                                    offset = opened ? -revealWidth : 0
+                                }
+                                return
+                            }
+                            if offset <= -revealWidth * 1.45 {
+                                withAnimation(.easeInOut(duration: 0.16)) { offset = 0 }
                                 onDelete()
+                            } else if offset <= -revealWidth * 0.45 {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                    offset = -revealWidth
+                                    opened = true
+                                }
                             } else {
-                                withAnimation(.easeInOut(duration: 0.15)) { offset = 0 }
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                    offset = 0
+                                    opened = false
+                                }
                             }
                         }
                 )
                 .clipped()
         }
-        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: SteadMetrics.cardRadius, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 

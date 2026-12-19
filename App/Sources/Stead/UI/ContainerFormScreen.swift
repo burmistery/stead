@@ -24,6 +24,7 @@ struct ContainerFormScreen: View {
     @State private var environment = ""
     @State private var command = ""
     @State private var lanAccess = true
+    @State private var scheme: AppWebScheme = .http
     @State private var advItems: [AdvItem] = []
     @State private var showAdvanced = false
     @State private var showRunPaste = false
@@ -112,16 +113,9 @@ struct ContainerFormScreen: View {
                 }
                 submitButton
                 if isEdit {
-                    Button(role: .destructive) {
+                    DeleteAppRow(enabled: controller.canLocalOperate) {
                         confirmDelete = true
-                    } label: {
-                        Text("Удалить приложение")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(SteadColors.red)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
                     }
-                    .disabled(!controller.canLocalOperate)
                     .padding(.top, 12)
                 }
             }
@@ -180,7 +174,6 @@ struct ContainerFormScreen: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .steadField()
-                        .disabled(isEdit)
                 }
                 ListDivider()
                 fieldRow(key: "Имя", help: "name") {
@@ -201,6 +194,38 @@ struct ContainerFormScreen: View {
                             .steadField()
                     }
                 }
+                ListDivider()
+                HStack(spacing: 8) {
+                    Text("Протокол")
+                        .font(SteadFont.body)
+                        .foregroundStyle(SteadColors.label)
+                    Spacer(minLength: 6)
+                    Menu {
+                        ForEach(AppWebScheme.allCases, id: \.self) { item in
+                            Button {
+                                scheme = item
+                            } label: {
+                                if scheme == item {
+                                    Label(item.title, systemImage: Glyph.check.systemName)
+                                } else {
+                                    Text(item.title)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(scheme.title)
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(SteadColors.blue)
+                            Image(systemName: Glyph.chev.systemName)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(SteadColors.label3)
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(minHeight: 46)
                 ListDivider()
                 HStack(spacing: 8) {
                     HStack(spacing: 6) {
@@ -246,6 +271,19 @@ struct ContainerFormScreen: View {
             }
             .steadCard()
 
+            HStack(spacing: 5) {
+                Text(loc("Адрес для подключения:"))
+                    .font(SteadFont.caption)
+                    .foregroundStyle(SteadColors.label2)
+                Text(formAddressText)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(SteadColors.label)
+                    .textSelection(.enabled)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .padding(.top, 7)
+
             PlainSectionLabel(text: "Переменные и команда")
             VStack(spacing: 0) {
                 fieldRow(key: "Переменные", help: "env") {
@@ -287,6 +325,15 @@ struct ContainerFormScreen: View {
         }
     }
 
+    private var formAddressText: String {
+        let trimmed = hostPort.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let port = Int(trimmed), port > 0 {
+            return AppEndpoint.address(port: port, lanAccess: lanAccess, scheme: scheme.rawValue)
+        }
+        let host = AppEndpoint.host(lanAccess: lanAccess)
+        return "\(scheme.rawValue)://\(host):<порт>"
+    }
+
     private var availableOptions: [RunOption] {
         RunOption.allCases.filter { option in
             option.isRepeatable || !advItems.contains(where: { $0.option == option })
@@ -296,17 +343,18 @@ struct ContainerFormScreen: View {
     private var advancedFields: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !advItems.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(Array($advItems.enumerated()), id: \.element.id) { index, item in
-                        if index > 0 { ListDivider() }
+                VStack(spacing: 8) {
+                    ForEach($advItems) { item in
                         SwipeDeleteRow {
-                            advItems.removeAll { $0.id == item.wrappedValue.id }
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                advItems.removeAll { $0.id == item.wrappedValue.id }
+                            }
                         } content: {
                             advRow(item)
                         }
+                        .steadCard()
                     }
                 }
-                .steadCard()
                 .padding(.top, 10)
             }
 
@@ -741,6 +789,7 @@ struct ContainerFormScreen: View {
         case .edit(let localID):
             guard let draft = controller.localContainers.first(where: { $0.id == localID }) else { return }
             self.image = draft.imageReference
+            self.scheme = AppCatalog.webScheme(labels: draft.labels)
             self.humanName = draft.labels[AppCatalog.humanNameLabel] ?? ""
             self.environment = draft.environment.joined(separator: "\n")
             self.command = Self.joinTokens(draft.command + draft.arguments)
@@ -1318,6 +1367,7 @@ struct ContainerFormScreen: View {
         if isEdit {
             guard let row = editRow, let original = editDraft else { return }
             var updated = original
+            updated.imageReference = trimmedImage
             var labels = settings.labels
             let cleanHuman = humanName.trimmingCharacters(in: .whitespacesAndNewlines)
             if cleanHuman.isEmpty {
@@ -1325,6 +1375,7 @@ struct ContainerFormScreen: View {
             } else {
                 labels[AppCatalog.humanNameLabel] = cleanHuman
             }
+            labels[AppCatalog.webSchemeLabel] = scheme.rawValue
             updated.labels = labels
             updated.environment = environment
                 .split(whereSeparator: { $0 == "\n" || $0 == ";" })
@@ -1408,6 +1459,7 @@ struct ContainerFormScreen: View {
         if !cleanHuman.isEmpty {
             labels[AppCatalog.humanNameLabel] = cleanHuman
         }
+        labels[AppCatalog.webSchemeLabel] = scheme.rawValue
         let restartPolicy = ContainerRestartPolicy(mode: settings.restartMode)
         Haptics.success()
         let createArgs = (

@@ -577,3 +577,16 @@
 "идёт" = "running";
 "Сеанс %d" = "Session %d";
 "код %d" = "exit %d";
+
+"Протокол" = "Protocol";
+"Адрес для подключения:" = "Connection address:";
+"Адрес скопирован" = "Address copied";
+"Скопировать адрес" = "Copy address";
+"Отправить адрес…" = "Send address…";
+"доступно с других устройств" = "available from other devices";
+"только с этого iPhone" = "this iPhone only";
+"Скачивается…" = "Downloading…";
+"Тега нет в образе" = "Tag not found in image";
+"Выбрать другой тег" = "Choose another tag";
+"В образе %@ нет тега «%@». Выберите другой тег в списке выше." = "The image %@ has no tag “%@”. Choose another tag above.";
+"Не удалось проверить теги образа. Проверьте подключение к интернету." = "Could not check the image tags. Check your internet connection.";

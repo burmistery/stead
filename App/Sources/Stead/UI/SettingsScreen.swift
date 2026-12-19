@@ -8,6 +8,7 @@ import SteadCore
 struct SettingsScreen: View {
     @EnvironmentObject private var controller: EngineController
     @AppStorage("stead.appearance") private var appearanceRaw = SteadAppearance.system.rawValue
+    var resetToken: Int = 0
     @State private var path: [AppRoute] = []
     @State private var storage: StorageInfo?
     @State private var showStorage = false
@@ -73,6 +74,10 @@ struct SettingsScreen: View {
                 controller.stopContainerLogs()
             }) {
                 ContainerLogsSheet().environmentObject(controller)
+            }
+            .onChange(of: resetToken) { _, _ in
+                path.removeAll()
+                showStorage = false
             }
             .task {
                 storage = await StorageInfo.load()

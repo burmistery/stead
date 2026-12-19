@@ -518,3 +518,69 @@ struct IconButton: View {
         .buttonStyle(.plain)
     }
 }
+
+/// Строка-плитка «Удалить приложение» в едином стиле карточек (как в макете):
+/// красная иконка корзины, заголовок и подпись «Данные сохранятся».
+struct DeleteAppRow: View {
+    var enabled: Bool = true
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(SteadColors.red.opacity(0.16))
+                    Image(systemName: "trash")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(SteadColors.red)
+                }
+                .frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Удалить приложение")
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(SteadColors.red)
+                    Text("Данные сохранятся")
+                        .font(SteadFont.small)
+                        .foregroundStyle(SteadColors.label2)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+        .steadCard()
+    }
+}
+
+/// Адреса приложений: при доступе «В локальной сети» используем локальный IP
+/// телефона, иначе 127.0.0.1; в браузере добавляем одноразовый query-параметр,
+/// чтобы Safari не показал закэшированную страницу прежнего приложения на том же
+/// порту.
+enum AppEndpoint {
+    static func host(lanAccess: Bool) -> String {
+        if lanAccess {
+            return DeviceNetwork.lanAddress() ?? "127.0.0.1"
+        }
+        return "127.0.0.1"
+    }
+
+    static func address(port: Int, lanAccess: Bool, scheme: String = "http") -> String {
+        "\(scheme)://\(host(lanAccess: lanAccess)):\(port)"
+    }
+
+    static func browserURL(port: Int, lanAccess: Bool, scheme: String = "http") -> URL? {
+        guard var components = URLComponents(string: address(port: port, lanAccess: lanAccess, scheme: scheme)) else {
+            return nil
+        }
+        components.queryItems = [
+            URLQueryItem(name: "_stead", value: UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8).lowercased().description)
+        ]
+        return components.url
+    }
+}

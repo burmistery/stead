@@ -119,15 +119,43 @@ struct AppItem: Identifiable, Equatable {
     /// Адрес для открытия в браузере. Если приложение доступно только с
     /// этого iPhone, используем 127.0.0.1; если всем в локальной сети —
     /// локальный IP телефона.
-    func browserURL(lanAddress: String?, localOnly: Bool) -> URL? {
+    var webScheme: AppWebScheme {
+        AppCatalog.webScheme(labels: local?.labels ?? [:])
+    }
+
+    func browserURL(lanAddress: String?, localOnly: Bool, scheme: String? = nil) -> URL? {
         guard let port = webPort else { return nil }
-        let host = localOnly ? "127.0.0.1" : (lanAddress ?? "127.0.0.1")
-        return URL(string: "http://\(host):\(port)")
+        let proto = scheme ?? webScheme.rawValue
+        if lanAddress != nil && !localOnly {
+            return AppEndpoint.browserURL(port: port, lanAccess: true, scheme: proto)
+        }
+        return AppEndpoint.browserURL(port: port, lanAccess: false, scheme: proto)
     }
 }
 
 @MainActor
 extension EngineController {
+    /// Идёт ли прямо сейчас скачивание образа этого приложения.
+    func isImageDownloading(for row: ContainerRow) -> Bool {
+        guard operationBusy, pullProgress != nil else { return false }
+        let prefix = "скачиваю "
+        guard operationStage.hasPrefix(prefix) else { return false }
+        let downloading = String(operationStage.dropFirst(prefix.count))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !downloading.isEmpty else { return false }
+        let local = row.localID.flatMap { id in localContainers.first { $0.id == id } }
+        let target = (local?.imageReference ?? row.image).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !target.isEmpty else { return false }
+        return ImageNameMatch.same(downloading, target)
+            || ImageNameMatch.normalize(downloading) == ImageNameMatch.normalize(target)
+    }
+
+    /// Запуск из UI запрещён, пока образ ещё качается: иначе контейнер
+    /// пытается создаться в Docker до появления образа и падает в логах.
+    func uiCanStartContainer(_ row: ContainerRow) -> Bool {
+        canStartContainer(row) && !isImageDownloading(for: row)
+    }
+
     /// Строка приложения для UI: работает ли приложение, решает живой Docker,
     /// а не одна лишь готовность движка или локальная запись.
     func appItem(for row: ContainerRow) -> AppItem {
@@ -148,6 +176,7 @@ extension EngineController {
 struct AppsScreen: View {
     @EnvironmentObject private var controller: EngineController
     @Binding var tab: SteadTab
+    var resetToken: Int = 0
     @State private var path: [AppRoute] = []
     @State private var query = ""
     @State private var showPlus = false
@@ -390,6 +419,18 @@ struct AppsScreen: View {
             }
             .onChange(of: openGroupName) { _, _ in
                 groupOverlayHeight = 0
+            }
+            .onChange(of: resetToken) { _, _ in
+                path.removeAll()
+                query = ""
+                showPlus = false
+                showScanner = false
+                selection = nil
+                openGroupName = nil
+                groupOverlayHeight = 0
+                pendingDeleteApp = nil
+                pendingDeleteGroup = nil
+                pendingDeleteSelection = false
             }
         }
     }
@@ -741,7 +782,7 @@ struct AppsScreen: View {
             Label(loc(stopMode ? "Остановить" : "Запустить"),
                   systemImage: stopMode ? Glyph.stop.systemName : Glyph.play.systemName)
         }
-        .disabled(stopMode ? !(controller.canStopContainer(item.row) || controller.isStartingContainer(item.row)) : !controller.canStartContainer(item.row))
+        .disabled(stopMode ? !(controller.canStopContainer(item.row) || controller.isStartingContainer(item.row)) : !controller.uiCanStartContainer(item.row))
         Button {
             path.append(.terminal(item.id))
         } label: {
@@ -1424,7 +1465,7 @@ struct AppBlockView: View {
                     Button(action: onOpenDetail) {
                         StatusDot(
                             state: item.isRunning ? .ok
-                                : (controller.isStartingContainer(item.row) ? .busy : .off),
+                                : ((controller.isStartingContainer(item.row) || controller.isImageDownloading(for: item.row)) ? .busy : .off),
                             size: 11
                         )
                     }
@@ -1496,7 +1537,7 @@ struct AppBlockView: View {
         if item.isRunning || controller.isStartingContainer(item.row) {
             return controller.canStopContainer(item.row) || controller.isStartingContainer(item.row)
         }
-        return controller.canStartContainer(item.row)
+        return controller.uiCanStartContainer(item.row)
     }
 
     private var canOpenBrowser: Bool {

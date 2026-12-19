@@ -90,11 +90,13 @@ struct MainTabs: View {
     private let order: [SteadTab] = [.apps, .library, .storage, .settings]
     @State private var direction: Edge = .trailing
     @State private var tabBarHidden = false
+    @State private var resetToken = 0
 
     private var animatedTab: Binding<SteadTab> {
         Binding(
             get: { tab },
             set: { newValue in
+                resetToken &+= 1
                 guard newValue != tab else { return }
                 let oldIndex = order.firstIndex(of: tab) ?? 0
                 let newIndex = order.firstIndex(of: newValue) ?? 0
@@ -111,13 +113,13 @@ struct MainTabs: View {
             ZStack {
                 switch tab {
                 case .apps:
-                    AppsScreen(tab: animatedTab)
+                    AppsScreen(tab: animatedTab, resetToken: resetToken)
                 case .library:
-                    LibraryScreen(tab: animatedTab)
+                    LibraryScreen(tab: animatedTab, resetToken: resetToken)
                 case .storage:
-                    StorageTabScreen()
+                    StorageTabScreen(resetToken: resetToken)
                 case .settings:
-                    SettingsScreen()
+                    SettingsScreen(resetToken: resetToken)
                 }
             }
             .id(tab)
@@ -160,6 +162,7 @@ struct TabBarHiddenKey: PreferenceKey {
 }
 
 struct StorageTabScreen: View {
+    var resetToken: Int = 0
     @State private var path: [AppRoute] = []
 
     var body: some View {
@@ -178,6 +181,9 @@ struct StorageTabScreen: View {
                     }
                 }
         }
+        .onChange(of: resetToken) { _, _ in
+            path.removeAll()
+        }
     }
 }
 
@@ -189,30 +195,32 @@ struct SteadTabBar: View {
         HStack(spacing: 0) {
             ForEach(SteadTab.allCases, id: \.self) { item in
                 Button {
-                    guard tab != item else { return }
                     Haptics.tap()
                     tab = item
                 } label: {
                     ZStack {
                         Color.clear
                         if tab == item {
-                            RoundedRectangle(cornerRadius: 23, style: .continuous)
+                            Capsule(style: .continuous)
                                 .fill(
                                     Color.dynamic(
                                         dark: Color.white.opacity(0.14),
-                                        light: Color.white.opacity(0.74)
+                                        light: Color.white.opacity(0.78)
                                     )
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 23, style: .continuous)
+                                    Capsule(style: .continuous)
                                         .strokeBorder(
                                             Color.dynamic(
                                                 dark: Color.white.opacity(0.4),
-                                                light: Color.black.opacity(0.14)
+                                                light: Color.black.opacity(0.12)
                                             ),
                                             lineWidth: 0.9
                                         )
                                 )
+                                .frame(height: 46)
+                                .padding(.horizontal, 3)
+                                .padding(.vertical, 8)
                                 .matchedGeometryEffect(id: "tabSelection", in: selectionNS)
                         }
                         Image(systemName: item.glyph.systemName)

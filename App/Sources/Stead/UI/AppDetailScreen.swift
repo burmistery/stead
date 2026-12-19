@@ -94,7 +94,7 @@ struct AppDetailScreen: View {
                     }
                     .disabled((item.isRunning || controller.isStartingContainer(item.row))
                               ? (!controller.canStopContainer(item.row) && !controller.isStartingContainer(item.row))
-                              : !controller.canStartContainer(item.row))
+                              : !controller.uiCanStartContainer(item.row))
                     Button {
                         if let local = item.local {
                             path.append(.edit(local.id))
@@ -141,6 +141,18 @@ struct AppDetailScreen: View {
                         }
                         ShareLink(item: recipe) {
                             Label("Отправить текст…", systemImage: Glyph.share.systemName)
+                        }
+                        if let address = addressText(item) {
+                            Divider()
+                            Button {
+                                UIPasteboard.general.string = address
+                                showToast("Адрес скопирован")
+                            } label: {
+                                Label("Скопировать адрес", systemImage: "link")
+                            }
+                            ShareLink(item: address) {
+                                Label("Отправить адрес…", systemImage: Glyph.share.systemName)
+                            }
                         }
                     } label: {
                         Label("Поделиться", systemImage: Glyph.share.systemName)
@@ -197,18 +209,19 @@ struct AppDetailScreen: View {
                         .font(.system(size: 21, weight: .bold))
                         .foregroundStyle(SteadColors.label)
                     HStack(spacing: 7) {
+                        let downloading = !item.isRunning && !controller.isStartingContainer(item.row) && controller.isImageDownloading(for: item.row)
                         StatusDot(
                             state: item.isRunning ? .ok
-                                : (controller.isStartingContainer(item.row) ? .busy
+                                : ((controller.isStartingContainer(item.row) || downloading) ? .busy
                                     : (item.hasError ? .error : .off)),
                             size: 8
                         )
                         Text(controller.isStartingContainer(item.row) && !item.isRunning
-                             ? "Запускается…" : item.statusText)
+                             ? "Запускается…" : (downloading ? "Скачивается…" : item.statusText))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(
                                 item.isRunning ? SteadColors.green
-                                    : (controller.isStartingContainer(item.row) ? SteadColors.orange
+                                    : ((controller.isStartingContainer(item.row) || downloading) ? SteadColors.orange
                                         : (item.hasError ? SteadColors.red : SteadColors.label2))
                             )
                     }
@@ -222,7 +235,13 @@ struct AppDetailScreen: View {
                         Text(url)
                             .font(SteadFont.mono)
                             .foregroundStyle(SteadColors.blue)
+                            .textSelection(.enabled)
                             .padding(.top, 4)
+                        Text(controller.containerLanAccess(for: item.row)
+                             ? loc("доступно с других устройств")
+                             : loc("только с этого iPhone"))
+                            .font(SteadFont.small)
+                            .foregroundStyle(SteadColors.label2)
                     }
                 }
                 Spacer(minLength: 0)
@@ -260,7 +279,7 @@ struct AppDetailScreen: View {
                     .padding(.vertical, 8)
                 }
                 .buttonStyle(SecondaryButtonStyle())
-                .disabled(stopMode ? (!controller.canStopContainer(item.row) && !controller.isStartingContainer(item.row)) : !controller.canStartContainer(item.row))
+                .disabled(stopMode ? (!controller.canStopContainer(item.row) && !controller.isStartingContainer(item.row)) : !controller.uiCanStartContainer(item.row))
 
                 Button {
                     Haptics.tap()
@@ -303,6 +322,18 @@ struct AppDetailScreen: View {
                     ShareLink(item: recipe) {
                         Label("Отправить текст…", systemImage: Glyph.share.systemName)
                     }
+                    if let address = addressText(item) {
+                        Divider()
+                        Button {
+                            UIPasteboard.general.string = address
+                            showToast("Адрес скопирован")
+                        } label: {
+                            Label("Скопировать адрес", systemImage: "link")
+                        }
+                        ShareLink(item: address) {
+                            Label("Отправить адрес…", systemImage: Glyph.share.systemName)
+                        }
+                    }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: Glyph.share.systemName)
@@ -325,14 +356,13 @@ struct AppDetailScreen: View {
 
     private func browserURL(_ item: AppItem) -> URL? {
         let localOnly = !controller.containerLanAccess(for: item.row)
-        return item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly)
+        return item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly, scheme: item.webScheme.rawValue)
     }
 
     private func addressText(_ item: AppItem) -> String? {
         guard let port = item.hostPorts.first else { return nil }
         let localOnly = !controller.containerLanAccess(for: item.row)
-        let host = localOnly ? "127.0.0.1" : (DeviceNetwork.lanAddress() ?? "127.0.0.1")
-        return "http://\(host):\(port)"
+        return AppEndpoint.address(port: port, lanAccess: !localOnly, scheme: item.webScheme.rawValue)
     }
 
     @ViewBuilder
@@ -532,26 +562,9 @@ struct AppDetailScreen: View {
     }
 
     private func dangerZone(_ item: AppItem) -> some View {
-        VStack(spacing: 0) {
-            let hasVolumes = !(item.local?.mounts.isEmpty ?? true)
-            Button(role: .destructive) {
-                confirmDelete = true
-            } label: {
-                Text("Удалить приложение")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(SteadColors.red)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 13)
-            }
-            .disabled(!controller.canLocalOperate || item.local == nil)
-            if hasVolumes {
-                Text("Данные сохранятся")
-                    .font(SteadFont.small)
-                    .foregroundStyle(SteadColors.label2)
-                    .padding(.bottom, 10)
-            }
+        DeleteAppRow(enabled: controller.canLocalOperate && item.local != nil) {
+            confirmDelete = true
         }
-        .steadCard()
         .padding(.top, 18)
     }
 }

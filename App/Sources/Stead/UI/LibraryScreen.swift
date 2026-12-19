@@ -11,6 +11,7 @@ import DockerAPIKit
 struct LibraryScreen: View {
     @EnvironmentObject private var controller: EngineController
     @Binding var tab: SteadTab
+    var resetToken: Int = 0
     @State private var path: [AppRoute] = []
     @State private var query = ""
     @State private var showInstalled = false
@@ -19,6 +20,7 @@ struct LibraryScreen: View {
     @State private var sheetBrowser: BrowserTarget?
     @FocusState private var searchFocused: Bool
     @State private var sort: LibrarySort = .downloads
+    @State private var scrollToTopToken = 0
 
     private enum LibrarySort: String, CaseIterable, Hashable {
         case downloads, stars, name
@@ -203,9 +205,13 @@ struct LibraryScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
                     header
+                    if controller.operationBusy && !isSearchMode {
+                        operationBanner
+                    }
                     searchBar
                         .padding(.top, 10)
                     Toggle(isOn: $showInstalled) {
@@ -219,9 +225,6 @@ struct LibraryScreen: View {
                     .steadCard()
                     .padding(.top, 10)
 
-                    if controller.operationBusy {
-                        operationBanner
-                    }
                     if let error = controller.operationError, !error.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(loc(error))
@@ -245,6 +248,12 @@ struct LibraryScreen: View {
             }
             .scrollIndicators(.hidden)
             .steadScreenBackground()
+            .id("libraryTop")
+            .onChange(of: scrollToTopToken) { _, _ in
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo("libraryTop", anchor: .top)
+                }
+            }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 // Следующая страница грузится только когда пользователь докрутил
                 // до низа; после добавления страницы список становится выше,
@@ -355,11 +364,21 @@ struct LibraryScreen: View {
                     await controller.loadCatalog(categoryID: categoryID)
                 }
             }
+            .onChange(of: resetToken) { _, _ in
+                path.removeAll()
+                query = ""
+                searchFocused = false
+                selectedRepo = nil
+                sheetBrowser = nil
+                showInstalled = false
+                scrollToTopToken += 1
+            }
             .onChange(of: controller.catalogCategories) { _, categories in
                 guard categoryID.isEmpty || !categories.contains(where: { $0.id == categoryID }) else { return }
                 guard let first = categories.filter(categoryAllowed).first else { return }
                 categoryID = first.id
                 Task { await controller.loadCatalog(categoryID: first.id) }
+            }
             }
         }
     }

@@ -14,8 +14,26 @@ struct AppLook: Equatable, Sendable {
     var tint: GlyphTint
 }
 
+/// Протокол адреса приложения (настройка «Протокол» в форме). Хранится в
+/// метке контейнера, поэтому переносится в рецепте и клоне.
+enum AppWebScheme: String, CaseIterable, Equatable {
+    case http
+    case https
+
+    var title: String {
+        self == .https ? "HTTPS" : "HTTP"
+    }
+}
+
 enum AppCatalog {
     static let humanNameLabel = "stead.name"
+    static let webSchemeLabel = "stead.scheme"
+
+    static func webScheme(labels: [String: String]) -> AppWebScheme {
+        guard let raw = labels[webSchemeLabel]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              let value = AppWebScheme(rawValue: raw) else { return .http }
+        return value
+    }
 
     private struct Entry {
         let prefixes: [String]
