@@ -279,7 +279,14 @@ enum EngineRunner {
         try? FileManager.default.removeItem(at: paths.consoleLog)
         let console = ConsoleTailer(
             url: paths.consoleLog,
-            onLine: { line in log.info("linux", line) },
+            onLine: { line in
+                let low = line.lowercased()
+                if low.contains("panic") || low.contains("error") || low.contains("fail") {
+                    log.warn("linux", line)
+                } else {
+                    log.debug("linux", line)
+                }
+            },
             onError: { reason in log.warn("linux", reason) }
         )
         console.start()
@@ -293,7 +300,7 @@ enum EngineRunner {
                 if EngineRunner.qemuLogLineIsWarning(line) {
                     log.warn("qemu", line)
                 } else {
-                    log.info("qemu", line)
+                    log.debug("qemu", line)
                 }
             },
             onError: { reason in log.warn("qemu", "чтение qemu.log: \(reason)") }
@@ -303,7 +310,7 @@ enum EngineRunner {
 
         let startedAt = Date()
         if let qmpSocket = monitorSocketPath {
-            log.info("engine", "QMP: Unix-сокет в tmp (\(qmpSocket.utf8.count) байт) — переживает паузу приложения")
+            log.debug("engine", "QMP: Unix-сокет в tmp (\(qmpSocket.utf8.count) байт) — переживает паузу приложения")
         } else {
             log.warn("engine", "QMP: путь сокета не влезает в sun_path — остаётся TCP loopback")
         }
@@ -462,7 +469,7 @@ enum EngineRunner {
             }
             let elapsed = clock.activeElapsed(since: started)
             if elapsed >= nextReport {
-                log.info("engine", "жду ранний шлагбаум гостя: \(Int(elapsed)) с, гость: \(guestStatus(instance))")
+                log.debug("engine", "жду ранний шлагбаум гостя: \(Int(elapsed)) с, гость: \(guestStatus(instance))")
                 nextReport += 5
             }
             try? await Task.sleep(nanoseconds: 300_000_000)
@@ -516,7 +523,7 @@ enum EngineRunner {
             try? manager.removeItem(at: staging)
             return "пауза: \(QEMU.lastError)"
         }
-        log.info("golden", "этап пауза: \(elapsed(since: pauseStart)) с")
+        log.debug("golden", "этап пауза: \(elapsed(since: pauseStart)) с")
 
         // Копию того же раннего состояния пишем во внутренний снимок qcow2
         // ДО `migrate` в файл: после завершения migrate блок-слой QEMU уже не
@@ -543,7 +550,7 @@ enum EngineRunner {
             try? manager.removeItem(at: staging)
             return "qcow2-снимок QEMU повреждён"
         }
-        log.info(
+        log.debug(
             "golden",
             "этап снимок состояния в qcow2: \(elapsed(since: snapshotStart)) с, state.qcow2 \(megabytes(stateFile)) МБ"
         )
@@ -557,7 +564,7 @@ enum EngineRunner {
             try? manager.removeItem(at: staging)
             return "состояние: \(reason)"
         }
-        log.info("golden", "этап сохранение состояния: \(elapsed(since: stateStart)) с, vmstate.bin \(megabytes(vmstate)) МБ")
+        log.debug("golden", "этап сохранение состояния: \(elapsed(since: stateStart)) с, vmstate.bin \(megabytes(vmstate)) МБ")
 
         let vmstateBytes = GuestAssets.fileSize(vmstate)
         guard vmstateBytes > 0, GoldenSnapshotStore.stateFileHasMagic(vmstate) else {
@@ -813,7 +820,7 @@ enum EngineRunner {
             }
             let elapsed = clock.activeElapsed(since: started)
             if elapsed >= nextReport {
-                log.info("engine", "жду Docker: \(Int(elapsed)) с, гость: \(guestStatus(instance))")
+                log.debug("engine", "жду Docker: \(Int(elapsed)) с, гость: \(guestStatus(instance))")
                 nextReport += 5
             }
             try? await Task.sleep(nanoseconds: 500_000_000)
@@ -1020,6 +1027,8 @@ final class EngineController: ObservableObject {
     private var foregroundRefreshTask: Task<Void, Never>?
     private var containerLogsTask: Task<Void, Never>?
     private var containerLogsTarget: String?
+    /// Сколько последних сеансов контейнера подмешивать в журнал.
+    private static let containerLogSessionLimit = 8
     private var started = false
     private var monitorTask: Task<Void, Never>?
     /// Порты, которые приложение уже пробросило с телефона в гостя через QEMU.
@@ -2278,10 +2287,53 @@ final class EngineController: ObservableObject {
         let client = dockerClient
         let target = row.dockerID ?? row.displayName
         containerLogsTask = Task { [weak self] in
+            // Завершённые сеансы не растут — читаем их один раз и держим текст
+            // в памяти; живой (последний) сеанс перечитываем каждую секунду.
+            var sessionCache: [Int: String] = [:]
             while !Task.isCancelled {
                 let outcome: Result<String, Error>
                 do {
-                    outcome = .success(try await client.containerLogs(id: id, tail: 400))
+                    let response: DockerLogSessionsResponse?
+                    do {
+                        response = try await client.containerLogSessions(id: id)
+                    } catch {
+                        response = nil
+                    }
+                    if let sessions = response?.sessions, !sessions.isEmpty {
+                        let ordered = sessions.sorted { $0.id < $1.id }
+                        let recent = Array(ordered.suffix(Self.containerLogSessionLimit))
+                        let latestID = ordered.last?.id
+                        var combined = ""
+                        var lastFailure: Error?
+                        for session in recent {
+                            let isLive = session.id == latestID || session.running
+                            let text: String
+                            if !isLive, let cached = sessionCache[session.id] {
+                                text = cached
+                            } else {
+                                do {
+                                    text = try await client.containerLogs(
+                                        id: id, tail: 400, session: session.id
+                                    )
+                                    if !isLive { sessionCache[session.id] = text }
+                                } catch {
+                                    lastFailure = error
+                                    if session.id == latestID { throw error }
+                                    continue
+                                }
+                            }
+                            if text.isEmpty { continue }
+                            if !combined.isEmpty && !combined.hasSuffix("\n") {
+                                combined += "\n"
+                            }
+                            combined += text
+                        }
+                        if combined.isEmpty, let error = lastFailure { throw error }
+                        outcome = .success(combined)
+                    } else {
+                        // Старый агент без списка сеансов — только текущий лог.
+                        outcome = .success(try await client.containerLogs(id: id, tail: 400))
+                    }
                 } catch {
                     outcome = .failure(error)
                 }

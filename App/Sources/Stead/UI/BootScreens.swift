@@ -469,34 +469,7 @@ struct EngineLogScreen: View {
                         Color.clear.frame(height: 1).id("engine-log-bottom")
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-
-                    HStack(spacing: 8) {
-                        Button {
-                            controller.copyViewed()
-                        } label: {
-                            Label("Копировать всё", systemImage: controller.copied ? "checkmark" : "doc.on.doc")
-                                .font(.system(size: 14, weight: .semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(SteadColors.bg3, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-
-                        Menu {
-                            Button("Текущий запуск") { controller.viewSession(nil) }
-                            ForEach(controller.sessions) { session in
-                                Button(Self.sessionTitle(session)) { controller.viewSession(session.url) }
-                            }
-                        } label: {
-                            Label("Сеансы", systemImage: "clock.arrow.circlepath")
-                                .font(.system(size: 14, weight: .semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(SteadColors.bg3, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                    }
-                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
                     .padding(.bottom, 120)
                 }
             }
@@ -555,14 +528,14 @@ struct EngineLogScreen: View {
 /// Лог контейнера из Docker (stdout+stderr), обновляется, пока лист открыт.
 struct ContainerLogsSheet: View {
     @EnvironmentObject private var controller: EngineController
+    @State private var followTail = true
+    @State private var didInitialScroll = false
 
     private var containerLines: [String] {
         let clean = TerminalScreen.cleanOutput(controller.containerLogsText)
-        let all = clean
+        return clean
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        if all.count <= 800 { return all }
-        return Array(all.suffix(800))
     }
 
     private func color(for line: String) -> Color {
@@ -618,8 +591,19 @@ struct ContainerLogsSheet: View {
                     }
                 }
                 .background(Color(hex: 0x08090B))
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    let remaining = geometry.contentSize.height - geometry.visibleRect.maxY
+                    return geometry.contentSize.height <= geometry.visibleRect.height + 60 || remaining <= 80
+                } action: { _, isNearBottom in
+                    followTail = isNearBottom
+                }
                 .onChange(of: controller.containerLogsText) { _, _ in
                     guard controller.containerLogsVisible else { return }
+                    if !didInitialScroll {
+                        didInitialScroll = true
+                        followTail = true
+                    }
+                    guard followTail else { return }
                     withAnimation(.easeOut(duration: 0.15)) {
                         proxy.scrollTo("container-log-bottom", anchor: .bottom)
                     }
