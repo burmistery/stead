@@ -6,7 +6,8 @@
 
 ## 2. Проверка
 
-- [x] 4. `cd .packages/DockerAPIKit && swift test` — 44 теста, 0 падений.
+- [x] 4. `cd .packages/DockerAPIKit && swift test` — 45 тестов, 0 падений.
 - [x] 5. `(cd guest/agent && go test ./...)` — ok.
-- [x] 6. `./scripts/test.sh` — 125 тестов, 0 падений; `./scripts/ios.sh build` — без предупреждений.
-- [ ] 7. Проверка на iPhone владельцем: создать portainer-ce, ввести несуществующий тег вроде neosmemo/memos:latest, убедиться в понятном тексте ошибки.
+- [x] 6. `./scripts/test.sh` — 132 теста, 0 падений; `./scripts/ios.sh build` — без предупреждений.
+- [x] 7. Сетевые ошибки Docker: `DockerClientError.transport`, `DockerErrorText.describeTransport`, тест `testTransportErrorsAreHumanReadable`; возврат из фона во время операции — `scheduleForegroundRecovery` (ожидание операции, QMP, пробросы, Docker/golden).
+- [ ] 8. Проверка на iPhone владельцем: создать portainer-ce, ввести несуществующий тег вроде neosmemo/memos:latest, уйти в фон во время подготовки контейнеров и вернуться — нет сырых NSURLErrorDomain; Docker API восстанавливается.

@@ -3041,7 +3041,7 @@ final class EngineController: ObservableObject {
         }
         let ns = error as NSError
         if ns.domain == NSURLErrorDomain {
-            return "\(ns.localizedDescription) (NSURLErrorDomain \(ns.code))"
+            return DockerErrorText.describeTransport(error)
         }
         return "\(ns.domain) \(ns.code): \(ns.localizedDescription)"
     }

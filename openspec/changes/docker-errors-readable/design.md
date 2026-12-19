@@ -5,3 +5,9 @@
 - Для ошибок pull из потока (`code: 200`) код 200 не выводится: это не успех, а сообщение об ошибке в потоке.
 - Лимит containerd проверяет длину «ключ + значение» одной метки (4096 байт). Конфигурация `ContainerConfig` сериализуется в части по 3800 байт по границам UTF-8; число частей хранится в `stead.config.chunks`, обновление конфигурации всегда пишет части, поэтому старые части за пределами счётчика не склеиваются. Одиночная метка `stead.config` читается как раньше, пока контейнер не обновлён.
 - Отмена запроса каталога определяется по `CatalogError.isCancellation` (текст `отменено`/`cancelled`/`NSURLErrorCancelled`), отмена обновления сетей — тем же предикатом; такие исходы пишутся только в debug или игнорируются.
+
+## Сетевые ошибки Docker API и возврат из фона
+
+- `LoopbackDockerTransport` оборачивает ошибки URLSession в `DockerClientError.transport(message:)` с текстом из `DockerErrorText.describeTransport`; отмену (`CancellationError`, `NSURLErrorCancelled`) оставляет исходной, чтобы вызывающие распознавали её как отмену. `DockerClientError` теперь `LocalizedError`, поэтому `error.localizedDescription`, `String(describing:)` и `description` дают один и тот же понятный текст.
+- `describeTransport` различает -1004/-1002/-1006/-1003/ECONNREFUSED (Docker в ВМ не отвечает, соединение отклонено), -1001 (таймаут), -1005/-1009/-1020 (связь потеряна после фона), -999 (отмена); сырой домен, код и `UserInfo` не выводятся.
+- `enterBackground` всегда ставит `backgroundSuspended` и глушит часы, даже если идёт операция; иначе `enterForeground` не запускал восстановление. `enterForeground` при идущей операции ждёт её окончания (до 60 с), затем `scheduleForegroundRecovery` проверяет QMP, восстанавливает loopback-пробросы и Docker API; при недоступности Docker восстанавливает ранний golden в том же QEMU. Успешное восстановление сбрасывает `operationError`.
