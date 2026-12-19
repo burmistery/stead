@@ -332,6 +332,7 @@ enum MarkdownParser {
         text = removeMatches(#"<!--[\s\S]*?-->"#, in: text)
         text = replaceMatches(#"\[!\[([^\]]*)\]\(([^)]+)\)\]\([^)]*\)"#, in: text, with: "![$1]($2)")
         text = replaceMatches(#"<a\b[^>]*>\s*(<img\b[^>]*>)\s*</a>"#, in: text, with: "$1", options: [.caseInsensitive])
+        text = replaceMatches(#"<a\b[^>]*href=["']([^"']+)["'][^>]*>([^<]+)</a>"#, in: text, with: "[$2]($1)", options: [.caseInsensitive])
         text = replaceImgTags(in: text)
         text = replaceMatches(#"<h([1-6])[^>]*>"#, in: text, with: "\n# ")
         text = replaceMatches(#"</h[1-6]>"#, in: text, with: "\n")
