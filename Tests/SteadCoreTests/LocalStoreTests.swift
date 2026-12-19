@@ -417,12 +417,12 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertEqual(pendingRow?.isRunning, false)
         XCTAssertEqual(pendingRow?.isPending, true)
 
-        // Контроль: совпадение с живым Docker снова делает контейнер running.
+        // Контроль: совпадение по dockerID снова делает контейнер running.
         let matched = CatalogMerge.containers(
             local: [staleRunning],
             docker: [
                 DockerContainer(
-                    id: "live-cid",
+                    id: "gone-cid",
                     names: ["/web"],
                     image: "nginx:alpine",
                     state: "running",
@@ -433,12 +433,12 @@ final class LocalStoreTests: XCTestCase {
             dockerKnown: true
         )
         XCTAssertEqual(matched.count, 1)
-        XCTAssertEqual(matched[0].dockerID, "live-cid")
+        XCTAssertEqual(matched[0].dockerID, "gone-cid")
         XCTAssertEqual(matched[0].stateLabel, "running")
         XCTAssertTrue(matched[0].isRunning)
     }
 
-    func testCatalogMergeMatchesStaleDockerIDByName() {
+    func testCatalogMergeDoesNotMatchBySameName() {
         let local = LocalContainer(
             id: "local-1",
             name: "web",
@@ -459,11 +459,14 @@ final class LocalStoreTests: XCTestCase {
             docker: [dockerContainer],
             dockerKnown: true
         )
-        XCTAssertEqual(rows.count, 1)
-        XCTAssertEqual(rows[0].localID, "local-1")
-        XCTAssertEqual(rows[0].dockerID, "new-id")
-        XCTAssertEqual(rows[0].stateLabel, "running")
-        XCTAssertTrue(rows[0].isRunning)
+        XCTAssertEqual(rows.count, 2, "локальная запись и чужой контейнер с тем же именем — разные строки")
+        let localRow = try? XCTUnwrap(rows.first(where: { $0.localID == "local-1" }))
+        XCTAssertNil(localRow?.dockerID)
+        XCTAssertEqual(localRow?.stateLabel, "exited")
+        XCTAssertFalse(localRow?.isRunning ?? true)
+        let dockerRow = rows.first(where: { $0.localID == nil })
+        XCTAssertEqual(dockerRow?.dockerID, "new-id")
+        XCTAssertEqual(dockerRow?.stateLabel, "running")
     }
 
     func testMarkRunningContainersStoppedNormalizesOnlyRunning() throws {

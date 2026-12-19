@@ -904,6 +904,9 @@ final class EngineController: ObservableObject {
     @Published var startingContainerIDs: Set<String> = []
     @Published var operationStage = ""
     @Published var operationError: String?
+    /// Образы, которые прямо сейчас скачиваются/готовятся (строки, как их
+    /// запросили). Пока образ качается, запускать контейнер с ним нельзя.
+    @Published private(set) var downloadingImageReferences: Set<String> = []
     /// Ошибка скачивания образа, которую можно исправить входом в реестр.
     /// UI показывает по этому признаку плашку с кнопкой `title`.
     @Published var registrySignIn: RegistrySignInPrompt?
@@ -2558,8 +2561,16 @@ final class EngineController: ObservableObject {
         // Можно нажать и во время запуска ВМ: запуск встанет в очередь
         // (pendingStartContainerID) и выполнится, когда Docker поднимется.
         // Запуск другого контейнера не блокируется: у каждого свой старт.
-        !isStartingContainer(row) && !startingContainerIDs.contains(row.id)
+        let image = localContainer(for: row)?.imageReference ?? row.image
+        guard !isImageDownloading(imageReference: image) else { return false }
+        return !isStartingContainer(row) && !startingContainerIDs.contains(row.id)
             && !dockerSyncing && !row.isRunning
+    }
+
+    /// Скачивается ли (или готовится на images.img) образ с этой ссылкой.
+    /// Сравнение идёт по правилам Docker (`nginx` == `nginx:latest`).
+    func isImageDownloading(imageReference raw: String) -> Bool {
+        ImageDownloadState.isDownloading(raw, in: downloadingImageReferences)
     }
 
     /// Кнопка остановки контейнера. Для запускающегося контейнера тоже
@@ -3045,7 +3056,6 @@ final class EngineController: ObservableObject {
         for container in containers where container.isRunning {
             let local = localContainers.first { item in
                 item.dockerID == container.id
-                    || (item.name == container.displayName && !item.name.isEmpty)
             }
             let individual = local?.lanAccess
                 ?? storedLanAccessOverride(dockerID: container.id, name: container.displayName)
@@ -3205,6 +3215,7 @@ final class EngineController: ObservableObject {
         pullDebugLayers = -1
         pullProgress = DockerPullProgress(statusText: "получаю манифест (OCI, без Docker)")
         operationStage = "скачиваю \(reference)"
+        downloadingImageReferences = ImageDownloadState.started(reference)
         let layout = localStore.layout
         let paths = self.paths
         let log = self.log
@@ -3292,6 +3303,7 @@ final class EngineController: ObservableObject {
                     guard let self, self.imageDownloadToken === token else { return }
                     self.imageDownloadTask = nil
                     self.imageDownloadToken = nil
+                    ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
                     self.loadLocalState()
                     let size = ByteCountFormatter.string(fromByteCount: stored.sizeBytes, countStyle: .file)
                     log.info("образы", "образ скачан на iPhone: \(stored.reference) · \(size) · \(stored.digest)")
@@ -3320,6 +3332,7 @@ final class EngineController: ObservableObject {
                     guard let self, self.imageDownloadToken === token else { return }
                     self.imageDownloadTask = nil
                     self.imageDownloadToken = nil
+                    ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
                     self.operationBusy = false
                     self.operationStage = ""
                     self.pullProgress = nil
@@ -3358,6 +3371,7 @@ final class EngineController: ObservableObject {
         imageDownloadToken = nil
         imageDownloadTask?.cancel()
         imageDownloadTask = nil
+        ImageDownloadState.clear(active: &downloadingImageReferences)
         pullDebugPhase = nil
         pullDebugLayers = -1
         operationBusy = false
@@ -3655,10 +3669,6 @@ final class EngineController: ObservableObject {
             operationError = String(describing: error)
             return
         }
-        if let existing = localContainers.first(where: { $0.name == displayName }) {
-            operationError = "контейнер с именем «\(existing.displayName)» уже есть"
-            return
-        }
         let container = LocalContainer(
             name: displayName,
             imageReference: image,
@@ -3794,7 +3804,6 @@ final class EngineController: ObservableObject {
     ) async -> String? {
         guard canLocalOperate else { return "Дождитесь завершения текущей операции" }
         let beforeIDs = Set(localContainers.map(\.id))
-        let trimmedName = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         createContainer(
             image: rawImage,
             name: rawName,
@@ -3841,15 +3850,7 @@ final class EngineController: ObservableObject {
             networkMode: rawNetworkMode
         )
         if let error = operationError { return error }
-        let created: LocalContainer?
-        if let added = localContainers.first(where: { !beforeIDs.contains($0.id) }) {
-            created = added
-        } else if !trimmedName.isEmpty,
-                  let named = localContainers.first(where: { $0.name == trimmedName }) {
-            created = named
-        } else {
-            created = nil
-        }
+        let created: LocalContainer? = localContainers.first(where: { !beforeIDs.contains($0.id) })
         guard let created else {
             let message = "Контейнер не создан"
             operationError = message
@@ -3955,6 +3956,13 @@ final class EngineController: ObservableObject {
 
     nonisolated static func reservedHostPortsDescription() -> String {
         "\(SteadConfig.Ports.reservedRange), \(SteadConfig.Ports.hostDocker)–\(SteadConfig.Ports.hostControl)"
+    }
+
+    nonisolated private static func isDockerNameConflict(_ error: DockerClientError) -> Bool {
+        guard case .unexpectedStatus(let code, let message) = error, code == 409 else { return false }
+        let lower = message.lowercased()
+        return lower.contains("имя") || lower.contains("name")
+            || lower.contains("already in use") || lower.contains("уже")
     }
 
     nonisolated static func mountsValidationError(_ mounts: [ContainerMount]) -> String? {
@@ -4432,12 +4440,12 @@ final class EngineController: ObservableObject {
         guard status.isReady, handle.current != nil else { return }
         guard !busy, !dockerSyncing, !operationBusy else { return }
         let pendingRowID = pendingStartRowID
-        pendingStartContainerID = nil
-        pendingStartRowID = nil
         guard let row = containerRows.first(where: {
             $0.localID == key || $0.dockerID == key || $0.id == key
                 || (pendingRowID != nil && $0.id == pendingRowID!)
         }) else {
+            pendingStartContainerID = nil
+            pendingStartRowID = nil
             if let pendingRowID {
                 clearStartTracking(for: pendingRowID)
             } else {
@@ -4450,6 +4458,15 @@ final class EngineController: ObservableObject {
             refreshLog()
             return
         }
+        // Пока образ качается, не создаём контейнер в Docker: оставляем
+        // запуск в очереди до готовности образа.
+        let image = localContainer(for: row)?.imageReference ?? row.image
+        if isImageDownloading(imageReference: image) {
+            log.debug("контейнеры", "запуск \(row.displayName) отложен: образ \(image) ещё скачивается")
+            return
+        }
+        pendingStartContainerID = nil
+        pendingStartRowID = nil
         guard !row.isRunning else {
             clearStartTracking(for: row.id)
             log.debug("контейнеры", "контейнер \(row.displayName) уже запущен")
@@ -5062,10 +5079,6 @@ final class EngineController: ObservableObject {
             operationError = "имя контейнера может содержать латинские буквы, цифры, «_», «.» и «-» и не начинаться с «-» или «.»"
             return
         }
-        if let clash = localContainers.first(where: { $0.name == updated.name && $0.id != localID }) {
-            operationError = "контейнер с именем «\(clash.displayName)» уже есть"
-            return
-        }
         updated.imageReference = updated.imageReference.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !updated.imageReference.isEmpty else {
             operationError = "укажите образ, из которого создать контейнер"
@@ -5132,63 +5145,246 @@ final class EngineController: ObservableObject {
             || row.stateLabel == "restarting"
         let oldDockerID = original.dockerID
         let dockerReady = status.isReady && handle.current != nil
-        if let oldDockerID, dockerReady {
+        let imageChanged = ContainerEditFlow.imageChanged(
+            old: original.imageReference,
+            new: updated.imageReference
+        )
+        let imageAvailable = imageRows.contains { ImageName.same($0.reference, updated.imageReference) }
+        let snapshot = ContainerEditSnapshot(
+            oldImage: original.imageReference,
+            newImage: updated.imageReference,
+            imageAvailable: imageAvailable,
+            dockerReady: dockerReady,
+            hasOldDockerContainer: oldDockerID != nil,
+            wasRunning: wasRunning
+        )
+        switch ContainerEditFlow.next(snapshot) {
+        case .prepareImageInDocker:
+            // Сначала скачиваем/проверяем новый образ в Docker: старый
+            // контейнер снимаем только после успешной подготовки.
             operationBusy = true
-            operationStage = "пересоздаю контейнер \(updated.displayName)"
+            operationError = nil
+            operationStage = "скачиваю \(updated.imageReference)"
+            pullProgress = DockerPullProgress(statusText: "скачиваю образ \(updated.imageReference)")
+            ImageDownloadState.add(updated.imageReference, active: &downloadingImageReferences)
+            refreshLog()
             let client = dockerClient
             let log = self.log
-            let store = localStore
+            let reference = updated.imageReference
             let newLocal = updated
-            log.debug("контейнеры", "изменение контейнера \(updated.displayName): снимаю старый контейнер \(oldDockerID.prefix(12)) без удаления томов и создаю заново")
-            refreshLog()
             Task.detached(priority: .userInitiated) { [weak self] in
                 do {
-                    try await client.removeContainer(id: oldDockerID, force: true, volumes: false)
-                    var saved = newLocal
-                    saved.dockerID = nil
-                    saved.state = .pending
-                    try Self.updateContainer(saved, in: store)
+                    try await Self.ensureImageInDocker(reference: reference, client: client, log: log)
                     await MainActor.run { [weak self] in
                         guard let self else { return }
-                        self.operationBusy = false
-                        self.operationStage = ""
-                        self.loadLocalState()
-                        if wasRunning { self.setPendingStart(localID, rowID: localID) }
-                        log.debug("контейнеры", "контейнер \(updated.displayName) изменён; старый снят, создаю новый в Docker")
-                        self.refreshLog()
-                        self.syncWithDocker(reason: "после изменения контейнера", onlyContainerID: localID)
+                        if let oldDockerID {
+                            self.operationStage = "пересоздаю контейнер \(newLocal.displayName)"
+                            self.pullProgress = nil
+                            self.recreateEditedContainer(
+                                newLocal,
+                                localID: localID,
+                                oldDockerID: oldDockerID,
+                                wasRunning: wasRunning,
+                                checkImageInDocker: false
+                            )
+                        } else {
+                            ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
+                            self.pullProgress = nil
+                            self.operationBusy = false
+                            self.operationStage = ""
+                            _ = self.finishLocalEditedContainerSave(
+                                newLocal,
+                                oldDockerID: nil,
+                                logMessage: "контейнер \(newLocal.displayName) изменён на iPhone"
+                            )
+                            self.syncWithDocker(
+                                reason: "после изменения контейнера",
+                                onlyContainerID: localID
+                            )
+                        }
                     }
                 } catch {
                     let message = String(describing: error)
                     await MainActor.run { [weak self] in
                         guard let self else { return }
+                        ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
+                        self.pullProgress = nil
                         self.operationBusy = false
                         self.operationStage = ""
-                        self.operationError = message
-                        log.error("контейнеры", "контейнер \(updated.displayName) не изменён: \(message)")
+                        // Старый контейнер и запись не тронуты.
+                        self.operationError = "не удалось подготовить образ «\(reference)»: \(message)"
+                        log.error("контейнеры", "образ \(reference) для изменения контейнера не подготовлен: \(message)")
                         self.refreshLog()
                     }
                 }
             }
             return
+        case .downloadImageOnPhone:
+            // ВМ выключена: готовим образ на iPhone (OCI + containerd на
+            // images.img), старый контейнер снимаем только после успеха.
+            let reference = updated.imageReference
+            let newLocal = updated
+            let log = self.log
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.downloadImage(reference: reference)
+                if let error = self.operationError {
+                    log.error("контейнеры", "образ \(reference) для изменения контейнера не скачан: \(error)")
+                    return
+                }
+                while self.operationBusy || self.imageDownloadTask != nil {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    if Task.isCancelled { return }
+                }
+                if let error = self.operationError {
+                    log.error("контейнеры", "образ \(reference) для изменения контейнера не скачан: \(error)")
+                    return
+                }
+                guard self.imageRows.contains(where: { ImageName.same($0.reference, reference) }) else {
+                    log.debug("контейнеры", "изменение контейнера \(newLocal.displayName) отменено: образ \(reference) не готов")
+                    return
+                }
+                if let oldDockerID, self.status.isReady, self.handle.current != nil {
+                    self.recreateEditedContainer(
+                        newLocal,
+                        localID: localID,
+                        oldDockerID: oldDockerID,
+                        wasRunning: wasRunning,
+                        checkImageInDocker: imageChanged
+                    )
+                } else {
+                    _ = self.finishLocalEditedContainerSave(
+                        newLocal,
+                        oldDockerID: oldDockerID,
+                        logMessage: oldDockerID == nil
+                            ? "контейнер \(newLocal.displayName) изменён на iPhone"
+                            : "Docker выключен — контейнер \(newLocal.displayName) изменён на iPhone; пересоздание при включении ВМ, тома сохранятся"
+                    )
+                }
+            }
+            return
+        case .replaceOldContainer:
+            if let oldDockerID {
+                recreateEditedContainer(
+                    updated,
+                    localID: localID,
+                    oldDockerID: oldDockerID,
+                    wasRunning: wasRunning,
+                    checkImageInDocker: imageChanged
+                )
+                return
+            }
+            fallthrough
+        case .saveLocallyAndQueueDelete, .saveLocally:
+            let message: String
+            if oldDockerID != nil {
+                message = "Docker выключен — контейнер \(updated.displayName) изменён на iPhone; пересоздание при включении ВМ, тома сохранятся"
+            } else {
+                message = "контейнер \(updated.displayName) изменён на iPhone"
+            }
+            _ = finishLocalEditedContainerSave(updated, oldDockerID: oldDockerID, logMessage: message)
+            if wasRunning, dockerReady {
+                setPendingStart(localID, rowID: localID)
+                syncWithDocker(reason: "после изменения контейнера", onlyContainerID: localID)
+            }
         }
-        updated.dockerID = nil
+    }
+
+    /// Снять старый контейнер и сохранить новую запись (и образ при
+    /// необходимости) одним фоновым заданием. При ошибке подготовки образа
+    /// старый контейнер не снимается.
+    private func recreateEditedContainer(
+        _ updated: LocalContainer,
+        localID: String,
+        oldDockerID: String,
+        wasRunning: Bool,
+        checkImageInDocker: Bool
+    ) {
+        operationBusy = true
+        operationStage = "пересоздаю контейнер \(updated.displayName)"
+        let client = dockerClient
+        let log = self.log
+        let store = localStore
+        let newLocal = updated
+        let reference = updated.imageReference
+        let ensureImage = checkImageInDocker
+        log.debug("контейнеры", "изменение контейнера \(updated.displayName): снимаю старый контейнер \(oldDockerID.prefix(12)) без удаления томов и создаю заново")
+        refreshLog()
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var preparingImage = ensureImage
+            do {
+                if ensureImage {
+                    try await Self.ensureImageInDocker(reference: reference, client: client, log: log)
+                }
+                preparingImage = false
+                try await client.removeContainer(id: oldDockerID, force: true, volumes: false)
+                var saved = newLocal
+                saved.dockerID = nil
+                saved.state = .pending
+                try Self.updateContainer(saved, in: store)
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
+                    self.pullProgress = nil
+                    self.operationBusy = false
+                    self.operationStage = ""
+                    self.loadLocalState()
+                    if ContainerEditFlow.shouldRestartAfterEdit(
+                        wasRunning: wasRunning,
+                        preparationSucceeded: true
+                    ) {
+                        self.setPendingStart(localID, rowID: localID)
+                    }
+                    log.debug("контейнеры", "контейнер \(updated.displayName) изменён; старый снят, создаю новый в Docker")
+                    self.refreshLog()
+                    self.syncWithDocker(reason: "после изменения контейнера", onlyContainerID: localID)
+                }
+            } catch {
+                let message = String(describing: error)
+                let errorText = preparingImage
+                    ? "не удалось подготовить образ «\(reference)»: \(message)"
+                    : message
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
+                    self.pullProgress = nil
+                    self.operationBusy = false
+                    self.operationStage = ""
+                    self.operationError = errorText
+                    log.error("контейнеры", "контейнер \(updated.displayName) не изменён: \(errorText)")
+                    self.refreshLog()
+                }
+            }
+        }
+    }
+
+    /// Сохранить локальную запись после правки без Docker и отложить
+    /// удаление старого контейнера. Возвращает `false`, если сохранение не
+    /// удалось (тогда старое имя/запись остаются в силе).
+    @discardableResult
+    private func finishLocalEditedContainerSave(
+        _ updated: LocalContainer,
+        oldDockerID: String?,
+        logMessage: String
+    ) -> Bool {
+        var saved = updated
+        saved.dockerID = nil
+        saved.state = .pending
         do {
-            try Self.updateContainer(updated, in: localStore)
+            try Self.updateContainer(saved, in: localStore)
             loadLocalState()
         } catch {
             let message = String(describing: error)
             operationError = message
             log.error("контейнеры", "контейнер \(updated.displayName) не сохранён: \(message)")
-            return
+            return false
         }
         if let oldDockerID {
             enqueuePendingDelete(containerID: oldDockerID, removeVolumes: false)
-            log.debug("контейнеры", "Docker выключен — контейнер \(updated.displayName) изменён на iPhone; пересоздание при включении ВМ, тома сохранятся")
-        } else {
-            log.debug("контейнеры", "контейнер \(updated.displayName) изменён на iPhone")
         }
+        log.debug("контейнеры", logMessage)
         refreshLog()
+        return true
     }
 
     /// Клон контейнера: копия настроек под новым именем. Опубликованные на
@@ -5204,21 +5400,24 @@ final class EngineController: ObservableObject {
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
         var name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         if name.isEmpty {
+            // Авто-суффикс — только при клонировании без явного имени.
             let base = source.name.isEmpty ? "container" : source.name
-            name = "\(base)-copy"
-            var suffix = 2
-            while localContainers.contains(where: { $0.name == name }) {
-                name = "\(base)-copy\(suffix)"
-                suffix += 1
+            let existing = Set(localContainers.map(\.name))
+            var index = 1
+            while true {
+                let tail = "-\(index)"
+                let head = String(base.prefix(max(1, 64 - tail.count)))
+                let candidate = head + tail
+                if !existing.contains(candidate) {
+                    name = candidate
+                    break
+                }
+                index += 1
             }
         } else {
             guard name.count <= 64, name.rangeOfCharacter(from: allowed.inverted) == nil,
                   name.first != "-" && name.first != "." else {
                 operationError = "имя контейнера может содержать латинские буквы, цифры, «_», «.» и «-» и не начинаться с «-» или «.»"
-                return nil
-            }
-            if localContainers.contains(where: { $0.name == name }) {
-                operationError = "контейнер с именем «\(name)» уже есть"
                 return nil
             }
         }
@@ -5316,10 +5515,6 @@ final class EngineController: ObservableObject {
            let match = localContainers.first(where: { $0.dockerID == dockerID }) {
             return match
         }
-        if !row.displayName.isEmpty,
-           let match = localContainers.first(where: { $0.name == row.displayName }) {
-            return match
-        }
         return nil
     }
 
@@ -5399,10 +5594,6 @@ final class EngineController: ObservableObject {
             operationError = "имя контейнера может содержать латинские буквы, цифры, «_», «.» и «-» и не начинаться с «-» или «.»"
             return
         }
-        if let clash = localContainers.first(where: { $0.name == newName && $0.id != row.localID }) {
-            operationError = "контейнер с именем «\(clash.displayName)» уже есть"
-            return
-        }
         operationError = nil
         let oldName = localContainers.first(where: { $0.id == row.localID })?.name
         guard row.localID != nil || row.dockerID != nil else {
@@ -5429,21 +5620,50 @@ final class EngineController: ObservableObject {
             refreshLog()
             return
         }
+        // Docker-имя должно быть уникальным: если имя уже занято другим
+        // контейнером (в Docker или среди локальных записей), добавляем хвост
+        // из id. Пользовательская запись при этом хранит выбранное имя.
+        var takenNames = Set(dockerContainers.filter { $0.id != dockerID }.flatMap { container in
+            container.names.map(DockerContainerNaming.normalized)
+        })
+        let localID = row.localID
+        if localContainers.contains(where: { $0.id != localID && $0.name == newName && !newName.isEmpty }) {
+            takenNames.insert(newName)
+        }
+        let dockerName = DockerContainerNaming.uniqueName(
+            base: newName,
+            localID: localID ?? dockerID,
+            taken: takenNames
+        )
         if status.isReady, handle.current != nil {
             operationBusy = true
             operationStage = "переименовываю контейнер в \(newName)"
             let client = dockerClient
             let log = self.log
             let store = localStore
-            let localID = row.localID
+            let wallName = newName
+            let fallbackName = DockerContainerNaming.uniqueName(
+                base: newName,
+                localID: localID ?? dockerID,
+                taken: takenNames.union([dockerName])
+            )
             Task.detached(priority: .userInitiated) { [weak self] in
                 do {
-                    try await client.renameContainer(id: dockerID, name: newName)
+                    var applied = dockerName
+                    do {
+                        try await client.renameContainer(id: dockerID, name: dockerName)
+                    } catch let error as DockerClientError where Self.isDockerNameConflict(error) && fallbackName != dockerName {
+                        try await client.renameContainer(id: dockerID, name: fallbackName)
+                        applied = fallbackName
+                    }
                     await MainActor.run {
                         guard let self else { return }
                         self.operationBusy = false
                         self.operationStage = ""
-                        log.debug("контейнеры", "контейнер переименован: \(row.displayName) → \(newName)")
+                        if applied != wallName {
+                            log.debug("контейнеры", "Docker-имя \(wallName) занято — контейнер переименован как \(applied)")
+                        }
+                        log.debug("контейнеры", "контейнер переименован: \(row.displayName) → \(wallName)")
                         self.loadLocalState()
                         self.refreshLog()
                         self.refreshDocker(reason: "после переименования контейнера")
@@ -5464,13 +5684,13 @@ final class EngineController: ObservableObject {
                         self.operationStage = ""
                         self.operationError = message
                         self.loadLocalState()
-                        log.error("контейнеры", "переименование \(row.displayName) → \(newName) не удалось: \(message)")
+                        log.error("контейнеры", "переименование \(row.displayName) → \(wallName) не удалось: \(message)")
                         self.refreshLog()
                     }
                 }
             }
         } else {
-            enqueuePendingRename(containerID: dockerID, name: newName)
+            enqueuePendingRename(containerID: dockerID, name: dockerName)
             log.debug("контейнеры", "Docker выключен — переименование \(row.displayName) → \(newName) отложено до включения ВМ")
             refreshLog()
         }
@@ -5567,15 +5787,18 @@ final class EngineController: ObservableObject {
 
             // Записи iPhone — источник правды для контейнеров, созданных в
             // приложении. После восстановления снимка старше этих записей
-            // (или потери контейнера Docker) запись возвращается в pending,
-            // чтобы контейнер был создан в Docker заново. Контейнер с тем же
-            // именем, но другим Id (например, после отката метаданных) не
-            // пересоздаётся: запись подхватывает его Id.
+            // (или потери контейнера Docker) запись возвращается в pending.
+            // Сопоставление — по dockerID; по имени только однозначное
+            // (уникальное имя в iPhone и в Docker), иначе дубли имён склеятся.
+            var takenDockerNames = Set<String>()
             if let dockerContainers = try? await client.listContainers(all: true) {
                 let ids = Set(dockerContainers.map(\.id))
                 let namesByID = Dictionary(
                     uniqueKeysWithValues: dockerContainers.map { ($0.id, $0.names) }
                 )
+                takenDockerNames = Set(dockerContainers.flatMap { container in
+                    container.names.map(DockerContainerNaming.normalized)
+                })
                 if let reconciled = try? store.reconcileContainers(
                     withDockerIDs: ids,
                     namesByID: namesByID
@@ -5604,7 +5827,7 @@ final class EngineController: ObservableObject {
             let selected: [LocalContainer]
             if let only {
                 selected = containers.filter {
-                    $0.id == only || $0.dockerID == only || $0.name == only
+                    $0.id == only || $0.dockerID == only
                 }
             } else {
                 selected = containers.filter { $0.isPending }
@@ -5623,28 +5846,37 @@ final class EngineController: ObservableObject {
                     if let existing = container.dockerID {
                         id = existing
                     } else {
+                        // Имя пользователя может совпадать с другим
+                        // контейнером: Docker получает уникальное имя (при
+                        // совпадении — с хвостом из LocalContainer.id).
+                        let base = container.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let dockerName = DockerContainerNaming.uniqueName(
+                            base: base,
+                            localID: container.id,
+                            taken: takenDockerNames
+                        )
                         do {
                             id = try await client.createContainer(
-                                name: container.name.isEmpty ? nil : container.name,
+                                name: dockerName,
                                 request: request
                             )
+                            takenDockerNames.insert(dockerName)
                         } catch let error as DockerClientError {
-                            // Имя уже занято контейнером того же приложения
-                            // (запись разошлась с Docker) — подхватываем его
-                            // Id вместо ошибки 409.
-                            if case .unexpectedStatus(let code, _) = error, code == 409,
-                               let existing = try? await client.listContainers(all: true),
-                               let match = existing.first(where: { item in
-                                   item.names.contains { raw in
-                                       let name = raw.hasPrefix("/") ? String(raw.dropFirst()) : raw
-                                       return name == container.name
-                                   }
-                               }) {
-                                log.debug("контейнеры", "контейнер \(container.displayName) уже есть в Docker — подхватываю его")
-                                id = match.id
-                            } else {
-                                throw error
-                            }
+                            guard Self.isDockerNameConflict(error) else { throw error }
+                            let fallback = DockerContainerNaming.uniqueName(
+                                base: base,
+                                localID: container.id,
+                                taken: takenDockerNames.union([dockerName])
+                            )
+                            log.debug(
+                                "контейнеры",
+                                "Docker-имя \(dockerName) занято — создаю \(container.displayName) как \(fallback)"
+                            )
+                            id = try await client.createContainer(
+                                name: fallback,
+                                request: request
+                            )
+                            takenDockerNames.insert(fallback)
                         }
                         container.dockerID = id
                     }
@@ -6185,7 +6417,7 @@ extension EngineController {
             return message
         }
         let resolved: String
-        if let local = localContainers.first(where: { $0.id == containerID || $0.dockerID == containerID || $0.name == containerID }) {
+        if let local = localContainers.first(where: { $0.id == containerID || $0.dockerID == containerID }) {
             guard let dockerID = local.dockerID, !dockerID.isEmpty else {
                 let message = "Контейнер «\(local.displayName)» ещё не создан в Docker"
                 terminalError = message
@@ -6729,9 +6961,7 @@ extension EngineController {
         }
         var list = (try? localStore.containers()) ?? localContainers
         var groups = (try? localStore.groups()) ?? containerGroups
-        let existingNames = Set(list.map(\.name))
         let imported = recipe.makeLocalContainers()
-        var groupResult: String?
         if let group = imported.group, !groups.contains(where: { $0.name == group.name }) {
             if status.isReady, handle.current != nil {
                 if let error = await createGroup(name: group.name) {
@@ -6754,13 +6984,9 @@ extension EngineController {
             }
         }
         var added: [LocalContainer] = []
-        for var container in imported.containers {
-            if existingNames.contains(container.name) {
-                groupResult = "Контейнер «\(container.name)» уже есть — переименуйте его или удалите старый"
-                recipeError = groupResult
-                return groupResult
-            }
-            container.name = Self.uniqueRecipeContainerName(base: container.name, existing: existingNames.union(Set(added.map(\.name))))
+        for container in imported.containers {
+            // Имя не уникально: LocalContainer.id новый, а Docker-имя
+            // подберётся при синхронизации (с хвостом из id при совпадении).
             added.append(container)
             list.append(container)
         }
@@ -6777,24 +7003,7 @@ extension EngineController {
         if canOperate {
             syncWithDocker(reason: "импорт рецепта")
         }
-        return groupResult
-    }
-
-    private static func uniqueRecipeContainerName(base: String, existing: Set<String>) -> String {
-        var name = base
-        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
-        name = String(name.unicodeScalars.map { safe.contains($0) ? Character($0) : "-" })
-        if name.isEmpty { name = "container" }
-        if name.count > 64 { name = String(name.prefix(64)) }
-        if !existing.contains(name) { return name }
-        var suffix = 2
-        while true {
-            let tail = "-\(suffix)"
-            let head = String(name.prefix(max(1, 64 - tail.count)))
-            let candidate = head + tail
-            if !existing.contains(candidate) { return candidate }
-            suffix += 1
-        }
+        return nil
     }
 
     // MARK: Диагностика
@@ -7071,14 +7280,26 @@ extension EngineController {
         }
         catalogImageInfoLoading.remove(reference)
         if let info = result.info {
-            catalogImageInfo[reference] = info
+            if info.tags.isEmpty, result.error != nil {
+                // Неудачу (в т.ч. пустой список тегов) не кэшируем как
+                // карточку: оставляем прежний удачный ответ, если он был.
+            } else if info.tags.isEmpty,
+                      let existing = catalogImageInfo[reference],
+                      !existing.tags.isEmpty {
+                var merged = info
+                merged.tags = existing.tags
+                merged.tagCount = existing.tagCount
+                catalogImageInfo[reference] = merged
+            } else {
+                catalogImageInfo[reference] = info
+            }
         }
         if let error = result.error {
             catalogImageInfoErrors[reference] = error
         } else {
             catalogImageInfoErrors[reference] = nil
         }
-        return result.info ?? catalogImageInfo[reference]
+        return catalogImageInfo[reference] ?? result.info
     }
 
     // MARK: Диск данных, golden и сброс движка

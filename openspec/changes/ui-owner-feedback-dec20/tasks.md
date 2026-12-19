@@ -29,14 +29,14 @@
 
 ## Бэкенд (dev)
 
-- [ ] ID вместо имени: снять запреты уникальности имени, Docker-имя уникально внутри, сопоставление по dockerID/localID, тесты
-- [ ] `editContainer`: скачать/подготовить новый образ в containerd перед пересозданием
-- [ ] Публичное состояние скачивания образа и учёт в `canStartContainer`/`startContainer`
-- [ ] `imageInfo` для отсутствующего тега возвращает теги; `fetchCatalogImageInfo` не кэширует пустой ответ
-- [ ] Рецепт/импорт/клон сохраняют метку `stead.scheme`
-- [ ] Гостевая переадресация порта не держит старый контейнер на том же host-порту
-- [ ] Не возвращать в `canStopContainer`/`stopContainer` блокировку по `operationBusy`/`busy`/`dockerSyncing`; проверить остановку во время скачивания образа и запуска движка
-- [ ] `./scripts/test.sh` — 0 failures, `./scripts/ios.sh build` — ок
+- [x] ID вместо имени: снять запреты уникальности имени, Docker-имя уникально внутри, сопоставление по dockerID/localID, тесты
+- [x] `editContainer`: скачать/подготовить новый образ в containerd перед пересозданием
+- [x] Публичное состояние скачивания образа и учёт в `canStartContainer`/`startContainer`
+- [x] `imageInfo` для отсутствующего тега возвращает теги; `fetchCatalogImageInfo` не кэширует пустой ответ
+- [x] Рецепт/импорт/клон сохраняют метку `stead.scheme`
+- [x] Гостевая переадресация порта не держит старый контейнер на том же host-порту
+- [x] Не возвращать в `canStopContainer`/`stopContainer` блокировку по `operationBusy`/`busy`/`dockerSyncing`; проверить остановку во время скачивания образа и запуска движка
+- [x] `./scripts/test.sh` — 0 failures, `./scripts/ios.sh build` — ок
 
 ## Проверка на iPhone (владелец)
 

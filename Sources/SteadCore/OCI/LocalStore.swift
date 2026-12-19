@@ -783,18 +783,36 @@ public struct LocalStore: Sendable {
     ) throws -> (containers: [LocalContainer], changed: Bool) {
         var list = try containers()
         var changed = false
-        var byName: [String: String] = [:]
+        var byName: [String: [String]] = [:]
         for (id, names) in namesByID {
             for raw in names {
                 let name = raw.hasPrefix("/") ? String(raw.dropFirst()) : raw
-                if !name.isEmpty, byName[name] == nil { byName[name] = id }
+                if !name.isEmpty { byName[name, default: []].append(id) }
             }
+        }
+        // Одинаковые имена не позволяют однозначно сопоставить запись с
+        // Docker: подхватываем по имени только если имя уникально и в
+        // записях iPhone, и среди контейнеров Docker. Иначе — по dockerID.
+        var localNameCounts: [String: Int] = [:]
+        for item in list where !item.name.isEmpty {
+            localNameCounts[item.name, default: 0] += 1
+        }
+        var claimed = Set(list.compactMap { item -> String? in
+            guard let dockerID = item.dockerID, ids.contains(dockerID) else { return nil }
+            return dockerID
+        })
+        func uniqueMatch(for name: String) -> String? {
+            guard !name.isEmpty, localNameCounts[name] == 1 else { return nil }
+            let matches = byName[name] ?? []
+            guard matches.count == 1, let matched = matches.first else { return nil }
+            return matched
         }
         for index in list.indices {
             if list[index].isPending {
                 if list[index].dockerID == nil,
-                   !list[index].name.isEmpty,
-                   let matched = byName[list[index].name] {
+                   let matched = uniqueMatch(for: list[index].name),
+                   !claimed.contains(matched) {
+                    claimed.insert(matched)
                     list[index].dockerID = matched
                     list[index].state = .created
                     list[index].error = nil
@@ -803,7 +821,9 @@ public struct LocalStore: Sendable {
                 continue
             }
             if let dockerID = list[index].dockerID, ids.contains(dockerID) { continue }
-            if !list[index].name.isEmpty, let matched = byName[list[index].name] {
+            if let matched = uniqueMatch(for: list[index].name),
+               !claimed.contains(matched) {
+                claimed.insert(matched)
                 if list[index].dockerID != matched {
                     list[index].dockerID = matched
                     changed = true
@@ -997,18 +1017,12 @@ public enum CatalogMerge {
         let byID = dockerKnown
             ? Dictionary(uniqueKeysWithValues: docker.map { ($0.id, $0) })
             : [:]
-        let byName = dockerKnown
-            ? Dictionary(uniqueKeysWithValues: docker.map { ($0.displayName, $0) })
-            : [:]
         var claimed: Set<String> = []
         var rows: [ContainerRow] = []
         for container in local {
+            // Только по dockerID: одинаковые имена у разных приложений не
+            // должны склеивать записи с чужим контейнером Docker.
             var match = container.dockerID.flatMap { byID[$0] }
-            if match == nil, !container.name.isEmpty {
-                if let candidate = byName[container.name], !claimed.contains(candidate.id) {
-                    match = candidate
-                }
-            }
             if let matched = match, claimed.contains(matched.id) { match = nil }
             if let match { claimed.insert(match.id) }
             if let match {

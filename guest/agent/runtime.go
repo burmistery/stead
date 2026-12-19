@@ -65,13 +65,123 @@ func proxyTargetHost(mc *managedContainer) string {
 	}
 }
 
+// proxySet — слушающие порты и активные соединения одного контейнера.
+// При остановке контейнера закрываем не только listener, но и принятые
+// соединения (в т.ч. keep-alive из Safari): иначе старый контейнер остаётся
+// целью уже открытых соединений, а порт не освобождается до их закрытия.
+type proxySet struct {
+	mu        sync.Mutex
+	listeners []net.Listener
+	conns     map[net.Conn]struct{}
+	closed    bool
+}
+
+func newProxySet() *proxySet {
+	return &proxySet{conns: make(map[net.Conn]struct{})}
+}
+
+func (p *proxySet) addListener(listener net.Listener) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return false
+	}
+	p.listeners = append(p.listeners, listener)
+	return true
+}
+
+func (p *proxySet) track(conn net.Conn) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return false
+	}
+	p.conns[conn] = struct{}{}
+	return true
+}
+
+func (p *proxySet) untrack(conn net.Conn) {
+	p.mu.Lock()
+	delete(p.conns, conn)
+	p.mu.Unlock()
+}
+
+func (p *proxySet) close() {
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		return
+	}
+	p.closed = true
+	listeners := p.listeners
+	p.listeners = nil
+	conns := make([]net.Conn, 0, len(p.conns))
+	for conn := range p.conns {
+		conns = append(conns, conn)
+	}
+	p.conns = make(map[net.Conn]struct{})
+	p.mu.Unlock()
+	for _, listener := range listeners {
+		_ = listener.Close()
+	}
+	for _, conn := range conns {
+		_ = conn.Close()
+	}
+}
+
+func (p *proxySet) serve(listener net.Listener, target string) {
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		if !p.track(conn) {
+			_ = conn.Close()
+			return
+		}
+		go func(client net.Conn) {
+			defer func() {
+				p.untrack(client)
+				_ = client.Close()
+			}()
+			upstream, err := net.DialTimeout("tcp", target, 5*time.Second)
+			if err != nil {
+				return
+			}
+			if !p.track(upstream) {
+				_ = upstream.Close()
+				return
+			}
+			defer func() {
+				p.untrack(upstream)
+				_ = upstream.Close()
+			}()
+			done := make(chan struct{}, 2)
+			go func() {
+				_, _ = io.Copy(upstream, client)
+				if tcp, ok := upstream.(*net.TCPConn); ok {
+					_ = tcp.CloseWrite()
+				}
+				done <- struct{}{}
+			}()
+			go func() {
+				_, _ = io.Copy(client, upstream)
+				if tcp, ok := client.(*net.TCPConn); ok {
+					_ = tcp.CloseWrite()
+				}
+				done <- struct{}{}
+			}()
+			<-done
+			<-done
+		}(conn)
+	}
+}
+
 func (a *Agent) startProxies(mc *managedContainer) error {
 	a.closeProxies(mc.ID)
-	var opened []net.Listener
+	set := newProxySet()
 	fail := func(err error) error {
-		for _, l := range opened {
-			l.Close()
-		}
+		set.close()
 		return err
 	}
 	for _, port := range mc.Ports {
@@ -93,56 +203,28 @@ func (a *Agent) startProxies(mc *managedContainer) error {
 		if err != nil {
 			return fail(fmt.Errorf("порт %d: %w", hostPort, err))
 		}
-		opened = append(opened, listener)
-		go proxyServe(listener, target)
+		if !set.addListener(listener) {
+			_ = listener.Close()
+			return fail(fmt.Errorf("порт %d: прокси остановлен", hostPort))
+		}
+		go set.serve(listener, target)
 	}
 	a.proxyLocks.Lock()
-	a.proxies[mc.ID] = opened
+	if a.proxies == nil {
+		a.proxies = make(map[string]*proxySet)
+	}
+	a.proxies[mc.ID] = set
 	a.proxyLocks.Unlock()
 	return nil
 }
 
 func (a *Agent) closeProxies(id string) {
 	a.proxyLocks.Lock()
-	listeners := a.proxies[id]
+	set := a.proxies[id]
 	delete(a.proxies, id)
 	a.proxyLocks.Unlock()
-	for _, listener := range listeners {
-		_ = listener.Close()
-	}
-}
-
-func proxyServe(listener net.Listener, target string) {
-	for {
-		conn, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		go func(client net.Conn) {
-			defer client.Close()
-			upstream, err := net.DialTimeout("tcp", target, 5*time.Second)
-			if err != nil {
-				return
-			}
-			defer upstream.Close()
-			done := make(chan struct{}, 2)
-			go func() {
-				_, _ = io.Copy(upstream, client)
-				if tcp, ok := upstream.(*net.TCPConn); ok {
-					_ = tcp.CloseWrite()
-				}
-				done <- struct{}{}
-			}()
-			go func() {
-				_, _ = io.Copy(client, upstream)
-				if tcp, ok := client.(*net.TCPConn); ok {
-					_ = tcp.CloseWrite()
-				}
-				done <- struct{}{}
-			}()
-			<-done
-			<-done
-		}(conn)
+	if set != nil {
+		set.close()
 	}
 }
 
@@ -637,6 +719,7 @@ func (a *Agent) stopContainer(mc *managedContainer, timeout time.Duration, setDe
 	}
 	a.mu.Unlock()
 	if task == nil || state != "running" {
+		a.closeProxies(mc.ID)
 		a.stopHealthcheck(mc)
 		if setDesiredStopped {
 			a.setDesiredLabel(mc, "stopped")

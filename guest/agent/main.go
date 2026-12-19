@@ -342,7 +342,7 @@ type Agent struct {
 	networkOrder []string
 	networkNext  int
 	proxyLocks   sync.Mutex
-	proxies      map[string][]net.Listener
+	proxies      map[string]*proxySet
 	execMu       sync.Mutex
 	execs        map[string]*execSession
 	attachMu     sync.Mutex
@@ -374,7 +374,7 @@ func main() {
 		containers:      make(map[string]*managedContainer),
 		containersReady: make(chan struct{}),
 		networkIPs:      make(map[string]map[string]string),
-		proxies:         make(map[string][]net.Listener),
+		proxies:         make(map[string]*proxySet),
 		execs:           make(map[string]*execSession),
 		attachSubs:      make(map[string]map[int]chan []byte),
 		attachStdin:     make(map[string]*io.PipeWriter),

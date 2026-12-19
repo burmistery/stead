@@ -1,0 +1,335 @@
+import XCTest
+import DockerAPIKit
+import OCIKit
+@testable import SteadCore
+
+final class OwnerFeedbackDec20Tests: XCTestCase {
+    // MARK: 1. ID вместо имени
+
+    func testDockerNamingUsesFreeNameAndFallsBackToID() {
+        XCTAssertEqual(
+            DockerContainerNaming.uniqueName(base: "web", localID: "abc12345", taken: ["other"]),
+            "web"
+        )
+        let fallback = DockerContainerNaming.uniqueName(
+            base: "web",
+            localID: "A1B2C3D4-0000",
+            taken: ["web"]
+        )
+        XCTAssertEqual(fallback, "web-a1b2c3d4")
+        let second = DockerContainerNaming.uniqueName(
+            base: "web",
+            localID: "ffff0000-0000",
+            taken: ["web", fallback]
+        )
+        XCTAssertEqual(second, "web-ffff0000")
+        XCTAssertNotEqual(second, fallback)
+        XCTAssertEqual(DockerContainerNaming.normalized("/web"), "web")
+
+        let longBase = String(repeating: "a", count: 64)
+        let shortened = DockerContainerNaming.uniqueName(
+            base: longBase,
+            localID: "abcdef12",
+            taken: [longBase]
+        )
+        XCTAssertLessThanOrEqual(shortened.count, DockerContainerNaming.maxLength)
+        XCTAssertTrue(shortened.hasSuffix("-abcdef12"))
+        XCTAssertEqual(
+            DockerContainerNaming.uniqueName(base: "  ", localID: "abc", taken: []),
+            "container"
+        )
+    }
+
+    func testTwoContainersMayShareNameWithDistinctDockerIDs() {
+        let local1 = LocalContainer(
+            id: "local-1",
+            name: "web",
+            imageReference: "nginx:alpine",
+            dockerID: "cid-1",
+            state: .running
+        )
+        let local2 = LocalContainer(
+            id: "local-2",
+            name: "web",
+            imageReference: "nginx:alpine",
+            dockerID: "cid-2",
+            state: .running
+        )
+        let docker = [
+            DockerContainer(
+                id: "cid-1",
+                names: ["/web"],
+                image: "nginx:alpine",
+                state: "running",
+                status: "Up 1 minute",
+                ports: []
+            ),
+            DockerContainer(
+                id: "cid-2",
+                names: ["/web-0002abcd"],
+                image: "nginx:alpine",
+                state: "running",
+                status: "Up 10 seconds",
+                ports: []
+            ),
+        ]
+        let rows = CatalogMerge.containers(local: [local1, local2], docker: docker, dockerKnown: true)
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(Set(rows.compactMap(\.localID)), ["local-1", "local-2"])
+        for row in rows {
+            XCTAssertEqual(row.displayName, "web")
+            XCTAssertTrue(row.isRunning)
+            if row.localID == "local-1" {
+                XCTAssertEqual(row.dockerID, "cid-1")
+            } else {
+                XCTAssertEqual(row.dockerID, "cid-2")
+            }
+        }
+    }
+
+    func testRenameToOccupiedNameKeepsBothRecords() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stead-rename-dup-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalStore(root: root)
+        var list = [
+            LocalContainer(id: "local-1", name: "web", imageReference: "nginx:alpine", state: .created),
+            LocalContainer(id: "local-2", name: "api", imageReference: "nginx:alpine", state: .created),
+        ]
+        try store.saveContainers(list)
+        list[1].name = "web"
+        try store.saveContainers(list)
+        let reloaded = try store.containers()
+        XCTAssertEqual(reloaded.map(\.name), ["web", "web"])
+        XCTAssertEqual(Set(reloaded.map(\.id)), ["local-1", "local-2"])
+    }
+
+    func testReconcileDoesNotAdoptAmbiguousDuplicateNames() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stead-reconcile-dup-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalStore(root: root)
+        try store.saveContainers([
+            LocalContainer(id: "local-1", name: "web", imageReference: "nginx:alpine", state: .pending),
+            LocalContainer(id: "local-2", name: "web", imageReference: "nginx:alpine", state: .pending),
+        ])
+        let result = try store.reconcileContainers(
+            withDockerIDs: ["cid-1", "cid-2"],
+            namesByID: ["cid-1": ["/web"], "cid-2": ["/web-0002"]]
+        )
+        XCTAssertFalse(result.changed)
+        let reloaded = try store.containers()
+        XCTAssertTrue(reloaded.allSatisfy { $0.dockerID == nil })
+        XCTAssertTrue(reloaded.allSatisfy { $0.isPending })
+    }
+
+    func testImportRecipeWithOccupiedNameCreatesNewID() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stead-import-dup-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalStore(root: root)
+        let existing = LocalContainer(
+            id: "existing-id",
+            name: "web",
+            imageReference: "nginx:1.27",
+            state: .created
+        )
+        try store.saveContainers([existing])
+        let original = LocalContainer(
+            id: "source-id",
+            name: "web",
+            imageReference: "nginx:1.27",
+            labels: ["stead.scheme": "https"]
+        )
+        let text = try ContainerRecipe(container: original).encode()
+        let recipe = try ContainerRecipe.parse(from: text)
+        let imported = recipe.makeLocalContainers().containers
+        XCTAssertEqual(imported.count, 1)
+        XCTAssertEqual(imported[0].name, "web")
+        XCTAssertNotEqual(imported[0].id, existing.id)
+        XCTAssertEqual(imported[0].labels["stead.scheme"], "https")
+        var list = try store.containers()
+        list.append(contentsOf: imported)
+        try store.saveContainers(list)
+        let reloaded = try store.containers()
+        XCTAssertEqual(reloaded.filter { $0.name == "web" }.count, 2)
+        XCTAssertEqual(Set(reloaded.map(\.id)).count, 2)
+    }
+
+    // MARK: 2. Смена образа
+
+    func testContainerEditFlowPreparesMissingImageBeforeRemovingOldContainer() {
+        let snapshot = ContainerEditSnapshot(
+            oldImage: "nginx:1.27",
+            newImage: "nginx:1.28",
+            imageAvailable: false,
+            dockerReady: true,
+            hasOldDockerContainer: true,
+            wasRunning: true
+        )
+        XCTAssertEqual(ContainerEditFlow.next(snapshot), .prepareImageInDocker)
+        var offline = snapshot
+        offline.dockerReady = false
+        XCTAssertEqual(ContainerEditFlow.next(offline), .downloadImageOnPhone)
+
+        // Ошибка подготовки: старый контейнер не снимаем и не перезапускаем.
+        XCTAssertFalse(ContainerEditFlow.canApplyEdit(preparationSucceeded: false))
+        XCTAssertFalse(ContainerEditFlow.shouldRestartAfterEdit(wasRunning: true, preparationSucceeded: false))
+        XCTAssertTrue(ContainerEditFlow.shouldRestartAfterEdit(wasRunning: true, preparationSucceeded: true))
+        XCTAssertFalse(ContainerEditFlow.shouldRestartAfterEdit(wasRunning: false, preparationSucceeded: true))
+
+        var available = snapshot
+        available.imageAvailable = true
+        XCTAssertEqual(ContainerEditFlow.next(available), .replaceOldContainer)
+        var unchanged = snapshot
+        unchanged.newImage = "nginx:1.27"
+        unchanged.imageAvailable = false
+        XCTAssertEqual(ContainerEditFlow.next(unchanged), .replaceOldContainer)
+        var vmOff = snapshot
+        vmOff.dockerReady = false
+        vmOff.newImage = "nginx:1.27"
+        XCTAssertEqual(ContainerEditFlow.next(vmOff), .saveLocallyAndQueueDelete)
+    }
+
+    // MARK: 3. Запуск при скачивающемся образе
+
+    func testImageDownloadStateBlocksStartUntilFinished() {
+        var active = ImageDownloadState.started("nginx")
+        XCTAssertTrue(ImageDownloadState.isDownloading("nginx:latest", in: active))
+        XCTAssertTrue(ImageDownloadState.isDownloading("docker.io/library/nginx", in: active))
+        XCTAssertFalse(ImageDownloadState.isDownloading("it-tools", in: active))
+        // Гейт canStartContainer: пока образ качается, запуск недоступен.
+        XCTAssertTrue(ImageDownloadState.isDownloading("nginx:latest", in: active))
+
+        ImageDownloadState.finish("nginx:latest", active: &active)
+        XCTAssertFalse(ImageDownloadState.isDownloading("nginx", in: active))
+        // После готовности образа запуск снова доступен.
+        XCTAssertTrue(active.isEmpty)
+
+        ImageDownloadState.add("kasmweb/doom:1.18.0", active: &active)
+        ImageDownloadState.add("kasmweb/doom:1.18.0", active: &active)
+        XCTAssertEqual(active, ["kasmweb/doom:1.18.0"])
+        ImageDownloadState.clear(active: &active)
+        XCTAssertTrue(active.isEmpty)
+    }
+
+    // MARK: 5. Метка stead.scheme
+
+    func testRecipeAndClonePreserveSteadSchemeLabel() throws {
+        let source = LocalContainer(
+            id: "local-1",
+            name: "web",
+            imageReference: "nginx:1.27",
+            labels: ["stead.name": "Web", "stead.scheme": "https", "stead.port": "8080"]
+        )
+        let recipe = ContainerRecipe(container: source)
+        XCTAssertEqual(recipe.containers[0].labels["stead.scheme"], "https")
+        let text = try recipe.encode()
+        let parsed = try ContainerRecipe.parse(from: text)
+        let imported = parsed.makeLocalContainers().containers[0]
+        XCTAssertEqual(imported.labels["stead.scheme"], "https")
+        XCTAssertEqual(imported.labels["stead.port"], "8080")
+
+        let cloned = ContainerCloneRules.clonedLabels(
+            source.labels,
+            sourceName: source.name,
+            cloneName: "web-1"
+        )
+        XCTAssertEqual(cloned["stead.scheme"], "https")
+        XCTAssertEqual(cloned["stead.port"], "8080")
+        XCTAssertEqual(cloned["stead.name"], "Web-1")
+    }
+
+    // MARK: 4. Теги при отсутствующем теге
+
+    @MainActor
+    func testImageInfoMissingTagStillReturnsTagsAndCachesThem() async throws {
+        final class RoutingHTTP: CatalogHTTPClient, @unchecked Sendable {
+            var routes: [String: Data] = [:]
+            private var calls: [String] = []
+            private let lock = NSLock()
+            func get(_ url: String) async throws -> Data {
+                lock.withLock { calls.append(url) }
+                if let data = routes[url] { return data }
+                throw CatalogError.network("HTTP 404")
+            }
+            func callCount() -> Int {
+                lock.withLock { calls.count }
+            }
+        }
+        let temp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stead-catalog-missing-tag-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let repoURL = "https://hub.docker.com/v2/repositories/kasmweb/doom/"
+        let tagsURL = DockerHubCatalog.repositoryTagsURL(owner: "kasmweb", name: "doom")
+        let repoJSON = """
+        {"name":"doom","namespace":"kasmweb","description":"Doom","full_description":"DOOM",
+         "pull_count":10,"star_count":2,"last_updated":"2026-12-14T19:52:22.854967Z","is_automated":false}
+        """
+        let tagsJSON = """
+        {"count":2,"results":[
+          {"name":"1.18.0","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","full_size":100},
+          {"name":"develop","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","full_size":200}
+        ]}
+        """
+        let http = RoutingHTTP()
+        http.routes[repoURL] = Data(repoJSON.utf8)
+        http.routes[tagsURL] = Data(tagsJSON.utf8)
+        // /tags/latest/ отвечает 404 — тега нет, но список тегов получен.
+        let client = DockerHubCatalogClient(cacheURL: DockerHubCatalog.cacheFileURL(root: temp), http: http)
+
+        let result = await client.imageInfo(reference: "kasmweb/doom:latest")
+        let info = try XCTUnwrap(result.info)
+        XCTAssertNil(result.error)
+        XCTAssertEqual(info.tags.map(\.name), ["1.18.0", "develop"])
+        XCTAssertEqual(info.tagCount, 2)
+        XCTAssertNil(info.digest)
+        let cachedInfo = await client.readCache()?.imageInfo["kasmweb/doom:latest"]
+        XCTAssertNotNil(cachedInfo)
+        XCTAssertEqual(cachedInfo?.tags.map(\.name), ["1.18.0", "develop"])
+
+        // Повторное открытие берёт карточку с тегами из кэша, без сети.
+        let callsBefore = http.callCount()
+        let cached = await client.imageInfo(reference: "kasmweb/doom:latest")
+        XCTAssertTrue(cached.fromCache)
+        XCTAssertEqual(cached.info?.tags.map(\.name), ["1.18.0", "develop"])
+        XCTAssertEqual(http.callCount(), callsBefore)
+    }
+
+    @MainActor
+    func testImageInfoTagsFailureIsNotCachedAsEmpty() async throws {
+        final class FailingTagsHTTP: CatalogHTTPClient, @unchecked Sendable {
+            var routes: [String: Data] = [:]
+            private var calls = 0
+            private let lock = NSLock()
+            func get(_ url: String) async throws -> Data {
+                lock.withLock { calls += 1 }
+                if let data = routes[url] { return data }
+                throw CatalogError.network("HTTP 503")
+            }
+            func callCount() -> Int {
+                lock.withLock { calls }
+            }
+        }
+        let temp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stead-catalog-tags-fail-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let repoURL = "https://hub.docker.com/v2/repositories/kasmweb/doom/"
+        let http = FailingTagsHTTP()
+        http.routes[repoURL] = Data("""
+        {"name":"doom","namespace":"kasmweb","description":"Doom","full_description":"DOOM",
+         "pull_count":10,"star_count":2,"is_automated":false}
+        """.utf8)
+        let client = DockerHubCatalogClient(cacheURL: DockerHubCatalog.cacheFileURL(root: temp), http: http)
+        let first = await client.imageInfo(reference: "kasmweb/doom:latest")
+        XCTAssertNotNil(first.info)
+        XCTAssertNotNil(first.error)
+        XCTAssertTrue(first.info?.tags.isEmpty ?? false)
+        let cachedFailure = await client.readCache()?.imageInfo["kasmweb/doom:latest"]
+        XCTAssertNil(cachedFailure)
+
+        let countAfterFirst = http.callCount()
+        _ = await client.imageInfo(reference: "kasmweb/doom:latest")
+        XCTAssertEqual(http.callCount(), countAfterFirst * 2, "неудачу не кэшируем, повтор снова идёт в сеть")
+    }
+}

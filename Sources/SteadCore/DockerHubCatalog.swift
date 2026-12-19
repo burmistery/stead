@@ -1307,7 +1307,7 @@ public actor DockerHubCatalogClient {
         let cache = readCache() ?? CatalogCache()
         let cached = cache.imageInfo[key]
         let fresh = (cache.imageInfoUpdatedAt[key].map { Date().timeIntervalSince($0) < ttl } ?? false)
-        if !refresh, fresh, let cached {
+        if !refresh, fresh, let cached, !cached.tags.isEmpty {
             return CatalogImageInfoResult(info: cached, fromCache: true, offline: false, error: nil)
         }
         let urlString = DockerHubCatalog.repositoryURL(owner: path.owner, name: path.name)
@@ -1322,13 +1322,18 @@ public actor DockerHubCatalogClient {
             let tagsPayload = await tagsRequest
             let tagPayload = await tagRequest
             var info = try DockerHubCatalog.parseImageInfoResponse(reference: reference, data: data)
-            var tagsKnown = false
-            var tagKnown = false
+            let cachedTags = cached?.tags ?? []
+            var tagsFresh = false
             if let tagsPayload,
                let parsed = try? DockerHubCatalog.parseImageTagsResponse(data: tagsPayload) {
                 info.tags = parsed.tags
                 info.tagCount = parsed.total
-                tagsKnown = true
+                tagsFresh = true
+            } else if !cachedTags.isEmpty {
+                // Сеть по тегам не ответила, но прежние теги уже известны —
+                // не теряем список и не кэшируем пустой ответ.
+                info.tags = cachedTags
+                info.tagCount = cached?.tagCount
             }
             if let tagPayload,
                let detail = try? DockerHubCatalog.parseImageTagResponse(data: tagPayload) {
@@ -1341,7 +1346,6 @@ public actor DockerHubCatalogClient {
                 if let updated = detail.lastUpdated {
                     info.lastUpdated = updated
                 }
-                tagKnown = true
             } else if let index = info.tags.firstIndex(where: { $0.name == tagName }) {
                 let selected = info.tags.remove(at: index)
                 info.tags.insert(selected, at: 0)
@@ -1350,17 +1354,27 @@ public actor DockerHubCatalogClient {
                 if let updated = selected.lastUpdated {
                     info.lastUpdated = updated
                 }
-                tagKnown = true
             }
-            // Если запросы тегов не удались, не кладём в кэш неполную карточку:
-            // при следующем открытии попробуем получить digest/размер снова.
-            if tagsKnown || tagKnown {
+            // Отсутствие тега (404 на /tags/<tag>/) — не ошибка карточки:
+            // возвращаем репозиторий со списком тегов, чтобы UI выбрал
+            // реальный тег. Неудачу по списку тегов не кэшируем как пустой
+            // ответ: при следующем открытии попробуем получить теги снова.
+            let tagsMissing = info.tags.isEmpty && !tagsFresh
+            let error: String? = tagsMissing
+                ? "Не удалось получить список тегов образа \(path.owner)/\(path.name)"
+                : nil
+            if tagsFresh || !info.tags.isEmpty {
                 var updated = readCache() ?? CatalogCache()
                 updated.imageInfo[key] = info
                 updated.imageInfoUpdatedAt[key] = Date()
                 writeCache(updated)
             }
-            return CatalogImageInfoResult(info: info, fromCache: false, offline: false, error: nil)
+            return CatalogImageInfoResult(
+                info: info,
+                fromCache: false,
+                offline: false,
+                error: error
+            )
         } catch {
             let message = (error as? CatalogError)?.description ?? String(describing: error)
             return CatalogImageInfoResult(
