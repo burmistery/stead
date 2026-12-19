@@ -2066,6 +2066,11 @@ final class EngineController: ObservableObject {
             containerGroups = local.sorted { $0.name < $1.name }
             groupsKnown = true
             groupsError = (error as? DockerClientError)?.description ?? error.localizedDescription
+            if let text = groupsError, CatalogError.isCancellationText(text) {
+                groupsError = nil
+                log.debug("сети", "список сетей не обновлён: запрос отменён")
+                return
+            }
             log.warn("сети", "список сетей недоступен: \(groupsError ?? "")")
         }
     }
@@ -7253,6 +7258,8 @@ extension EngineController {
         let result = await catalogClient.search(query: query, page: 1, refresh: refresh)
         guard sequence == catalogSearchSequence else { return }
         if let error = result.error {
+            catalogSearchLoading = false
+            if error.isCancellation { return }
             log.warn("каталог", "поиск «\(query)» не удался: \(error)")
         } else {
             log.info("каталог", "поиск «\(query)»: \(result.repositories.count) результатов, стр. \(result.page), есть ещё: \(result.hasMore)")
@@ -7280,6 +7287,7 @@ extension EngineController {
         guard sequence == catalogSearchSequence, query == catalogSearchQuery else { return }
         catalogSearchLoadingMore = false
         if let error = result.error {
+            if error.isCancellation { return }
             log.warn("каталог", "поиск «\(query)» стр. \(nextPage) не удался: \(error)")
             catalogSearchMoreError = error
             return

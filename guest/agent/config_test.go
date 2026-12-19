@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestParseMounts(t *testing.T) {
@@ -212,3 +214,73 @@ func TestRemoveContainerVolumesKeepsShared(t *testing.T) {
 }
 
 func intPtr(v int) *int { return &v }
+
+func TestContainerConfigLabelsChunkOversizedPortainer(t *testing.T) {
+	// Похоже на portainer-ce: много встроенных переменных окружения и меток,
+	// из-за которых JSON конфигурации раньше не помещался в метку 4096 байт.
+	env := make([]string, 0, 80)
+	for i := 0; i < 80; i++ {
+		env = append(env, fmt.Sprintf("PORTAINER_IMAGE_DEFAULT_VARIABLE_%02d=%s", i, strings.Repeat("x", 70)))
+	}
+	imageLabels := map[string]string{}
+	for i := 0; i < 30; i++ {
+		imageLabels[fmt.Sprintf("org.opencontainers.image.example.label.%02d", i)] = strings.Repeat("y", 40)
+	}
+	cfg := ContainerConfig{
+		ImageRef:  "portainer/portainer-ce:latest",
+		Env:       env,
+		Labels:    imageLabels,
+		Restart:   RestartPolicySpec{Name: "no"},
+		Ports:     []PortSpec{{PrivatePort: 9000, PublicPort: intPtr(9000), Type: "tcp"}},
+		LogConfig: LogConfigSpec{Type: "json-file"},
+	}
+	labels := containerConfigLabels(cfg, false)
+	if _, single := labels[configLabelKey]; single {
+		t.Fatalf("длинный конфиг должен раскладываться на части, получили одну метку")
+	}
+	if len(labels) < 3 {
+		t.Fatalf("ожидали несколько частей конфигурации, получили %d меток", len(labels))
+	}
+	for key, value := range labels {
+		if len(key)+len(value) > 4096 {
+			t.Fatalf("метка %s длиной %d байт превышает лимит containerd 4096", key, len(key)+len(value))
+		}
+	}
+	parsed, ok := parseContainerConfig(labels)
+	if !ok {
+		t.Fatalf("части конфигурации не собрались обратно")
+	}
+	if len(parsed.Env) != len(env) || len(parsed.Labels) != len(imageLabels) || parsed.ImageRef != cfg.ImageRef {
+		t.Fatalf("конфиг после сборки из частей отличается: env=%d labels=%d image=%q", len(parsed.Env), len(parsed.Labels), parsed.ImageRef)
+	}
+	// Лишняя старая часть за пределами счётчика не должна ломать разбор.
+	labels["stead.config.999"] = "старый мусор"
+	if _, ok := parseContainerConfig(labels); !ok {
+		t.Fatalf("лишняя старая часть сломала разбор конфигурации")
+	}
+}
+
+func TestContainerConfigLabelsUpdateAlwaysChunkedAndUTF8(t *testing.T) {
+	cfg := ContainerConfig{
+		ImageRef:  "nginx:alpine",
+		Env:       []string{"TEXT=" + strings.Repeat("привет-мир-", 500)},
+		Restart:   RestartPolicySpec{Name: "no"},
+		LogConfig: LogConfigSpec{Type: "json-file"},
+	}
+	labels := containerConfigLabels(cfg, true)
+	if labels[configChunkCountLabel] == "" {
+		t.Fatalf("обновление конфигурации должно писать счётчик частей")
+	}
+	for key, value := range labels {
+		if !utf8.ValidString(value) {
+			t.Fatalf("часть %s разрезала символ UTF-8", key)
+		}
+		if len(key)+len(value) > 4096 {
+			t.Fatalf("метка %s длиной %d байт превышает лимит containerd 4096", key, len(key)+len(value))
+		}
+	}
+	parsed, ok := parseContainerConfig(labels)
+	if !ok || len(parsed.Env) != 1 || parsed.Env[0] != cfg.Env[0] {
+		t.Fatalf("конфиг с кириллицей не собрался обратно: ok=%v env=%v", ok, parsed.Env)
+	}
+}

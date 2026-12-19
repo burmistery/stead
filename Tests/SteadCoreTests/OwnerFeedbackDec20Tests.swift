@@ -240,6 +240,16 @@ final class OwnerFeedbackDec20Tests: XCTestCase {
         XCTAssertEqual(cloned["stead.name"], "Web-1")
     }
 
+    // MARK: 6. Отменённые запросы не выглядят ошибкой
+
+    func testCatalogCancellationIsReadableAndNotAnError() {
+        XCTAssertTrue(CatalogError.network("отменено").isCancellation)
+        XCTAssertTrue(CatalogError.network("NSURLErrorCancelled").isCancellation)
+        XCTAssertEqual(CatalogError.network("отменено").description, "запрос отменён")
+        XCTAssertFalse(CatalogError.network("HTTP 503").isCancellation)
+        XCTAssertEqual(CatalogError.network("HTTP 503").description, "сеть каталога: HTTP 503")
+    }
+
     // MARK: 4. Теги при отсутствующем теге
 
     @MainActor

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	specs "github.com/opencontainers/runtime-spec/specs-go"
 )
@@ -381,8 +382,87 @@ func nowRFC3339Nano() string {
 	return time.Now().UTC().Format(time.RFC3339Nano)
 }
 
+// containerd ограничивает длину ключа и значения метки: 4096 байт на метку.
+// Конфигурация большого образа (например, portainer-ce с множеством
+// встроенных переменных и меток) в одну метку не помещается, поэтому длинный
+// JSON раскладывается на части stead.config.0…N, а их число хранится в
+// stead.config.chunks. Старые одиночные метки stead.config по-прежнему
+// читаются, пока контейнер не обновят.
+const (
+	configLabelKey         = "stead.config"
+	configChunkCountLabel  = "stead.config.chunks"
+	configChunkPrefix      = "stead.config."
+	configLabelMaxValueLen = 3800
+)
+
+func splitConfigValue(value string, limit int) []string {
+	raw := []byte(value)
+	if len(raw) == 0 {
+		return []string{""}
+	}
+	var chunks []string
+	for len(raw) > 0 {
+		if len(raw) <= limit {
+			chunks = append(chunks, string(raw))
+			break
+		}
+		n := limit
+		for n > 0 && !utf8.RuneStart(raw[n]) {
+			n--
+		}
+		if n == 0 {
+			n = limit
+		}
+		chunks = append(chunks, string(raw[:n]))
+		raw = raw[n:]
+	}
+	return chunks
+}
+
+// containerConfigLabels кодирует конфигурацию в метки containerd. При
+// forceChunks=true всегда пишет разбиение с числом частей: так обновление
+// конфигурации не оставит старую часть от прежнего, более длинного значения.
+func containerConfigLabels(cfg ContainerConfig, forceChunks bool) map[string]string {
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		raw = []byte("{}")
+	}
+	value := string(raw)
+	if !forceChunks && len(value) <= configLabelMaxValueLen {
+		return map[string]string{configLabelKey: value}
+	}
+	chunks := splitConfigValue(value, configLabelMaxValueLen)
+	labels := make(map[string]string, len(chunks)+1)
+	labels[configChunkCountLabel] = strconv.Itoa(len(chunks))
+	for i, chunk := range chunks {
+		labels[configChunkPrefix+strconv.Itoa(i)] = chunk
+	}
+	return labels
+}
+
+func containerConfigValue(labels map[string]string) string {
+	if countText, ok := labels[configChunkCountLabel]; ok {
+		if count, err := strconv.Atoi(strings.TrimSpace(countText)); err == nil && count > 0 && count <= 512 {
+			var builder strings.Builder
+			complete := true
+			for i := 0; i < count; i++ {
+				chunk, exists := labels[configChunkPrefix+strconv.Itoa(i)]
+				if !exists {
+					complete = false
+					break
+				}
+				builder.WriteString(chunk)
+			}
+			if complete {
+				return builder.String()
+			}
+		}
+	}
+	return labels[configLabelKey]
+}
+
 func parseContainerConfig(labels map[string]string) (ContainerConfig, bool) {
-	raw := labels["stead.config"]
+	raw := containerConfigValue(labels)
 	if strings.TrimSpace(raw) == "" {
 		return ContainerConfig{}, false
 	}

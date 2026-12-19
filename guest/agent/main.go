@@ -1654,7 +1654,9 @@ func (a *Agent) handleCreateContainer(w http.ResponseWriter, r *http.Request) {
 		"stead.netmode":     mode,
 		"stead.restart":     restartPolicy.Name,
 		"stead.restart_max": strconv.Itoa(restartPolicy.MaximumRetryCount),
-		"stead.config":      mustJSON(cfg),
+	}
+	for key, value := range containerConfigLabels(cfg, false) {
+		labelsForContainerd[key] = value
 	}
 
 	var spec specs.Spec

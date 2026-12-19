@@ -1001,10 +1001,25 @@ public enum CatalogError: Error, Equatable, CustomStringConvertible, Sendable {
     case decoding
     case network(String)
 
+    /// Запрос отменён (устаревший поиск, уход с экрана, выключение ВМ) —
+    /// это не ошибка для пользователя, показывать и писать её в журнал не надо.
+    public var isCancellation: Bool {
+        guard case .network(let message) = self else { return false }
+        return Self.isCancellationText(message)
+    }
+
+    public static func isCancellationText(_ raw: String) -> Bool {
+        let text = raw.lowercased()
+        return text.contains("отмен") || text.contains("cancelled") || text.contains("canceled")
+            || text.contains("nsurlerrorcancelled")
+    }
+
     public var description: String {
         switch self {
         case .decoding: return "ответ каталога Docker Hub не разбирается"
-        case .network(let message): return "сеть каталога: \(message)"
+        case .network(let message):
+            if Self.isCancellationText(message) { return "запрос отменён" }
+            return "сеть каталога: \(message)"
         }
     }
 }
@@ -1033,6 +1048,10 @@ public struct URLSessionCatalogClient: CatalogHTTPClient {
             return data
         } catch let error as CatalogError {
             throw error
+        } catch is CancellationError {
+            throw CatalogError.network("запрос отменён")
+        } catch let error as URLError where error.code == .cancelled {
+            throw CatalogError.network("запрос отменён")
         } catch {
             throw CatalogError.network(error.localizedDescription)
         }

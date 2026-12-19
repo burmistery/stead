@@ -1044,10 +1044,9 @@ func (a *Agent) updateContainerNetworkLabels(mc *managedContainer) {
 		return
 	}
 	cfg := mc.toConfig()
-	_, _ = container.SetLabels(a.ctx, map[string]string{
-		"stead.netmode": mc.NetMode,
-		"stead.config":  mustJSON(cfg),
-	})
+	labels := containerConfigLabels(cfg, true)
+	labels["stead.netmode"] = mc.NetMode
+	_, _ = container.SetLabels(a.ctx, labels)
 }
 
 func (a *Agent) handleConnectNetwork(w http.ResponseWriter, r *http.Request, spec *NetworkSpec) {
