@@ -973,8 +973,11 @@ body.light .ai-card{background:rgba(0,0,0,.05)}
 .adv-mini .input{width:100%;max-width:none;font-size:12px;padding:6px 4px;text-align:center}
 
 #createAdvRows:empty,#advSettingsList:empty{display:none}
-#createAdvRows .row,#advSettingsList .row{background:var(--bg2);touch-action:pan-y}
-#createAdvRows .swipe-row+#createAdvRows .swipe-row,#advSettingsList .swipe-row+#advSettingsList .swipe-row{margin-top:8px}
+#createAdvRows .row,#advSettingsList .row,#createDataRows .row,#editDataRows .row{background:var(--bg2);touch-action:pan-y}
+#createAdvRows .swipe-row+#createAdvRows .swipe-row,#advSettingsList .swipe-row+#advSettingsList .swipe-row,#createDataRows .swipe-row+#createDataRows .swipe-row,#editDataRows .swipe-row+#editDataRows .swipe-row{margin-top:8px}
+#createDataRows,#editDataRows{overflow-x:hidden;margin-top:8px}
+#createDataRows .row .input,#editDataRows .row .input{width:100%;max-width:none;text-align:left;font-family:var(--mono);font-size:12px;flex:1 1 auto;min-width:0;padding:9px 12px}
+body.light #createDataRows .row,body.light #editDataRows .row{background:rgba(255,255,255,.72)}
 body.light .dchk{border-color:rgba(60,60,67,.32)}
 body.light #createAdvRows .row,body.light #advSettingsList .row{background:rgba(255,255,255,.72)}
 /* ---------- help popover & add-setting ---------- */
@@ -2090,12 +2093,11 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
               </div>
 
               <div class="secl">Данные</div>
-              <div class="list">
-                <div class="row plain tap" data-cycle="сайт-данные → /usr/share/nginx/html|сайт-данные → /data|новый том → /data">
-                  <span class="v mono" style="font-size:12.5px">сайт-данные → /usr/share/nginx/html</span>
-                  <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
-                </div>
-                <div class="row plain tap" data-add-row data-add-value="новый том → /data"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Добавить папку…</span></div>
+              <div class="adv-list" id="createDataRows">
+                <div class="swipe-row"><button class="swipe-del" data-vol-del="1">Удалить</button><div class="row plain adv-row" data-vol-row><input class="input adv-input" value="сайт-данные:/usr/share/nginx/html" placeholder="том:/путь[:ro]" autocomplete="off"></div></div>
+              </div>
+              <div class="list" style="margin-top:8px">
+                <div class="row plain tap" data-vol-add="create"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Добавить папку…</span></div>
               </div>
 
               <div class="secl">Переменные окружения</div>
@@ -2315,13 +2317,11 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
               <p class="caption-line">Порт 8081 свободен</p>
 
               <div class="secl">Данные</div>
-              <div class="list">
-                <div class="row plain tap" data-cycle="web-data → /usr/share/nginx/html|web-data → /data|новый том → /data">
-                  <span class="k">Данные <button class="qhelp" data-help="data">?</button></span>
-                  <span class="v mono" style="font-size:12.5px">web-data → /usr/share/nginx/html</span>
-                  <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
-                </div>
-                <div class="row plain tap" data-add-row data-add-value="новый том → /data"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Добавить папку…</span></div>
+              <div class="adv-list" id="editDataRows">
+                <div class="swipe-row"><button class="swipe-del" data-vol-del="1">Удалить</button><div class="row plain adv-row" data-vol-row><input class="input adv-input" value="web-data:/usr/share/nginx/html" placeholder="том:/путь[:ro]" autocomplete="off"></div></div>
+              </div>
+              <div class="list" style="margin-top:8px">
+                <div class="row plain tap" data-vol-add="edit"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Добавить папку…</span></div>
               </div>
 
               <div class="secl">Переменные окружения</div>
@@ -3579,7 +3579,7 @@ CMD ["python3", "app.py"]</textarea>
     empty: ["4", "Приложения · пусто", "Первое, что видит человек. Два пути крупными кнопками: установить готовое из библиотеки или добавить то, чем поделились (QR, буфер, вручную)."],
     detail: ["5", "Приложение · обзор", "Пример — «Веб-сервер»: что это, работает ли, что можно сделать. Строка «Доступ» — выпадающий список из двух вариантов: «Всем в локальной сети» / «Только с этого iPhone» (не переход в редактирование); адрес http(s)://192.168.1.10:8081 или http(s)://127.0.0.1:8081 по выбранному протоколу и доступ, подпись «доступно с других устройств» / «только с этого iPhone»; тап по адресу и «Показать QR-код для подключения» показывают QR с этим же адресом. Адреса везде с локальным IP 192.168.1.10. Главная кнопка — «Открыть в браузере» (встроенный браузер), ниже три компактные горизонтальные кнопки (иконка + текст в одну строку): «Остановить», «Изменить», «Поделиться». «Поделиться» всегда активна и открывает меню «Скопировать текст / Показать QR-код / Отправить текст…», даже если доступ выключен. Строка «Группа» — только для чтения (состав меняется перетаскиванием). Строка «Образ» показывает полное имя с тегом (например nginx:latest) и открывает карточку образа как в Библиотеке, но без пары кнопок «Создать приложение» и «Удалить»."],
     browser: ["", "Safari · предпросмотр", "Кнопка ↗ открывает сайт приложения во встроенном предпросмотре Safari (SFSafariViewController), а не в полном браузере: сверху «Готово» и адресная капсула с замком, страница на весь экран, снизу назад / вперёд / «Поделиться» / «Открыть в Safari»."],
-    edit: ["6", "Приложение · изменить", "Основная форма: поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, данные, переменные; внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка внизу формы — только «Сохранить». В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и выпадающий список «Параметр Docker» (31 параметр: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Тома, Ещё порты, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением свайпом влево и кнопкой «Вставить из docker run». Журнал остаётся отдельной строкой в расширенных настройках."],
+    edit: ["6", "Приложение · изменить", "Основная форма: поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные; внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка внизу формы — только «Сохранить». В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и выпадающий список «Параметр Docker» (30 параметров: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Ещё порты, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением свайпом влево и кнопкой «Вставить из docker run». Журнал остаётся отдельной строкой в расширенных настройках."],
     logs: ["7", "Журнал контейнера", "Чистое тёмное окно-лист: моноширинные строки без цветных категорий и бейджей; ошибки красным, предупреждения жёлтым, успешный старт зелёным. В панели навигации — выбор сеанса (иконка часов; последний или любой сохранённый сеанс, старые доступны и у остановленного контейнера), «Готово» и «Поделиться» с меню «Текстом» / «ZIP» (системный лист iOS) вместо копирования. Под выбранный сеанс вверху — подпись («Сеанс: сегодня 14:02 · текущий»), ниже — его строки; пусто — «Журнал пуст». Открывается из обзора приложения строкой «Журнал»."],
     terminal: ["8", "Приложение · терминал", "Настоящий /bin/sh под капотом, но с подсказками частых команд для новичков. Таб-бар скрыт, ряда быстрых команд нет. В шапке — заголовок «Терминал» и «Очистить». Клавиатурная панель как в Termius: esc, tab, ctrl, alt, стрелки, ⌫, | / - ~; при активном ctrl/alt появляется строка букв A–Z. Поле ввода с «$» и кнопкой отправки."],
     group: ["9", "Группа · окно поверх списка", "Открывается как небольшое окно поверх списка приложений: затемнённый фон (тап по фону закрывает), скруглённая карточка, без отдельного экрана навигации и без стрелки «назад». В шапке — иконка папки, название, состояние и кнопка «Запустить / Остановить» всей группы; ниже строка «Доступ с других устройств» с «?» (групповая настройка приоритетнее индивидуальной). Внутри — те же квадратные блоки, что на s-apps, но без кнопки питания: серый прочерк «—». Кнопок и пунктов добавления в группу, изъятия из группы и изменения состава нет — состав меняется только перетаскиванием (в папку и из окна группы за его пределы). Запущенные и остановленные участники разделены заметной горизонтальной полоской. Высота окна — по содержимому (по числу приложений), при большом числе — прокрутка по доступной высоте. Долгое нажатие на приложение внутри группы — те же пункты, что у приложения вне группы, кроме «Запустить/Остановить» (питание общее в шапке). Закрыть — тап по фону. Индикатор группы зелёный, если запущено хотя бы одно приложение группы (не жёлтый «смешанный»), серый — если остановлены все."],
@@ -3590,7 +3590,7 @@ CMD ["python3", "app.py"]</textarea>
     offline: ["15", "Библиотека · нет сети", "Офлайн ничего не ломает: установленные приложения работают, каталог честно говорит, что недоступен, и предлагает «Повторить». Добавление по QR или из буфера продолжает работать."],
     install: ["16", "Установка · форма", "Одна кнопка и два вопроса, на которые уже даны разумные ответы: имя и порт. «Открыть после установки» включено."],
     installp: ["17", "Установка · прогресс", "Вместо бесконечной крутилки — линейный прогресс-бар по доле, «скачано 512 МБ из 1,2 ГБ · 42%» и статус фазы «скачиваю слои · 1.2 МБ/с · осталось ~3 с», кнопка «Отменить» (скрывает баннер и показывает тост «Загрузка отменена»)."],
-    create: ["18", "Новое приложение", "Форма создания: основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS) рядом с доступом; под блоком доступа — «Адрес для подключения: http(s)://192.168.1.10:<порт>» при «Всем в локальной сети» и http(s)://127.0.0.1:<порт> при «Только с этого iPhone», данные, переменные. Переключателя запуска после создания нет. Внизу формы рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт контейнер и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из каталога). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить»."],
+    create: ["18", "Новое приложение", "Форма создания: основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS) рядом с доступом; под блоком доступа — «Адрес для подключения: http(s)://192.168.1.10:<порт>» при «Всем в локальной сети» и http(s)://127.0.0.1:<порт> при «Только с этого iPhone», **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные. Переключателя запуска после создания нет. Внизу формы рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт контейнер и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из каталога). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить»."],
     sharemenu: ["19", "Поделиться · маленькое меню", "Всплывает рядом с кнопкой «Поделиться»: заголовок «Домашнее облако · рецепт · текст» и строки — «Скопировать текст» (в буфер), «Показать QR-код» (лист с QR), «Отправить текст…» (системный лист получает строку, без файла), а для приложения — «Скопировать адрес» и «Отправить адрес…» (адрес http(s)://192.168.1.10:<порт> или 127.0.0.1 с выбранным протоколом)."],
     qr: ["20", "QR-код рецепта", "Большой QR-код на светлой карточке: получатель наведёт камеру: «+» → «Сканировать QR». Только рецепт, текст, без образа. При выключенном доступе с других устройств вместо QR — «Доступ только с этого iPhone» и кнопка «Разрешить доступ с других устройств»."],
     share: ["21", "Меню «Поделиться»", "Кнопка «Поделиться» всегда активна (даже если доступ с других устройств выключен) и открывает компактное меню: «Скопировать текст», «Показать QR-код», «Отправить текст…» (системный лист iOS получает строку рецепта — только текст, без файла и образа), а у приложения ещё «Скопировать адрес» и «Отправить адрес…» с выбранным протоколом. Для контейнера без доступа в рецепте подпись «только этот iPhone»; QR в этом случае предлагает разрешить доступ. Образом не делимся, данные и пароли не передаются."],
@@ -5005,7 +5005,6 @@ CMD ["python3", "app.py"]</textarea>
       'shm-size': {label:'Размер /dev/shm, МБ', repeat:false, help:'shm-size', control:'num', val:'64'},
       'log-driver': {label:'Драйвер журнала', repeat:false, help:'log-driver', control:'cycle', cycle:['json-file','local','none'], val:'json-file'},
       'log-opt': {label:'Ротация журнала', repeat:false, help:'log-opt', control:'rot', v1:'10', v2:'3'},
-      volume: {label:'Тома', repeat:true, help:'volume', control:'text', val:'', placeholder:'имя:/путь[:ro]'},
       ports: {label:'Ещё порты', repeat:true, help:'ports', control:'text', val:'', placeholder:'8081:80[/udp]'},
       'memory-swap': {label:'Лимит swap, МБ', repeat:false, help:'memory-swap', control:'num', val:'1024'},
       'cpu-shares': {label:'Вес процессора (cpu shares)', repeat:false, help:'cpu-shares', control:'num', val:'1024'},
@@ -5028,7 +5027,7 @@ CMD ["python3", "app.py"]</textarea>
       init: {label:'Процесс-инициализатор (init)', repeat:false, help:'init', control:'switch'},
       expose: {label:'Открыть порт внутри сети', repeat:true, help:'expose', control:'text', val:'', placeholder:'8080'}
     };
-    var ADV_ORDER = ['restart','memory','cpus','user','privileged','label','shm-size','log-driver','log-opt','volume','ports','memory-swap','cpu-shares','read-only','entrypoint','hostname','workdir','add-host','dns','dns-search','dns-opt','cap-add','cap-drop','device','pids-limit','ulimit','stop-signal','stop-timeout','healthcheck','init','expose'];
+    var ADV_ORDER = ['restart','memory','cpus','user','privileged','label','shm-size','log-driver','log-opt','ports','memory-swap','cpu-shares','read-only','entrypoint','hostname','workdir','add-host','dns','dns-search','dns-opt','cap-add','cap-drop','device','pids-limit','ulimit','stop-signal','stop-timeout','healthcheck','init','expose'];
     function escAttr(v){ return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
     function advRowsEl(mode){ return document.getElementById(mode === 'create' ? 'createAdvRows' : 'advSettingsList'); }
     function advSelectEl(mode){ return document.getElementById(mode === 'create' ? 'createAdvSelect' : 'editAdvSelect'); }
@@ -5118,19 +5117,39 @@ CMD ["python3", "app.py"]</textarea>
     function advDeleteWrap(wrap){
       var list = wrap && wrap.parentElement;
       if (!list) return;
-      var mode = list.id === 'createAdvRows' ? 'create' : 'edit';
+      var isData = list.id === 'createDataRows' || list.id === 'editDataRows';
       list.removeChild(wrap);
+      if (isData){ showToast('Том удалён'); return; }
+      var mode = list.id === 'createAdvRows' ? 'create' : 'edit';
       refreshAdvOptions(mode);
       showToast('Параметр удалён');
     }
+    function dataVolList(mode){ return document.getElementById(mode === 'create' ? 'createDataRows' : 'editDataRows'); }
+    function addDataVolume(mode, value, focus){
+      var list = dataVolList(mode);
+      if (!list) return null;
+      var tmp = document.createElement('div');
+      tmp.innerHTML = '<div class="swipe-row"><button class="swipe-del" data-vol-del="1">Удалить</button><div class="row plain adv-row" data-vol-row><input class="input adv-input" value="' + escAttr(value || '') + '" placeholder="том:/путь[:ro]" autocomplete="off"></div></div>';
+      var wrap = tmp.firstElementChild;
+      list.appendChild(wrap);
+      if (focus){ var inp = wrap.querySelector('input'); if (inp) setTimeout(function(){ inp.focus(); }, 40); }
+      return wrap;
+    }
+    document.querySelectorAll('[data-vol-add]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var mode = btn.getAttribute('data-vol-add');
+        addDataVolume(mode, '', true);
+        showToast('Добавлена строка тома');
+      });
+    });
     var swipeMovedAt = 0;
-    ['createAdvRows','advSettingsList'].forEach(function(id){
+    ['createAdvRows','advSettingsList','createDataRows','editDataRows'].forEach(function(id){
       var container = document.getElementById(id);
       if (!container) return;
       var swipe = null;
       container.addEventListener('pointerdown', function(e){
         if (e.button && e.button !== 0) return;
-        if (e.target.closest && e.target.closest('button,input,select,textarea')) return;
+        if (e.target.closest && e.target.closest('button,select,textarea')) return;
         var r = e.target.closest && e.target.closest('.adv-row');
         if (!r) return;
         var wrap = r.closest('.swipe-row');
@@ -5194,7 +5213,7 @@ CMD ["python3", "app.py"]</textarea>
       });
       container.addEventListener('click', function(e){
         if (Date.now() - swipeMovedAt < 300) return;
-        var del = e.target.closest && e.target.closest('[data-adv-del]');
+        var del = e.target.closest && e.target.closest('[data-adv-del],[data-vol-del]');
         if (del){
           advDeleteWrap(del.closest('.swipe-row'));
           return;
@@ -5285,7 +5304,7 @@ CMD ["python3", "app.py"]</textarea>
         for (var pi = 1; pi < ports.length; pi++) addAdvParam(mode, 'ports', ports[pi]);
       }
       labels.forEach(function(v){ addAdvParam(mode, 'label', v); });
-      volumes.forEach(function(v){ addAdvParam(mode, 'volume', v); });
+      volumes.forEach(function(v){ addDataVolume(mode, v, false); });
       if (restart) addAdvParam(mode, 'restart', restart);
       if (memory) addAdvParam(mode, 'memory', memory);
       if (cpus) addAdvParam(mode, 'cpus', cpus);
