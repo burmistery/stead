@@ -1009,6 +1009,35 @@ public enum CatalogMerge {
         return rows
     }
 
+    /// Подставить `dockerID` локальным записям без актуального `dockerID`,
+    /// если в Docker есть ровно один контейнер с тем же уникальным именем.
+    /// Несколько локальных записей или несколько Docker-контейнеров с одинаковым
+    /// именем не сводятся: неоднозначность не должна склеивать чужие контейнеры.
+    public static func adoptingUniqueNameDockerIDs(
+        local: [LocalContainer],
+        docker: [DockerContainer]
+    ) -> [LocalContainer] {
+        var local = local
+        var claimed = Set(local.compactMap { item -> String? in
+            guard let id = item.dockerID, docker.contains(where: { $0.id == id }) else { return nil }
+            return id
+        })
+        var nameCounts: [String: Int] = [:]
+        for item in local where !item.name.isEmpty { nameCounts[item.name, default: 0] += 1 }
+        let dockerByName = Dictionary(grouping: docker.filter { !claimed.contains($0.id) }) { $0.displayName }
+        for index in local.indices {
+            let item = local[index]
+            if let id = item.dockerID, claimed.contains(id) { continue }
+            guard !item.name.isEmpty, nameCounts[item.name] == 1,
+                  let matches = dockerByName[item.name], matches.count == 1 else { continue }
+            let id = matches[0].id
+            if claimed.contains(id) { continue }
+            claimed.insert(id)
+            local[index].dockerID = id
+        }
+        return local
+    }
+
     public static func containers(
         local: [LocalContainer],
         docker: [DockerContainer],
