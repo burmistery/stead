@@ -4643,8 +4643,25 @@ final class EngineController: ObservableObject {
             } else if let image = info.image, !image.isEmpty {
                 local.imageReference = image
             }
-            if let env = info.config?.env { local.environment = env }
-            if let cmd = info.config?.cmd { local.command = cmd }
+            // Docker inspect контейнера отдаёт уже склеенный Env/Cmd: туда
+            // подмешаны значения образа (PATH, NGINX_VERSION, …), HOSTNAME
+            // движка и только потом правки пользователя. Оставляем в форме
+            // лишь то, что реально отличается от образа; без inspect образа
+            // лучше пусто, чем чужой мусор.
+            if let imageConfig = try? await dockerClient.inspectImage(name: local.imageReference) {
+                if let env = info.config?.env {
+                    local.environment = AdoptedContainerDefaults.filteredEnvironment(
+                        env,
+                        imageEnvironment: imageConfig.config.env
+                    )
+                }
+                if let cmd = info.config?.cmd {
+                    local.command = AdoptedContainerDefaults.command(
+                        cmd,
+                        imageCommand: imageConfig.config.cmd
+                    )
+                }
+            }
             if let user = info.config?.user { local.user = user }
             if let labels = info.config?.labels { local.labels = labels }
             if let memory = info.hostConfig?.memory, memory > 0 {
