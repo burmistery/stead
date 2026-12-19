@@ -119,6 +119,7 @@ struct VolumesScreen: View {
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
+        .steadScreenBackground()
             .navigationTitle(loc(rootTitle))
         .navigationBarTitleDisplayMode(.inline)
         .task { await controller.loadVolumes() }
@@ -270,6 +271,7 @@ struct VolumeFilesScreen: View {
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
+        .steadScreenBackground()
         .navigationTitle(path == "/" ? volume : (path as NSString).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

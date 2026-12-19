@@ -299,6 +299,7 @@ struct AppsScreen: View {
             }
             .scrollIndicators(.hidden)
             .safeAreaPadding(.top, 8)
+            .steadScreenBackground()
             .overlay {
                 if showPlus {
                     Color.black.opacity(0.001)

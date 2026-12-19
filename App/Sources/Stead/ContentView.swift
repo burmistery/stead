@@ -183,6 +183,7 @@ struct StorageTabScreen: View {
 
 struct SteadTabBar: View {
     @Binding var tab: SteadTab
+    @Namespace private var selectionNS
 
     var body: some View {
         HStack(spacing: 0) {
@@ -194,22 +195,31 @@ struct SteadTabBar: View {
                 } label: {
                     ZStack {
                         Color.clear
+                        if tab == item {
+                            RoundedRectangle(cornerRadius: 23, style: .continuous)
+                                .fill(
+                                    Color.dynamic(
+                                        dark: Color.white.opacity(0.14),
+                                        light: Color.white.opacity(0.74)
+                                    )
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 23, style: .continuous)
+                                        .strokeBorder(
+                                            Color.dynamic(
+                                                dark: Color.white.opacity(0.4),
+                                                light: Color.black.opacity(0.14)
+                                            ),
+                                            lineWidth: 0.9
+                                        )
+                                )
+                                .matchedGeometryEffect(id: "tabSelection", in: selectionNS)
+                        }
                         Image(systemName: item.glyph.systemName)
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(tab == item ? SteadColors.label : SteadColors.label2)
                             .frame(maxWidth: .infinity)
                             .frame(height: 46)
-                            .background(
-                                tab == item ? Color.white.opacity(0.14) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 23, style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 23, style: .continuous)
-                                    .strokeBorder(
-                                        tab == item ? Color.white.opacity(0.28) : Color.clear,
-                                        lineWidth: 0.5
-                                    )
-                            )
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
@@ -222,5 +232,6 @@ struct SteadTabBar: View {
         .padding(.horizontal, 6)
         .frame(height: 62)
         .glassPill(radius: 31)
+        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: tab)
     }
 }

@@ -79,6 +79,7 @@ struct DiagnosticsScreen: View {
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
+        .steadScreenBackground()
         .navigationTitle("Обслуживание")
         .navigationBarTitleDisplayMode(.inline)
         .task {

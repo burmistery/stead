@@ -78,7 +78,8 @@ struct EngineSettingsScreen: View {
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
-        .navigationTitle("Ядро")
+        .steadScreenBackground()
+        .navigationTitle("Docker")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { refreshSnapshotText() }
     }

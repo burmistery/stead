@@ -23,7 +23,6 @@ struct ContainerFormScreen: View {
     @State private var containerPort = ""
     @State private var environment = ""
     @State private var command = ""
-    @State private var startAfterCreate = true
     @State private var lanAccess = true
     @State private var advItems: [AdvItem] = []
     @State private var showAdvanced = false
@@ -130,6 +129,7 @@ struct ContainerFormScreen: View {
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
+        .steadScreenBackground()
         .navigationTitle(isEdit ? loc("Изменить приложение") : loc("Новое приложение"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: loadInitial)
@@ -200,18 +200,6 @@ struct ContainerFormScreen: View {
                             .keyboardType(.numberPad)
                             .steadField()
                     }
-                }
-                if !isEdit {
-                    ListDivider()
-                    Toggle(isOn: $startAfterCreate) {
-                        Text("Запустить после создания")
-                            .font(SteadFont.body)
-                            .foregroundStyle(SteadColors.label)
-                    }
-                    .tint(SteadColors.green)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .frame(minHeight: 46)
                 }
                 ListDivider()
                 HStack(spacing: 8) {
@@ -701,15 +689,36 @@ struct ContainerFormScreen: View {
         .padding(.vertical, 10)
     }
 
+    @ViewBuilder
     private var submitButton: some View {
-        Button {
-            submit()
-        } label: {
-            Text(isEdit ? loc("Сохранить") : loc("Создать"))
+        if isEdit {
+            Button {
+                submit(start: false)
+            } label: {
+                Text(loc("Сохранить"))
+            }
+            .buttonStyle(PrimaryButtonStyle(tint: submitEnabled ? SteadColors.blue : SteadColors.bg4))
+            .disabled(!submitEnabled)
+            .padding(.top, 18)
+        } else {
+            HStack(spacing: 10) {
+                Button {
+                    submit(start: false)
+                } label: {
+                    Text(loc("Создать"))
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(!submitEnabled)
+                Button {
+                    submit(start: true)
+                } label: {
+                    Text(loc("Запустить"))
+                }
+                .buttonStyle(PrimaryButtonStyle(tint: submitEnabled ? SteadColors.blue : SteadColors.bg4))
+                .disabled(!submitEnabled)
+            }
+            .padding(.top, 18)
         }
-        .buttonStyle(PrimaryButtonStyle(tint: submitEnabled ? SteadColors.blue : SteadColors.bg4))
-        .disabled(!submitEnabled)
-        .padding(.top, 18)
     }
 
     private var submitEnabled: Bool {
@@ -732,7 +741,7 @@ struct ContainerFormScreen: View {
         case .edit(let localID):
             guard let draft = controller.localContainers.first(where: { $0.id == localID }) else { return }
             self.image = draft.imageReference
-            self.humanName = AppCatalog.displayName(name: draft.name, image: draft.imageReference, labels: draft.labels)
+            self.humanName = draft.labels[AppCatalog.humanNameLabel] ?? ""
             self.environment = draft.environment.joined(separator: "\n")
             self.command = Self.joinTokens(draft.command + draft.arguments)
             self.lanAccess = draft.lanAccess
@@ -1301,7 +1310,7 @@ struct ContainerFormScreen: View {
         )
     }
 
-    private func submit() {
+    private func submit(start: Bool) {
         localError = nil
         let trimmedImage = image.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedImage.isEmpty else { return }
@@ -1311,7 +1320,9 @@ struct ContainerFormScreen: View {
             var updated = original
             var labels = settings.labels
             let cleanHuman = humanName.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !cleanHuman.isEmpty {
+            if cleanHuman.isEmpty {
+                labels.removeValue(forKey: AppCatalog.humanNameLabel)
+            } else {
                 labels[AppCatalog.humanNameLabel] = cleanHuman
             }
             updated.labels = labels
@@ -1382,10 +1393,10 @@ struct ContainerFormScreen: View {
         // Контейнер сохраняется сразу: приложение уже видно в списках, даже
         // если образ ещё скачивается. Загрузка идёт фоном.
         let imageReady = imageAvailable
-        createNow(trimmedImage, settings: settings, imageReady: imageReady)
+        createNow(trimmedImage, settings: settings, imageReady: imageReady, start: start)
     }
 
-    private func createNow(_ trimmedImage: String, settings: ParsedSettings, imageReady: Bool) {
+    private func createNow(_ trimmedImage: String, settings: ParsedSettings, imageReady: Bool, start: Bool) {
         var ports = settings.extraPorts
         if let container = Int(containerPort.trimmingCharacters(in: .whitespaces)) {
             let host = Int(hostPort.trimmingCharacters(in: .whitespaces))
@@ -1398,9 +1409,8 @@ struct ContainerFormScreen: View {
             labels[AppCatalog.humanNameLabel] = cleanHuman
         }
         let restartPolicy = ContainerRestartPolicy(mode: settings.restartMode)
-        let wasReady = controller.canOperate
         Haptics.success()
-        controller.createContainer(
+        let createArgs = (
             image: trimmedImage,
             name: dockerName,
             containerPort: containerPort,
@@ -1440,52 +1450,98 @@ struct ContainerFormScreen: View {
             exposedPorts: settings.exposedPorts,
             tty: true
         )
-        if controller.operationError != nil { return }
-        if startAfterCreate,
-           let created = controller.localContainers.first(where: { $0.name == dockerName }) {
-            startWhenReady(
-                localID: created.id,
-                triggerImmediately: !wasReady && imageReady
-            )
+        if start {
+            // Кнопка «Запустить»: создание и надёжный запуск (скачивание
+            // образа, подъём ВМ, синхронизация) — метод движка.
+            Task { @MainActor in
+                _ = await controller.createAndStartContainer(
+                    image: createArgs.image,
+                    name: createArgs.name,
+                    containerPort: createArgs.containerPort,
+                    hostPort: createArgs.hostPort,
+                    command: createArgs.command,
+                    environment: createArgs.environment,
+                    shmSizeMB: createArgs.shmSizeMB,
+                    mounts: createArgs.mounts,
+                    ports: createArgs.ports,
+                    lanAccess: createArgs.lanAccess,
+                    restartPolicy: createArgs.restartPolicy,
+                    memoryLimitMB: createArgs.memoryLimitMB,
+                    nanoCpus: createArgs.nanoCpus,
+                    user: createArgs.user,
+                    privileged: createArgs.privileged,
+                    labels: createArgs.labels,
+                    logConfig: createArgs.logConfig,
+                    entrypoint: createArgs.entrypoint,
+                    hostname: createArgs.hostname,
+                    workingDir: createArgs.workingDir,
+                    extraHosts: createArgs.extraHosts,
+                    dns: createArgs.dns,
+                    dnsSearch: createArgs.dnsSearch,
+                    dnsOptions: createArgs.dnsOptions,
+                    capAdd: createArgs.capAdd,
+                    capDrop: createArgs.capDrop,
+                    devices: createArgs.devices,
+                    readonlyRootfs: createArgs.readonlyRootfs,
+                    pidsLimit: createArgs.pidsLimit,
+                    ulimits: createArgs.ulimits,
+                    memorySwapMB: createArgs.memorySwapMB,
+                    cpuShares: createArgs.cpuShares,
+                    stopSignal: createArgs.stopSignal,
+                    stopTimeout: createArgs.stopTimeout,
+                    healthcheck: createArgs.healthcheck,
+                    initProcess: createArgs.initProcess,
+                    exposedPorts: createArgs.exposedPorts,
+                    tty: createArgs.tty
+                )
+            }
+            path.removeAll()
+            return
         }
+        controller.createContainer(
+            image: createArgs.image,
+            name: createArgs.name,
+            containerPort: createArgs.containerPort,
+            hostPort: createArgs.hostPort,
+            command: createArgs.command,
+            environment: createArgs.environment,
+            shmSizeMB: createArgs.shmSizeMB,
+            mounts: createArgs.mounts,
+            ports: createArgs.ports,
+            lanAccess: createArgs.lanAccess,
+            restartPolicy: createArgs.restartPolicy,
+            memoryLimitMB: createArgs.memoryLimitMB,
+            nanoCpus: createArgs.nanoCpus,
+            user: createArgs.user,
+            privileged: createArgs.privileged,
+            labels: createArgs.labels,
+            logConfig: createArgs.logConfig,
+            entrypoint: createArgs.entrypoint,
+            hostname: createArgs.hostname,
+            workingDir: createArgs.workingDir,
+            extraHosts: createArgs.extraHosts,
+            dns: createArgs.dns,
+            dnsSearch: createArgs.dnsSearch,
+            dnsOptions: createArgs.dnsOptions,
+            capAdd: createArgs.capAdd,
+            capDrop: createArgs.capDrop,
+            devices: createArgs.devices,
+            readonlyRootfs: createArgs.readonlyRootfs,
+            pidsLimit: createArgs.pidsLimit,
+            ulimits: createArgs.ulimits,
+            memorySwapMB: createArgs.memorySwapMB,
+            cpuShares: createArgs.cpuShares,
+            stopSignal: createArgs.stopSignal,
+            stopTimeout: createArgs.stopTimeout,
+            healthcheck: createArgs.healthcheck,
+            initProcess: createArgs.initProcess,
+            exposedPorts: createArgs.exposedPorts,
+            tty: createArgs.tty
+        )
+        if controller.operationError != nil { return }
         path.removeAll()
         if !imageReady {
             controller.downloadImage(reference: trimmedImage)
-        }
-    }
-
-    /// Переключатель «Запустить после создания»: если выключен, контейнер
-    /// остаётся остановленным. Кнопка «Создать» сама ничего не запускает.
-    private func startWhenReady(localID: String, triggerImmediately: Bool) {
-        Task { @MainActor in
-            var startRequested = false
-            if triggerImmediately,
-               let row = controller.containerRows.first(where: { $0.localID == localID }),
-               controller.canStartContainer(row) {
-                controller.startContainer(row)
-                startRequested = true
-            }
-            for _ in 0..<2400 {
-                if controller.operationError != nil { return }
-                guard let row = controller.containerRows.first(where: { $0.localID == localID }) else {
-                    try? await Task.sleep(nanoseconds: 200_000_000)
-                    continue
-                }
-                if let local = controller.localContainers.first(where: { $0.id == localID }),
-                   local.state == .failed {
-                    return
-                }
-                if row.isRunning {
-                    return
-                }
-                if !startRequested,
-                   triggerImmediately || (row.dockerID != nil && !controller.operationBusy && !controller.dockerSyncing),
-                   controller.canStartContainer(row) {
-                    controller.startContainer(row)
-                    startRequested = true
-                }
-                try? await Task.sleep(nanoseconds: 200_000_000)
-            }
         }
     }
 

@@ -13,6 +13,7 @@ struct GlyphTile: View {
     var image: String? = nil
 
     @StateObject private var icons = RemoteIconStore.shared
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let side: CGFloat = size == .sm ? 34 : (size == .lg ? 68 : 44)
@@ -37,7 +38,12 @@ struct GlyphTile: View {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.5)
             )
-            .shadow(color: .black.opacity(0.35), radius: 6, x: 0, y: 5)
+            .shadow(
+                color: .black.opacity(colorScheme == .dark ? 0.35 : 0.14),
+                radius: colorScheme == .dark ? 6 : 5,
+                x: 0,
+                y: colorScheme == .dark ? 5 : 3
+            )
             .onAppear {
                 if let image { icons.load(image) }
             }
@@ -106,16 +112,35 @@ struct GlassBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background {
-                ZStack {
+                if #available(iOS 26.0, *) {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(Color.clear)
+                        .glassEffect(
+                            .regular,
+                            in: RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        )
+                        .shadow(
+                            color: .black.opacity(dark ? 0.34 : 0.12),
+                            radius: dark ? 16 : 13,
+                            y: dark ? 9 : 7
+                        )
+                } else {
+                    legacyGlass
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var legacyGlass: some View {
+        ZStack {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(.ultraThinMaterial)
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [
-                                    Color.white.opacity(dark ? 0.16 : 0.55),
-                                    Color.white.opacity(dark ? 0.04 : 0.22),
-                                ],
+                                colors: dark
+                                    ? [Color.white.opacity(0.20), Color.white.opacity(0.05)]
+                                    : [Color.white.opacity(0.56), Color.white.opacity(0.22)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -124,7 +149,7 @@ struct GlassBackground: ViewModifier {
                         .fill(
                             RadialGradient(
                                 colors: [
-                                    Color.white.opacity(dark ? 0.22 : 0.6),
+                                    Color.white.opacity(dark ? 0.26 : 0.62),
                                     Color.clear,
                                 ],
                                 center: .topLeading,
@@ -132,25 +157,45 @@ struct GlassBackground: ViewModifier {
                                 endRadius: radius * 4.5
                             )
                         )
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(hex: 0x9ecbff).opacity(dark ? 0.10 : 0.24),
+                                    Color.clear,
+                                ],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
+                        )
+                }
+            .overlay {
+                ZStack {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(dark ? 0.66 : 0.98),
+                                    Color.white.opacity(dark ? 0.12 : 0.42),
+                                    Color.white.opacity(dark ? 0.26 : 0.64),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.9
+                        )
+                    if !dark {
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .strokeBorder(Color.black.opacity(0.07), lineWidth: 0.5)
+                    }
                 }
             }
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(dark ? 0.5 : 0.85),
-                                Color.white.opacity(dark ? 0.1 : 0.35),
-                                Color.white.opacity(dark ? 0.22 : 0.5),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 0.7
-                    )
-            }
-            .shadow(color: .black.opacity(dark ? 0.55 : 0.18), radius: 22, y: 13)
-            .shadow(color: .black.opacity(dark ? 0.25 : 0.08), radius: 6, y: 3)
+            .shadow(
+                color: .black.opacity(dark ? 0.55 : 0.13),
+                radius: dark ? 20 : 16,
+                y: dark ? 12 : 8
+            )
+            .shadow(color: .black.opacity(dark ? 0.24 : 0.05), radius: 4, y: 2)
     }
 }
 
@@ -263,7 +308,11 @@ struct SearchField: View {
             Image(systemName: Glyph.search.systemName)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(SteadColors.label2)
-            TextField(loc(placeholder), text: $text)
+            TextField(
+                "",
+                text: $text,
+                prompt: Text(loc(placeholder)).foregroundStyle(SteadColors.label2)
+            )
                 .font(.system(size: 16))
                 .foregroundStyle(SteadColors.label)
                 .textInputAutocapitalization(.never)
@@ -285,8 +334,28 @@ struct SearchField: View {
         .background(SteadColors.searchField, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5)
+                .strokeBorder(
+                    Color.dynamic(
+                        dark: Color.white.opacity(0.08),
+                        light: Color.black.opacity(0.08)
+                    ),
+                    lineWidth: 0.6
+                )
         )
+        .shadow(
+            color: Color.dynamic(dark: .clear, light: .black.opacity(0.05)),
+            radius: 5,
+            y: 2
+        )
+    }
+}
+
+extension View {
+    /// Единый фон приложения на всей площади экрана, включая область
+    /// контента и safe area (системный фон NavigationStack/ScrollView в
+    /// светлой теме даёт белые полосы поверх `SteadColors.bg`).
+    func steadScreenBackground() -> some View {
+        background(SteadColors.bg.ignoresSafeArea())
     }
 }
 

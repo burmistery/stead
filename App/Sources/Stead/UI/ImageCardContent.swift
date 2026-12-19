@@ -1,0 +1,405 @@
+import SwiftUI
+import SteadCore
+import DockerAPIKit
+
+// Карточка образа (лист из Библиотеки и экран из «Хранилища»):
+// имя → выпадающий список тегов → «Создать приложение»/«Удалить» →
+// «О образе» (по выбранному тегу) → «Описание» (markdown).
+
+struct ImageInfoCardContent: View {
+    @EnvironmentObject private var controller: EngineController
+    let repo: CatalogRepository
+    /// Ссылка, по которой открыли карточку (может содержать тег).
+    let initialReference: String
+    /// Показывать ли пару кнопок «Создать приложение»/«Удалить».
+    let showsActions: Bool
+    /// Запасной бейдж «Установлен», если `imageRows` ещё не загрузились.
+    let initialInstalled: Bool
+    let onCreate: (String) -> Void
+    var onDeleted: (() -> Void)? = nil
+    let onOpenHub: (URL) -> Void
+
+    @State private var selectedTag: String?
+    @State private var confirmDelete = false
+    @State private var deleting = false
+    @State private var actionError: String?
+
+    private var unknown: String { loc("неизвестно") }
+
+    private var initialTag: String { Self.tag(from: initialReference) ?? "latest" }
+    private var effectiveTag: String { selectedTag ?? initialTag }
+    private var selectedReference: String {
+        guard let selectedTag, !selectedTag.isEmpty else { return initialReference }
+        return "\(repo.reference):\(selectedTag)"
+    }
+
+    private var initialInfo: CatalogImageInfo? {
+        controller.catalogImageInfo[initialReference] ?? controller.catalogImageInfo[repo.reference]
+    }
+
+    private var selectedInfo: CatalogImageInfo? {
+        controller.catalogImageInfo[selectedReference]
+    }
+
+    private var tagsInfo: CatalogImageInfo? { initialInfo ?? selectedInfo }
+
+    private var tagLoading: Bool {
+        controller.catalogImageInfoLoading.contains(selectedReference)
+            || (initialInfo == nil && controller.catalogImageInfoLoading.contains(initialReference))
+    }
+
+    private var options: [String] {
+        let names = (tagsInfo?.tags ?? selectedInfo?.tags ?? []).map(\.name)
+        if names.isEmpty { return [effectiveTag] }
+        return names.contains(effectiveTag) ? names : [effectiveTag] + names
+    }
+
+    private var currentTag: CatalogImageTag? {
+        let list = tagsInfo?.tags ?? selectedInfo?.tags ?? []
+        return list.first { $0.name == effectiveTag }
+    }
+
+    private var infoForText: CatalogImageInfo? { initialInfo ?? selectedInfo }
+
+    private var descriptionText: String {
+        if let full = infoForText?.fullDescription.trimmingCharacters(in: .whitespacesAndNewlines),
+           !full.isEmpty {
+            return full
+        }
+        if let short = infoForText?.description.trimmingCharacters(in: .whitespacesAndNewlines),
+           !short.isEmpty {
+            return short
+        }
+        let short = repo.shortDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        return short.isEmpty ? "" : short
+    }
+
+    private var digestText: String {
+        if let digest = selectedInfo?.digest?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !digest.isEmpty {
+            return digest
+        }
+        if let digest = currentTag?.digest?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !digest.isEmpty {
+            return digest
+        }
+        if selectedTag == nil,
+           let digest = initialInfo?.digest?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !digest.isEmpty {
+            return digest
+        }
+        return unknown
+    }
+
+    private var sizeText: String {
+        if let size = selectedInfo?.sizeBytes, size > 0 { return SteadFormat.bytes(size) }
+        if let size = currentTag?.sizeBytes, size > 0 { return SteadFormat.bytes(size) }
+        if selectedTag == nil, let size = initialInfo?.sizeBytes, size > 0 {
+            return SteadFormat.bytes(size)
+        }
+        return unknown
+    }
+
+    private var updatedText: String {
+        let date = selectedInfo?.lastUpdated
+            ?? currentTag?.lastUpdated
+            ?? (selectedTag == nil ? initialInfo?.lastUpdated : nil)
+        guard let date else { return unknown }
+        return Self.dateFormatter.string(from: date)
+    }
+
+    private var installedRow: ImageRow? {
+        if let row = controller.imageRows.first(where: { ImageNameMatch.same($0.reference, selectedReference) }) {
+            return row
+        }
+        if selectedTag == nil {
+            return controller.imageRows.first { ImageNameMatch.same($0.reference, repo.reference) }
+        }
+        return nil
+    }
+
+    private var isInstalled: Bool {
+        installedRow != nil || (initialInstalled && selectedTag == nil)
+    }
+
+    private var inspect: DockerImageInspect? {
+        controller.imageInspectDetails[selectedReference]
+    }
+
+    private var hubURL: URL? {
+        if repo.isOfficial && !repo.name.contains("/") {
+            return URL(string: "https://hub.docker.com/_/\(repo.name)")
+        }
+        return URL(string: "https://hub.docker.com/r/\(repo.fullName)")
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd.MM.yyyy"
+        return formatter
+    }()
+
+    private static func tag(from reference: String) -> String? {
+        var clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let at = clean.firstIndex(of: "@") { clean = String(clean[..<at]) }
+        guard let slash = clean.lastIndex(of: "/") else {
+            return clean.contains(":") ? String(clean[clean.index(after: clean.lastIndex(of: ":")!)...]) : nil
+        }
+        let tail = clean[clean.index(after: slash)...]
+        guard let colon = tail.lastIndex(of: ":") else { return nil }
+        let value = String(tail[tail.index(after: colon)...])
+        return value.isEmpty ? nil : value
+    }
+
+    private func pulls(_ count: Int64) -> String {
+        if count >= 1_000_000_000 { return String(format: "%.1f млрд", Double(count) / 1_000_000_000) }
+        if count >= 1_000_000 { return String(format: "%.1f млн", Double(count) / 1_000_000) }
+        if count >= 1_000 { return String(format: "%.1f тыс.", Double(count) / 1_000) }
+        return "\(count)"
+    }
+
+    private func shortDigest(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let body = trimmed.hasPrefix("sha256:") ? String(trimmed.dropFirst(7)) : trimmed
+        return "sha256:\(body.prefix(12))…"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            PlainSectionLabel(text: "Тег")
+            tagPicker
+            if showsActions {
+                actionButtons
+            }
+            PlainSectionLabel(text: "О образе")
+            aboutCard
+            PlainSectionLabel(text: "Описание")
+            descriptionCard
+            if let hubURL {
+                Button {
+                    onOpenHub(hubURL)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: Glyph.arrowNE.systemName)
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Открыть на Docker Hub")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .padding(.top, 16)
+            }
+        }
+        .task(id: selectedReference) {
+            await controller.fetchCatalogImageInfo(reference: selectedReference)
+        }
+        .confirmationDialog("Удалить образ?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) { deleteInstalled() }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Приложения, созданные из образа, останутся. Образ можно скачать заново.")
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 14) {
+            GlyphTile(
+                glyph: AppCatalog.glyph(for: repo.reference),
+                tint: AppCatalog.tint(for: repo.reference),
+                size: .lg,
+                image: repo.reference
+            )
+            VStack(alignment: .leading, spacing: 5) {
+                Text(repo.reference)
+                    .font(.system(size: 18, weight: .bold, design: .monospaced))
+                    .foregroundStyle(SteadColors.label)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    if repo.isOfficial { tag("Официальный") }
+                    if repo.isAutomated { tag("Проверенный издатель") }
+                    if isInstalled { tag("Установлен") }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .steadCard()
+    }
+
+    private var tagPicker: some View {
+        Group {
+            if options.count <= 1 {
+                HStack(spacing: 8) {
+                    Text(effectiveTag)
+                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(SteadColors.label)
+                    Spacer()
+                    if tagLoading { ProgressView().controlSize(.small) }
+                }
+            } else {
+                Menu {
+                    ForEach(options, id: \.self) { name in
+                        Button {
+                            selectedTag = name == initialTag ? nil : name
+                        } label: {
+                            if name == effectiveTag {
+                                Label(name, systemImage: "checkmark")
+                            } else {
+                                Text(name)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text("Тег")
+                            .font(SteadFont.sub)
+                            .foregroundStyle(SteadColors.label2)
+                        Spacer(minLength: 8)
+                        Text(effectiveTag)
+                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(SteadColors.label)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(SteadColors.label3)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(minHeight: 46)
+        .steadCard()
+    }
+
+    private var actionButtons: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Button {
+                    actionError = nil
+                    onCreate(selectedReference)
+                } label: {
+                    Text("Создать приложение")
+                }
+                .buttonStyle(PrimaryButtonStyle(tint: SteadColors.blue))
+                .disabled(!controller.canLocalOperate)
+                if installedRow != nil {
+                    Button {
+                        confirmDelete = true
+                    } label: {
+                        Text(deleting ? loc("Удаляю…") : loc("Удалить"))
+                    }
+                    .buttonStyle(ImageDangerButtonStyle())
+                    .disabled(deleting || !controller.canLocalOperate || controller.operationBusy)
+                }
+            }
+            if let actionError, !actionError.isEmpty {
+                Text(loc(actionError))
+                    .font(SteadFont.caption)
+                    .foregroundStyle(SteadColors.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.top, 14)
+    }
+
+    private var aboutCard: some View {
+        VStack(spacing: 0) {
+            KeyValueRow(key: "Размер", value: sizeText)
+            ListDivider()
+            if let inspect, !inspect.diffIDs.isEmpty {
+                KeyValueRow(key: "Слоёв", value: "\(inspect.diffIDs.count)")
+                ListDivider()
+            }
+            KeyValueRow(key: "Digest", value: digestText, mono: true)
+            ListDivider()
+            KeyValueRow(
+                key: "Издатель",
+                value: repo.isOfficial ? "Docker" : (repo.namespace.isEmpty ? unknown : repo.namespace)
+            )
+            ListDivider()
+            let pullsCount = infoForText?.pullCount ?? repo.pullCount
+            KeyValueRow(key: "Загрузок", value: pullsCount > 0 ? pulls(pullsCount) : unknown)
+            ListDivider()
+            let stars = infoForText?.starCount ?? repo.starCount
+            KeyValueRow(key: "Звёзд", value: stars > 0 ? "\(stars)" : unknown)
+            ListDivider()
+            KeyValueRow(key: "Обновлён", value: updatedText)
+        }
+        .steadCard()
+    }
+
+    private var descriptionCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if tagLoading && infoForText == nil {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(loc("Загружаю описание…"))
+                        .font(SteadFont.sub)
+                        .foregroundStyle(SteadColors.label2)
+                }
+            } else if descriptionText.isEmpty {
+                Text(unknown)
+                    .font(SteadFont.body)
+                    .foregroundStyle(SteadColors.label)
+            } else {
+                MarkdownDocumentView(descriptionText)
+            }
+            if let error = controller.catalogImageInfoErrors[selectedReference],
+               !error.isEmpty, infoForText == nil {
+                Text(loc(error))
+                    .font(SteadFont.caption)
+                    .foregroundStyle(SteadColors.label2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .steadCard()
+    }
+
+    private func deleteInstalled() {
+        guard let row = installedRow else { return }
+        deleting = true
+        actionError = nil
+        Task { @MainActor in
+            let error = await controller.removeImage(reference: row.reference)
+            deleting = false
+            if let error, !error.isEmpty {
+                actionError = error
+            } else {
+                onDeleted?()
+            }
+        }
+    }
+
+    private func tag(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(SteadColors.label2)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color.primary.opacity(0.08), in: Capsule())
+    }
+}
+
+struct ImageDangerButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(SteadColors.red)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 13)
+            .background(
+                SteadColors.red.opacity(configuration.isPressed ? 0.22 : 0.14),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+    }
+}

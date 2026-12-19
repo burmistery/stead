@@ -68,6 +68,7 @@ struct RegistriesScreen: View {
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
+        .steadScreenBackground()
         .navigationTitle("Реестры и входы")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -266,6 +267,7 @@ struct RegistryFormScreen: View {
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
+        .steadScreenBackground()
         .navigationTitle(existing == nil ? "Новый реестр" : "Реестр")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: loadInitial)

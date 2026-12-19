@@ -296,6 +296,7 @@ struct CloneGroupScreen: View {
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
+        .steadScreenBackground()
         .navigationTitle("Копия группы")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -391,6 +392,7 @@ struct CloneContainerScreen: View {
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
+        .steadScreenBackground()
         .navigationTitle("Копия приложения")
         .navigationBarTitleDisplayMode(.inline)
     }

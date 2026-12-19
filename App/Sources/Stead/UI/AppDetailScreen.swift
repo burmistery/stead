@@ -51,6 +51,7 @@ struct AppDetailScreen: View {
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
+        .steadScreenBackground()
         .navigationTitle(item.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $browser) { target in

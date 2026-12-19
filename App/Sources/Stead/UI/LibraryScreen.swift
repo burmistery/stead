@@ -91,9 +91,27 @@ struct LibraryScreen: View {
         allCachedRepositories
     }
 
+    /// Локальные частичные совпадения по уже известным репозиториям каталога:
+    /// Docker Hub API по запросу вроде `it-` возвращает 0, но совпадение по
+    /// подстроке должно работать (без опечаток).
+    private var localPartialMatches: [CatalogRepository] {
+        guard !needle.isEmpty else { return [] }
+        return allCachedRepositories.filter { repo in
+            repo.reference.lowercased().contains(needle)
+                || repo.shortDescription.lowercased().contains(needle)
+        }
+    }
+
     private var searchRepositories: [CatalogRepository] {
-        guard searchResultsMatchQuery else { return [] }
-        return sortedRepositories(controller.catalogSearchResults.filter(isDockerImage))
+        let api = searchResultsMatchQuery ? controller.catalogSearchResults.filter(isDockerImage) : []
+        var seen = Set<String>()
+        var merged: [CatalogRepository] = []
+        for repo in api + localPartialMatches {
+            if seen.insert(ImageNameMatch.normalize(repo.reference)).inserted {
+                merged.append(repo)
+            }
+        }
+        return sortedRepositories(merged)
     }
 
     private var displayedHub: [CatalogRepository] {
@@ -226,6 +244,7 @@ struct LibraryScreen: View {
                 .padding(.bottom, 132)
             }
             .scrollIndicators(.hidden)
+            .steadScreenBackground()
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 // Следующая страница грузится только когда пользователь докрутил
                 // до низа; после добавления страницы список становится выше,
@@ -289,7 +308,7 @@ struct LibraryScreen: View {
                     onCreate: { target in
                         selectedRepo = nil
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            path.append(.create(image: target.reference, name: ""))
+                            path.append(.create(image: target, name: ""))
                         }
                     },
                     onOpenHub: { url in sheetBrowser = BrowserTarget(url: url) }
@@ -353,7 +372,11 @@ struct LibraryScreen: View {
                 Image(systemName: Glyph.search.systemName)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(SteadColors.label2)
-                TextField("Поиск в библиотеке", text: $query)
+                TextField(
+                    "",
+                    text: $query,
+                    prompt: Text("Поиск в библиотеке").foregroundStyle(SteadColors.label2)
+                )
                     .font(.system(size: 16))
                     .foregroundStyle(SteadColors.label)
                     .textInputAutocapitalization(.never)
@@ -377,7 +400,15 @@ struct LibraryScreen: View {
             .background(SteadColors.searchField, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5)
+                    .strokeBorder(
+                        Color.dynamic(dark: Color.white.opacity(0.08), light: Color.black.opacity(0.08)),
+                        lineWidth: 0.6
+                    )
+            )
+            .shadow(
+                color: Color.dynamic(dark: .clear, light: .black.opacity(0.05)),
+                radius: 5,
+                y: 2
             )
             if isSearchMode {
                 Button("Отмена") {
@@ -720,7 +751,7 @@ struct LibraryScreen: View {
 
     private func catalogCard(_ repo: CatalogRepository) -> some View {
         let have = installed.contains { ImageNameMatch.same($0.reference, repo.reference) }
-        let title = repo.reference
+        let title = AppCatalog.nativeName(for: repo.reference)
         return HStack(spacing: 12) {
             GlyphTile(glyph: AppCatalog.glyph(for: repo.reference), tint: AppCatalog.tint(for: repo.reference), image: repo.reference)
             VStack(alignment: .leading, spacing: 3) {
@@ -729,6 +760,11 @@ struct LibraryScreen: View {
                     .foregroundStyle(SteadColors.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+                Text(repo.reference)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(SteadColors.label3)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 if !repo.shortDescription.isEmpty {
                     Text(repo.shortDescription)
                         .font(.system(size: 13))
@@ -754,7 +790,7 @@ struct LibraryScreen: View {
     }
 
     private func installedCard(_ row: ImageRow) -> some View {
-        let title = row.reference
+        let title = AppCatalog.nativeName(for: row.reference)
         return HStack(spacing: 12) {
             Button {
                 path.append(.imageDetail(row.reference))
@@ -767,7 +803,12 @@ struct LibraryScreen: View {
                             .foregroundStyle(SteadColors.label)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
-                        Text(loc("Установлен · %@", SteadFormat.bytes(row.sizeBytes)))
+                        Text(row.reference)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(SteadColors.label3)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Text(loc("Установлен"))
                             .font(.system(size: 13))
                             .foregroundStyle(SteadColors.label2)
                             .lineLimit(1)
@@ -822,24 +863,7 @@ struct ImageDetailScreen: View {
     @EnvironmentObject private var controller: EngineController
     let reference: String
     @Binding var path: [AppRoute]
-    @State private var confirmDelete = false
-    @State private var actionError: String?
-
-    private var row: ImageRow? {
-        controller.imageRows.first { ImageNameMatch.same($0.reference, reference) }
-    }
-
-    private var inspect: DockerImageInspect? {
-        controller.imageInspectDetails[reference]
-    }
-
-    private var info: CatalogImageInfo? {
-        controller.catalogImageInfo[reference]
-    }
-
-    private var infoLoading: Bool {
-        controller.catalogImageInfoLoading.contains(reference)
-    }
+    @State private var hubBrowser: BrowserTarget?
 
     private var catalogRepo: CatalogRepository {
         var name = reference.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -861,258 +885,35 @@ struct ImageDetailScreen: View {
         )
     }
 
-    private var unknown: String { loc("неизвестно") }
-
-    private var descriptionText: String {
-        if let full = info?.fullDescription.trimmingCharacters(in: .whitespacesAndNewlines),
-           !full.isEmpty {
-            return full
-        }
-        if let short = info?.description.trimmingCharacters(in: .whitespacesAndNewlines),
-           !short.isEmpty {
-            return short
-        }
-        if let cached = controller.catalogRepositories.values.flatMap({ $0 }).first(where: {
-            ImageNameMatch.same($0.reference, reference)
-        })?.shortDescription.trimmingCharacters(in: .whitespacesAndNewlines),
-           !cached.isEmpty {
-            return cached
-        }
-        return unknown
-    }
-
-    private var infoDigestText: String {
-        if let digest = info?.digest?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !digest.isEmpty {
-            return digest
-        }
-        if let row {
-            return "sha256:\(shortDigest(row.digest))…"
-        }
-        return unknown
-    }
-
-    private var infoSizeText: String {
-        if let size = info?.sizeBytes, size > 0 { return SteadFormat.bytes(size) }
-        if let row { return SteadFormat.bytes(row.sizeBytes) }
-        return unknown
-    }
-
-    private var infoUpdatedText: String {
-        guard let date = info?.lastUpdated else { return unknown }
-        return Self.dateFormatter.string(from: date)
-    }
-
-    private var infoPublisherText: String {
-        if catalogRepo.isOfficial { return "library" }
-        let namespace = catalogRepo.namespace
-        return namespace.isEmpty ? unknown : namespace
-    }
-
-    private func pullsText(_ count: Int64) -> String {
-        if count >= 1_000_000_000 { return String(format: "%.1f млрд", Double(count) / 1_000_000_000) }
-        if count >= 1_000_000 { return String(format: "%.1f млн", Double(count) / 1_000_000) }
-        if count >= 1_000 { return String(format: "%.1f тыс.", Double(count) / 1_000) }
-        return "\(count)"
-    }
-
-    private func tagDateText(_ tag: CatalogImageTag) -> String? {
-        guard let date = tag.lastUpdated else { return nil }
-        return Self.dateFormatter.string(from: date)
-    }
-
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "dd.MM.yyyy"
-        return formatter
-    }()
-
-    /// Отпечаток без повторного префикса: Docker отдаёт `sha256:<hex>`,
-    /// показываем 12 hex-символов после одного `sha256:`.
-    private func shortDigest(_ raw: String) -> String {
-        let body = raw.hasPrefix("sha256:") ? String(raw.dropFirst(7)) : raw
-        return String(body.prefix(12))
-    }
-
-    private func shortDigestText(_ raw: String) -> String? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        return "sha256:\(shortDigest(trimmed))…"
-    }
-
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 14) {
-                        GlyphTile(glyph: AppCatalog.glyph(for: reference), tint: AppCatalog.tint(for: reference), size: .lg, image: reference)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(reference)
-                                .font(.system(size: 18, weight: .bold, design: .monospaced))
-                                .foregroundStyle(SteadColors.label)
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.7)
-                            if let row {
-                                Text(loc("Образ · %@", SteadFormat.bytes(row.sizeBytes)))
-                                    .font(SteadFont.sub)
-                                    .foregroundStyle(SteadColors.label2)
-                            }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .steadCard()
-                .padding(.top, 12)
-
-                PlainSectionLabel(text: "О образе")
-                VStack(spacing: 0) {
-                    KeyValueRow(key: "Размер", value: infoSizeText)
-                    ListDivider()
-                    if let inspect, !inspect.diffIDs.isEmpty {
-                        KeyValueRow(key: "Слоёв", value: "\(inspect.diffIDs.count)")
-                        ListDivider()
-                    }
-                    KeyValueRow(key: "Digest", value: infoDigestText, mono: true)
-                    ListDivider()
-                    KeyValueRow(key: "Издатель", value: infoPublisherText)
-                    ListDivider()
-                    KeyValueRow(key: "Загрузок", value: (info?.pullCount ?? 0) > 0 ? pullsText(info?.pullCount ?? 0) : unknown)
-                    ListDivider()
-                    KeyValueRow(key: "Звёзд", value: (info?.starCount ?? 0) > 0 ? "\(info?.starCount ?? 0)" : unknown)
-                    ListDivider()
-                    KeyValueRow(key: "Обновлён", value: infoUpdatedText)
-                    if let row, !row.inStore {
-                        ListDivider()
-                        KeyValueRow(key: "На iPhone", value: "нет")
-                    }
-                }
-                .steadCard()
-
-                PlainSectionLabel(text: "Описание")
-                VStack(alignment: .leading, spacing: 8) {
-                    if infoLoading && info == nil {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text("Загружаю описание…")
-                                .font(SteadFont.sub)
-                                .foregroundStyle(SteadColors.label2)
-                        }
-                    } else {
-                        Text(descriptionText)
-                            .font(SteadFont.body)
-                            .foregroundStyle(SteadColors.label)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .steadCard()
-
-                let tags = info?.tags ?? []
-                if !tags.isEmpty {
-                    PlainSectionLabel(text: info?.tagCount.map { loc("Теги · всего %d", $0) } ?? "Теги")
-                    VStack(spacing: 0) {
-                        ForEach(Array(tags.prefix(12).enumerated()), id: \.offset) { index, tag in
-                            HStack(alignment: .top, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(tag.name)
-                                        .font(SteadFont.mono)
-                                        .foregroundStyle(SteadColors.label)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.75)
-                                    let details = [tagDateText(tag), tag.digest.flatMap(shortDigestText)]
-                                        .compactMap { $0 }
-                                    if !details.isEmpty {
-                                        Text(details.joined(separator: " · "))
-                                            .font(SteadFont.small)
-                                            .foregroundStyle(SteadColors.label3)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.7)
-                                    }
-                                }
-                                Spacer(minLength: 8)
-                                Text(tag.sizeBytes.flatMap { $0 > 0 ? SteadFormat.bytes($0) : nil } ?? unknown)
-                                    .font(SteadFont.caption)
-                                    .foregroundStyle(SteadColors.label2)
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 11)
-                            if index < min(tags.count, 12) - 1 {
-                                ListDivider()
-                            }
-                        }
-                    }
-                    .steadCard()
-                }
-
-                if let error = controller.imageInspectError, !error.isEmpty, inspect == nil {
-                    Text(error)
-                        .font(SteadFont.caption)
-                        .foregroundStyle(SteadColors.label2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 8)
-                }
-
-                Button("Создать приложение") {
-                    path.append(.create(image: reference, name: ""))
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(!controller.canLocalOperate || row == nil)
-                .padding(.top, 18)
-
-                if let actionError, !actionError.isEmpty {
-                    Text(loc(actionError))
-                        .font(SteadFont.caption)
-                        .foregroundStyle(SteadColors.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 8)
-                }
-
-                if row != nil {
-                    Button(role: .destructive) {
-                        confirmDelete = true
-                    } label: {
-                        Text("Удалить образ")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(SteadColors.red)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
-                    }
-                    .disabled(!controller.canLocalOperate || controller.operationBusy)
-                    .steadCard()
-                    .padding(.top, 10)
-                }
-            }
+            ImageInfoCardContent(
+                repo: catalogRepo,
+                initialReference: reference,
+                showsActions: true,
+                initialInstalled: true,
+                onCreate: { target in
+                    path.append(.create(image: target, name: ""))
+                },
+                onDeleted: {
+                    if !path.isEmpty { path.removeLast() }
+                },
+                onOpenHub: { url in hubBrowser = BrowserTarget(url: url) }
+            )
             .padding(.horizontal, SteadMetrics.screenPadding)
+            .padding(.top, 12)
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
+        .steadScreenBackground()
         .navigationTitle("Образ")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            guard inspect == nil, controller.canOperate else { return }
+            guard controller.imageInspectDetails[reference] == nil, controller.canOperate else { return }
             await controller.inspectImage(reference)
         }
-        .task(id: reference) {
-            await controller.fetchCatalogImageInfo(reference: reference)
-        }
-        .confirmationDialog("Удалить образ?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) {
-                Task {
-                    if let error = await controller.removeImage(reference: reference), !error.isEmpty {
-                        actionError = error
-                    } else if !path.isEmpty {
-                        path.removeLast()
-                    }
-                }
-            }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Приложения, созданные из образа, останутся. Образ можно скачать заново.")
+        .sheet(item: $hubBrowser) { target in
+            SafariSheet(url: target.url).ignoresSafeArea()
         }
     }
 }
@@ -1123,7 +924,7 @@ struct ImageDetailScreen: View {
 struct CatalogImageSheet: View {
     let repo: CatalogRepository
     let installed: Bool
-    let onCreate: (CatalogRepository) -> Void
+    let onCreate: (String) -> Void
     let onOpenHub: (URL) -> Void
     /// Полное имя образа для карточки контейнера (например `nginx:latest`);
     /// если не задано — `repo.reference` из каталога.
@@ -1131,248 +932,28 @@ struct CatalogImageSheet: View {
     var allowsCreate: Bool = true
 
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var controller: EngineController
 
-    private var displayReference: String {
+    private var initialReference: String {
         titleReference ?? repo.reference
-    }
-
-    private var fetchReference: String {
-        titleReference ?? repo.reference
-    }
-
-    private var info: CatalogImageInfo? {
-        controller.catalogImageInfo[fetchReference]
-    }
-
-    private var infoLoading: Bool {
-        controller.catalogImageInfoLoading.contains(fetchReference)
-    }
-
-    private var infoError: String? {
-        controller.catalogImageInfoErrors[fetchReference]
-    }
-
-    private var unknown: String { loc("неизвестно") }
-
-    private var descriptionText: String {
-        if let full = info?.fullDescription.trimmingCharacters(in: .whitespacesAndNewlines),
-           !full.isEmpty {
-            return full
-        }
-        if let short = info?.description.trimmingCharacters(in: .whitespacesAndNewlines),
-           !short.isEmpty {
-            return short
-        }
-        let short = repo.shortDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-        return short.isEmpty ? unknown : short
-    }
-
-    private var digestText: String {
-        if let digest = info?.digest?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !digest.isEmpty {
-            return digest
-        }
-        return unknown
-    }
-
-    private var sizeText: String {
-        if let size = info?.sizeBytes, size > 0 {
-            return SteadFormat.bytes(size)
-        }
-        return unknown
-    }
-
-    private var updatedText: String {
-        guard let date = info?.lastUpdated else { return unknown }
-        return Self.dateFormatter.string(from: date)
-    }
-
-    private func tagUpdatedText(_ tag: CatalogImageTag) -> String? {
-        guard let date = tag.lastUpdated else { return nil }
-        return Self.dateFormatter.string(from: date)
-    }
-
-    private func shortDigest(_ raw: String) -> String? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let body = trimmed.hasPrefix("sha256:") ? String(trimmed.dropFirst(7)) : trimmed
-        return "sha256:\(body.prefix(12))…"
-    }
-
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "dd.MM.yyyy"
-        return formatter
-    }()
-
-    private func issueText(_ value: String?) -> String {
-        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !trimmed.isEmpty else { return unknown }
-        return trimmed
-    }
-
-    private var hubURL: URL? {
-        if repo.isOfficial && !repo.name.contains("/") {
-            return URL(string: "https://hub.docker.com/_/\(repo.name)")
-        }
-        return URL(string: "https://hub.docker.com/r/\(repo.fullName)")
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top, spacing: 14) {
-                        GlyphTile(glyph: AppCatalog.glyph(for: displayReference), tint: AppCatalog.tint(for: displayReference), size: .lg, image: displayReference)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(displayReference)
-                                .font(.system(size: 18, weight: .bold, design: .monospaced))
-                                .foregroundStyle(SteadColors.label)
-                                .textSelection(.enabled)
-                            HStack(spacing: 6) {
-                                if repo.isOfficial {
-                                    tag("Официальный")
-                                }
-                                if repo.isAutomated {
-                                    tag("Проверенный издатель")
-                                }
-                                if installed {
-                                    tag("Установлен")
-                                }
-                            }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
-                    .steadCard()
-
-                    PlainSectionLabel(text: "Описание")
-                    VStack(alignment: .leading, spacing: 10) {
-                        if infoLoading && info == nil {
-                            HStack(spacing: 8) {
-                                ProgressView().controlSize(.small)
-                                Text("Загружаю описание…")
-                                    .font(SteadFont.caption)
-                                    .foregroundStyle(SteadColors.label2)
-                            }
-                        }
-                        Text(descriptionText)
-                            .font(SteadFont.body)
-                            .foregroundStyle(SteadColors.label)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                        if let error = infoError, !error.isEmpty, info == nil {
-                            Text(loc(error))
-                                .font(SteadFont.caption)
-                                .foregroundStyle(SteadColors.label2)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .padding(16)
-                    .steadCard()
-
-                    PlainSectionLabel(text: "Теги")
-                    if let tags = info?.tags, !tags.isEmpty {
-                        VStack(spacing: 0) {
-                            ForEach(Array(tags.enumerated()), id: \.offset) { index, tag in
-                                HStack(alignment: .top, spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(tag.name)
-                                            .font(SteadFont.mono)
-                                            .foregroundStyle(SteadColors.label)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.75)
-                                        let details = [tagUpdatedText(tag), tag.digest.flatMap(shortDigest)]
-                                            .compactMap { $0 }
-                                        if !details.isEmpty {
-                                            Text(details.joined(separator: " · "))
-                                                .font(SteadFont.small)
-                                                .foregroundStyle(SteadColors.label3)
-                                                .lineLimit(1)
-                                                .minimumScaleFactor(0.7)
-                                        }
-                                    }
-                                    Spacer(minLength: 8)
-                                    Text(tag.sizeBytes.flatMap { $0 > 0 ? SteadFormat.bytes($0) : nil } ?? unknown)
-                                        .font(SteadFont.caption)
-                                        .foregroundStyle(SteadColors.label2)
-                                        .lineLimit(1)
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 11)
-                                if index < tags.count - 1 {
-                                    ListDivider()
-                                }
-                            }
-                        }
-                        .steadCard()
-                        if let total = info?.tagCount, total > 0 {
-                            Text(loc("Всего тегов: %d", total))
-                                .font(SteadFont.small)
-                                .foregroundStyle(SteadColors.label3)
-                                .padding(.top, 8)
-                                .padding(.horizontal, 4)
-                        }
-                    } else {
-                        Text(infoLoading && info == nil ? loc("Загружаю теги…") : unknown)
-                            .font(SteadFont.body)
-                            .foregroundStyle(SteadColors.label)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(16)
-                            .steadCard()
-                    }
-
-                    PlainSectionLabel(text: "Образ")
-                    VStack(spacing: 0) {
-                        KeyValueRow(key: "Загрузок", value: (info?.pullCount ?? repo.pullCount) > 0 ? pulls(info?.pullCount ?? repo.pullCount) : unknown)
-                        ListDivider()
-                        KeyValueRow(key: "Звёзд", value: (info?.starCount ?? repo.starCount) > 0 ? "\(info?.starCount ?? repo.starCount)" : unknown)
-                        ListDivider()
-                        KeyValueRow(key: "Издатель", value: repo.isOfficial ? "Docker" : issueText(repo.namespace.isEmpty ? nil : repo.namespace))
-                        ListDivider()
-                        KeyValueRow(key: "Digest", value: digestText, mono: true)
-                        ListDivider()
-                        KeyValueRow(key: "Размер", value: sizeText)
-                        ListDivider()
-                        KeyValueRow(key: "Обновлён", value: updatedText)
-                    }
-                    .steadCard()
-
-                    if allowsCreate {
-                        Button {
-                            onCreate(repo)
-                        } label: {
-                            Text("Создать приложение")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(PrimaryButtonStyle(tint: SteadColors.blue))
-                        .padding(.top, 20)
-                    }
-
-                    if let hubURL {
-                        Button {
-                            onOpenHub(hubURL)
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: Glyph.arrowNE.systemName)
-                                    .font(.system(size: 13, weight: .semibold))
-                                Text("Открыть на Docker Hub")
-                                    .font(.system(size: 15, weight: .semibold))
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(SecondaryButtonStyle())
-                        .padding(.top, 10)
-                    }
-                }
+                ImageInfoCardContent(
+                    repo: repo,
+                    initialReference: initialReference,
+                    showsActions: allowsCreate,
+                    initialInstalled: installed,
+                    onCreate: onCreate,
+                    onOpenHub: onOpenHub
+                )
                 .padding(.horizontal, SteadMetrics.screenPadding)
                 .padding(.top, 12)
                 .padding(.bottom, 28)
             }
             .scrollIndicators(.hidden)
-            .background(SteadColors.bg)
+            .background(SteadColors.bg.ignoresSafeArea())
             .navigationTitle("Образ")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1380,25 +961,6 @@ struct CatalogImageSheet: View {
                     Button("Закрыть") { dismiss() }
                 }
             }
-            .task(id: fetchReference) {
-                await controller.fetchCatalogImageInfo(reference: fetchReference)
-            }
         }
-    }
-
-    private func tag(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11.5, weight: .semibold))
-            .foregroundStyle(SteadColors.label2)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Color.white.opacity(0.1), in: Capsule())
-    }
-
-    private func pulls(_ count: Int64) -> String {
-        if count >= 1_000_000_000 { return String(format: "%.1f млрд", Double(count) / 1_000_000_000) }
-        if count >= 1_000_000 { return String(format: "%.1f млн", Double(count) / 1_000_000) }
-        if count >= 1_000 { return String(format: "%.1f тыс.", Double(count) / 1_000) }
-        return "\(count)"
     }
 }

@@ -413,10 +413,28 @@ enum AppCatalog {
            !isBuiltInName(custom, for: image) {
             return custom
         }
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanName.isEmpty, !isBuiltInName(cleanName, for: image) {
+            return cleanName
+        }
         let trimmedImage = image.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedImage.isEmpty { return trimmedImage }
-        if !name.isEmpty { return name }
-        return image
+        if !trimmedImage.isEmpty { return nativeName(for: trimmedImage) }
+        return cleanName.isEmpty ? image : cleanName
+    }
+
+    /// Родное имя приложения из ссылки на образ: без registry/namespace,
+    /// тега и digest (`corentinth/it-tools:latest` → `it-tools`).
+    static func nativeName(for image: String) -> String {
+        var cleaned = image.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let at = cleaned.firstIndex(of: "@") {
+            cleaned = String(cleaned[..<at])
+        }
+        let parts = cleaned.split(separator: "/").map(String.init)
+        var name = parts.first == "library" && parts.count > 1 ? parts[1] : (parts.last ?? cleaned)
+        if let colon = name.lastIndex(of: ":"), name[..<colon].contains("/") == false {
+            name = String(name[..<colon])
+        }
+        return name.isEmpty ? cleaned : name
     }
 
     static func glyph(for image: String) -> Glyph {
