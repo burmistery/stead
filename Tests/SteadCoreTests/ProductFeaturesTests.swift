@@ -894,6 +894,60 @@ final class DockerHubCatalogTests: XCTestCase {
         let saved = await client.readCache()
         XCTAssertEqual(saved?.categories.map(\.id), ["web-servers", "ai-ml"])
     }
+
+    func testImageInfoRepoTagReturnsSelectedTagDetailsAndTagsList() async throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("stead-catalog-tag-\\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let repoURL = "https://hub.docker.com/v2/repositories/library/nginx/"
+        let tagsURL = DockerHubCatalog.repositoryTagsURL(owner: "library", name: "nginx")
+        let tag127URL = DockerHubCatalog.repositoryTagURL(owner: "library", name: "nginx", tag: "1.27")
+        let repoJSON = Data("""
+        {"name":"nginx","namespace":"library","description":"Official build of Nginx.",
+         "full_description":"# Nginx","pull_count":13743569149,"star_count":21451,
+         "last_updated":"2026-12-14T19:52:22Z","is_automated":false}
+        """.utf8)
+        let tagsJSON = Data("""
+        {"count":1465,"results":[
+          {"name":"latest","digest":"sha256:8b8128748339583ca951af03dfe02a9a4d7363f61a216226fc28030731a5a61f",
+           "full_size":22548366,
+           "images":[{"architecture":"arm64","os":"linux","size":23576837}],
+           "last_updated":"2026-02-13T00:25:19Z"},
+          {"name":"1.27","digest":"sha256:80e849af5c4451783be37d205560e6f731b34db6e2c01b69961dd874f29f56e8",
+           "full_size":76194761,
+           "images":[{"architecture":"arm64","os":"linux","size":80123456}],
+           "last_updated":"2025-12-01T10:00:00Z"}
+        ]}
+        """.utf8)
+        let tag127JSON = Data("""
+        {"name":"1.27","digest":"sha256:80e849af5c4451783be37d205560e6f731b34db6e2c01b69961dd874f29f56e8",
+         "full_size":76194761,
+         "images":[{"architecture":"arm64","os":"linux","size":80123456}],
+         "last_updated":"2025-12-01T10:00:00Z"}
+        """.utf8)
+        let http = FakeHTTP(payload: repoJSON)
+        http.responder = { url in
+            if url == repoURL { return repoJSON }
+            if url == tagsURL { return tagsJSON }
+            if url == tag127URL { return tag127JSON }
+            return nil
+        }
+        let client = DockerHubCatalogClient(cacheURL: DockerHubCatalog.cacheFileURL(root: temp), http: http)
+
+        let result = await client.imageInfo(reference: "nginx:1.27")
+        let info = try XCTUnwrap(result.info)
+        XCTAssertEqual(info.reference, "nginx:1.27")
+        XCTAssertEqual(info.tags.map(\.name), ["1.27", "latest"])
+        XCTAssertEqual(info.digest, "sha256:80e849af5c4451783be37d205560e6f731b34db6e2c01b69961dd874f29f56e8")
+        XCTAssertEqual(info.sizeBytes, 80_123_456)
+        let selectedDate = try XCTUnwrap(info.tags.first?.lastUpdated)
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        let expectedDate = try XCTUnwrap(formatter.date(from: "2025-12-01T10:00:00Z"))
+        XCTAssertEqual(selectedDate, expectedDate)
+        XCTAssertEqual(info.lastUpdated, expectedDate, "обновлён берётся у выбранного тега, а не у репозитория")
+        XCTAssertNotEqual(info.lastUpdated, formatter.date(from: "2026-12-14T19:52:22Z"))
+        XCTAssertEqual(http.calls.count, 3)
+    }
 }
 
 final class GroupCatalogMergeTests: XCTestCase {

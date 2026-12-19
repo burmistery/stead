@@ -3740,6 +3740,206 @@ final class EngineController: ObservableObject {
         }
     }
 
+    /// Создать контейнер и сразу довести его до `running`: скачать образ,
+    /// если его нет, при выключенной ВМ поднять движок, дождаться
+    /// синхронизации с Docker и запустить контейнер. `nil` — успех, иначе
+    /// текст ошибки (он же устанавливается в `operationError`).
+    @discardableResult
+    func createAndStartContainer(
+        image rawImage: String,
+        name rawName: String,
+        containerPort rawContainerPort: String,
+        hostPort rawHostPort: String,
+        command rawCommand: String,
+        arguments rawArguments: String = "",
+        environment rawEnvironment: String = "",
+        shmSizeMB rawShmSizeMB: String = "",
+        mounts: [ContainerMount] = [],
+        ports rawPorts: [PortMapping] = [],
+        lanAccess: Bool = false,
+        restartPolicy: ContainerRestartPolicy = ContainerRestartPolicy(),
+        memoryLimitMB: Int? = nil,
+        nanoCpus: Int64? = nil,
+        user rawUser: String = "",
+        privileged: Bool = false,
+        labels: [String: String] = [:],
+        groupID: String? = nil,
+        logConfig: ContainerLogConfig = ContainerLogConfig(),
+        entrypoint rawEntrypoint: String = "",
+        hostname rawHostname: String = "",
+        workingDir rawWorkingDir: String = "",
+        extraHosts rawExtraHosts: [String] = [],
+        dns rawDns: [String] = [],
+        dnsSearch rawDnsSearch: [String] = [],
+        dnsOptions rawDnsOptions: [String] = [],
+        capAdd rawCapAdd: [String] = [],
+        capDrop rawCapDrop: [String] = [],
+        devices rawDevices: [ContainerDevice] = [],
+        readonlyRootfs: Bool = false,
+        pidsLimit: Int? = nil,
+        ulimits rawUlimits: [ContainerUlimit] = [],
+        memorySwapMB: Int? = nil,
+        cpuShares: Int? = nil,
+        stopSignal rawStopSignal: String = "",
+        stopTimeout: Int? = nil,
+        healthcheck rawHealthcheck: ContainerHealthcheck? = nil,
+        initProcess: Bool = false,
+        exposedPorts rawExposedPorts: [PortMapping] = [],
+        tty: Bool = false,
+        ipcMode rawIpcMode: String = "",
+        pidMode rawPidMode: String = "",
+        networkMode rawNetworkMode: String = ""
+    ) async -> String? {
+        guard canLocalOperate else { return "Дождитесь завершения текущей операции" }
+        let beforeIDs = Set(localContainers.map(\.id))
+        let trimmedName = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        createContainer(
+            image: rawImage,
+            name: rawName,
+            containerPort: rawContainerPort,
+            hostPort: rawHostPort,
+            command: rawCommand,
+            arguments: rawArguments,
+            environment: rawEnvironment,
+            shmSizeMB: rawShmSizeMB,
+            mounts: mounts,
+            ports: rawPorts,
+            lanAccess: lanAccess,
+            restartPolicy: restartPolicy,
+            memoryLimitMB: memoryLimitMB,
+            nanoCpus: nanoCpus,
+            user: rawUser,
+            privileged: privileged,
+            labels: labels,
+            groupID: groupID,
+            logConfig: logConfig,
+            entrypoint: rawEntrypoint,
+            hostname: rawHostname,
+            workingDir: rawWorkingDir,
+            extraHosts: rawExtraHosts,
+            dns: rawDns,
+            dnsSearch: rawDnsSearch,
+            dnsOptions: rawDnsOptions,
+            capAdd: rawCapAdd,
+            capDrop: rawCapDrop,
+            devices: rawDevices,
+            readonlyRootfs: readonlyRootfs,
+            pidsLimit: pidsLimit,
+            ulimits: rawUlimits,
+            memorySwapMB: memorySwapMB,
+            cpuShares: cpuShares,
+            stopSignal: rawStopSignal,
+            stopTimeout: stopTimeout,
+            healthcheck: rawHealthcheck,
+            initProcess: initProcess,
+            exposedPorts: rawExposedPorts,
+            tty: tty,
+            ipcMode: rawIpcMode,
+            pidMode: rawPidMode,
+            networkMode: rawNetworkMode
+        )
+        if let error = operationError { return error }
+        let created: LocalContainer?
+        if let added = localContainers.first(where: { !beforeIDs.contains($0.id) }) {
+            created = added
+        } else if !trimmedName.isEmpty,
+                  let named = localContainers.first(where: { $0.name == trimmedName }) {
+            created = named
+        } else {
+            created = nil
+        }
+        guard let created else {
+            let message = "Контейнер не создан"
+            operationError = message
+            log.error("контейнеры", message)
+            refreshLog()
+            return message
+        }
+        return await startContainerAfterCreate(localID: created.id)
+    }
+
+    /// Довести только что созданный контейнер до запуска: дождаться
+    /// синхронизации/скачивания, если их запустил `createContainer`, скачать
+    /// образ при выключенной ВМ и выполнить обычный `startContainer`
+    /// (он поднимает ВМ и ставит запуск в очередь `pendingStartContainerID`).
+    private func startContainerAfterCreate(localID: String) async -> String? {
+        let log = self.log
+        let deadline = Date().addingTimeInterval(EngineRunner.coldTimeout + 600)
+
+        func sleepStep() async -> Bool {
+            if Task.isCancelled { return false }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            return !Task.isCancelled
+        }
+
+        func failure(_ message: String) -> String? {
+            operationError = message
+            log.error("контейнеры", "запуск после создания не выполнен: \(message)")
+            refreshLog()
+            return message
+        }
+
+        let initialRow = containerRows.first(where: { $0.localID == localID })
+        let initialLocal = localContainers.first(where: { $0.id == localID })
+        var imageTried = initialRow?.dockerID != nil
+            || imageRows.contains { ImageNameMatch.same($0.reference, initialLocal?.imageReference ?? "") }
+        var startRequested = false
+
+        while Date() < deadline {
+            let local = localContainers.first(where: { $0.id == localID })
+            let row = containerRows.first(where: { $0.localID == localID })
+            let pending = pendingStartContainerID
+            let snapshot = ContainerStartSnapshot(
+                busy: busy,
+                operationBusy: operationBusy,
+                dockerSyncing: dockerSyncing,
+                imageDownloadActive: imageDownloadTask != nil,
+                localState: local?.state,
+                localError: local?.error,
+                hasDockerID: row?.dockerID != nil,
+                imageKnown: imageRows.contains {
+                    ImageNameMatch.same($0.reference, local?.imageReference ?? "")
+                },
+                imageTried: imageTried,
+                startRequested: startRequested,
+                isStarting: row.map { isStartingContainer($0) } ?? false,
+                canStart: row.map { canStartContainer($0) } ?? false,
+                pendingStartForContainer: pending != nil && (
+                    pending == localID || pending == row?.dockerID || pending == row?.id
+                ),
+                rowRunning: row?.isRunning ?? false,
+                operationError: operationError,
+                engineFailed: status.phase == .failed
+                    ? (status.detail.isEmpty ? "ВМ не запустилась" : status.detail)
+                    : nil
+            )
+            switch ContainerStartFlow.next(snapshot) {
+            case .done:
+                log.debug("контейнеры", "контейнер \(local?.name ?? localID) запущен после создания")
+                return nil
+            case .fail(let message):
+                return failure(message)
+            case .downloadImage:
+                imageTried = true
+                if let local {
+                    downloadImage(reference: local.imageReference)
+                }
+                if let error = operationError {
+                    return failure(error)
+                }
+            case .requestStart:
+                guard let row else { return failure("Контейнер не найден") }
+                startRequested = true
+                log.debug("контейнеры", "запуск после создания: запускаю \(row.displayName)")
+                startContainer(row)
+            case .wait:
+                break
+            }
+            guard await sleepStep() else { return nil }
+        }
+        return failure("Не дождался запуска контейнера")
+    }
+
     /// Служебные порты телефона, которые нельзя публиковать контейнерам.
     nonisolated static func reservedHostPorts() -> Set<Int> {
         var result: Set<Int> = [

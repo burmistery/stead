@@ -801,6 +801,117 @@ public enum DockerHubCatalog {
         return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 
+    /// Подстрочные (без учёта регистра, без исправления опечаток) совпадения
+    /// запроса с известными репозиториями из кэша каталога: все категории,
+    /// прошлые поиски и карточки `imageInfo`. Docker Hub по `query=it-` отдаёт
+    /// 0, поэтому такие совпадения дополняют сетевую выдачу.
+    public static func partialSearchMatches(
+        in cache: CatalogCache,
+        query rawQuery: String,
+        limit: Int = 50
+    ) -> [CatalogRepository] {
+        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !query.isEmpty else { return [] }
+        struct Candidate {
+            var repository: CatalogRepository
+            var text: String
+        }
+        var seen = Set<String>()
+        var candidates: [Candidate] = []
+        func add(_ repository: CatalogRepository, extraSearchText: String = "") {
+            guard !isExcludedRepository(namespace: repository.namespace, name: repository.name) else { return }
+            guard seen.insert(repository.reference.lowercased()).inserted else { return }
+            let text = [
+                repository.fullName,
+                repository.name,
+                repository.namespace,
+                repository.shortDescription,
+                extraSearchText,
+            ].joined(separator: "\n").lowercased()
+            candidates.append(Candidate(repository: repository, text: text))
+        }
+        for categoryID in cache.repositories.keys.sorted() {
+            for repository in cache.repositories[categoryID] ?? [] {
+                add(repository)
+            }
+        }
+        for key in cache.searches.keys.sorted() {
+            for repository in cache.searches[key] ?? [] {
+                add(repository)
+            }
+        }
+        for key in cache.imageInfo.keys.sorted() {
+            guard let info = cache.imageInfo[key],
+                  let path = repositoryPath(for: key) else { continue }
+            let official = info.isOfficial || path.owner.lowercased() == "library"
+            let description = info.description.isEmpty
+                ? String(info.fullDescription.prefix(200))
+                : info.description
+            let repository = CatalogRepository(
+                name: path.name,
+                namespace: official && path.owner.lowercased() == "library" ? "library" : path.owner,
+                shortDescription: description,
+                pullCount: info.pullCount,
+                starCount: info.starCount,
+                isOfficial: official,
+                isAutomated: info.isAutomated
+            )
+            add(repository, extraSearchText: info.fullDescription)
+        }
+        let matches = candidates
+            .filter { $0.text.contains(query) }
+            .map(\.repository)
+        let sorted = matches.sorted { left, right in
+            if left.isOfficial != right.isOfficial { return left.isOfficial }
+            if left.pullCount != right.pullCount { return left.pullCount > right.pullCount }
+            if left.starCount != right.starCount { return left.starCount > right.starCount }
+            return left.reference.localizedCaseInsensitiveCompare(right.reference) == .orderedAscending
+        }
+        return Array(sorted.prefix(max(0, limit)))
+    }
+
+    /// Склеить выдачу Hub с локальными совпадениями: порядок Hub сохраняется,
+    /// локальные дописываются в конец без дублей по `reference` (без учёта
+    /// регистра).
+    public static func mergeSearchRepositories(
+        hub: [CatalogRepository],
+        local: [CatalogRepository]
+    ) -> [CatalogRepository] {
+        var seen = Set<String>()
+        var result: [CatalogRepository] = []
+        for repository in hub + local where seen.insert(repository.reference.lowercased()).inserted {
+            result.append(repository)
+        }
+        return result
+    }
+
+    /// Запрос для fallback-поиска в Hub, когда исходный запрос с хвостовой
+    /// пунктуацией (`it-`) вернул 0: одна попытка без этой пунктуации.
+    static func fallbackSearchQuery(for rawQuery: String) -> String? {
+        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let punctuation = CharacterSet(charactersIn: "-_.:/,")
+        let cleaned = trimmed.trimmingCharacters(in: punctuation)
+        guard cleaned.count >= 2, cleaned != trimmed,
+              !cleaned.contains(where: { $0.isWhitespace }) else { return nil }
+        return cleaned
+    }
+
+    static func partialSearchText(of repository: CatalogRepository) -> String {
+        [
+            repository.fullName,
+            repository.name,
+            repository.namespace,
+            repository.shortDescription,
+        ].joined(separator: "\n").lowercased()
+    }
+
+    static func partialMatches(query: String, repository: CatalogRepository) -> Bool {
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !clean.isEmpty else { return false }
+        return partialSearchText(of: repository).contains(clean)
+    }
+
     static func parsePullCount(_ value: Any?) -> Int64 {
         if let number = value as? NSNumber { return number.int64Value }
         guard let raw = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -1099,51 +1210,84 @@ public actor DockerHubCatalogClient {
         let cached = cache.searches[key]
         let fresh = (cache.searchUpdatedAt[key].map { Date().timeIntervalSince($0) < ttl } ?? false)
         if requestedPage == 1, !refresh, fresh, let cached {
+            let hub = DockerHubCatalog.filteredRepositories(cached)
+            let merged = DockerHubCatalog.mergeSearchRepositories(
+                hub: hub,
+                local: DockerHubCatalog.partialSearchMatches(in: cache, query: clean)
+            )
             return CatalogSearchResult(
                 query: clean,
-                repositories: DockerHubCatalog.filteredRepositories(cached),
+                repositories: merged,
                 fromCache: true,
                 offline: false,
                 error: nil,
                 page: 1,
                 hasMore: true,
-                total: 0
+                total: merged.count
             )
         }
         let urlString = DockerHubCatalog.searchURL(query: clean, page: requestedPage)
         do {
             let data = try await http.get(urlString)
             let parsed = try DockerHubCatalog.parseSearchPage(data, page: requestedPage)
-            if requestedPage == 1 {
-                var updated = readCache() ?? CatalogCache()
-                updated.searches[key] = parsed.repositories
-                updated.searchUpdatedAt[key] = Date()
-                writeCache(updated)
+            guard requestedPage == 1 else {
+                return CatalogSearchResult(
+                    query: clean,
+                    repositories: parsed.repositories,
+                    fromCache: false,
+                    offline: false,
+                    error: nil,
+                    page: parsed.page,
+                    hasMore: parsed.hasMore,
+                    total: parsed.total
+                )
             }
+            let local = DockerHubCatalog.partialSearchMatches(in: cache, query: clean)
+            var hub = parsed.repositories
+            var merged = DockerHubCatalog.mergeSearchRepositories(hub: hub, local: local)
+            // Hub по запросу с хвостовой пунктуацией (`it-`) возвращает 0:
+            // одна попытка без неё, результаты фильтруются под исходный запрос.
+            if hub.isEmpty, local.isEmpty,
+               let fallbackQuery = DockerHubCatalog.fallbackSearchQuery(for: clean),
+               let fallbackData = try? await http.get(DockerHubCatalog.searchURL(query: fallbackQuery, page: 1)),
+               let fallbackPage = try? DockerHubCatalog.parseSearchPage(fallbackData, page: 1) {
+                hub = fallbackPage.repositories.filter {
+                    DockerHubCatalog.partialMatches(query: clean, repository: $0)
+                }
+                merged = DockerHubCatalog.mergeSearchRepositories(hub: hub, local: local)
+            }
+            var updated = readCache() ?? CatalogCache()
+            updated.searches[key] = merged
+            updated.searchUpdatedAt[key] = Date()
+            writeCache(updated)
             return CatalogSearchResult(
                 query: clean,
-                repositories: parsed.repositories,
+                repositories: merged,
                 fromCache: false,
                 offline: false,
                 error: nil,
                 page: parsed.page,
                 hasMore: parsed.hasMore,
-                total: parsed.total
+                total: max(parsed.total, merged.count)
             )
         } catch {
             let message = (error as? CatalogError)?.description ?? String(describing: error)
-            let fallback = requestedPage == 1
+            let hub = requestedPage == 1
                 ? DockerHubCatalog.filteredRepositories(cached ?? [])
                 : []
+            let local = requestedPage == 1
+                ? DockerHubCatalog.partialSearchMatches(in: cache, query: clean)
+                : []
+            let fallback = DockerHubCatalog.mergeSearchRepositories(hub: hub, local: local)
             return CatalogSearchResult(
                 query: clean,
                 repositories: fallback,
-                fromCache: requestedPage == 1 && cached != nil,
+                fromCache: requestedPage == 1 && (cached != nil || !local.isEmpty),
                 offline: true,
                 error: message,
                 page: requestedPage,
                 hasMore: false,
-                total: 0
+                total: fallback.count
             )
         }
     }
@@ -1194,12 +1338,18 @@ public actor DockerHubCatalogClient {
                 info.tags.insert(detail, at: 0)
                 info.digest = detail.digest
                 info.sizeBytes = detail.sizeBytes
+                if let updated = detail.lastUpdated {
+                    info.lastUpdated = updated
+                }
                 tagKnown = true
             } else if let index = info.tags.firstIndex(where: { $0.name == tagName }) {
                 let selected = info.tags.remove(at: index)
                 info.tags.insert(selected, at: 0)
                 info.digest = selected.digest
                 info.sizeBytes = selected.sizeBytes
+                if let updated = selected.lastUpdated {
+                    info.lastUpdated = updated
+                }
                 tagKnown = true
             }
             // Если запросы тегов не удались, не кладём в кэш неполную карточку:
