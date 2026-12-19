@@ -1030,7 +1030,7 @@ body.light .tabbar .tab.active{color:#000;background:0;box-shadow:none}
 body.light .tabbar .tab-pill{background:rgba(255,255,255,.78);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(120,180,255,.18),inset 0 0 0 .5px rgba(60,110,180,.08),0 4px 10px -5px rgba(31,72,130,.28)}
 body.light .searchbox{background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08),0 2px 6px -4px rgba(31,61,107,.14)}
 body.light .searchbox>.ic{color:rgba(60,60,67,.55)}
-.qcancel{background:0;border:0;color:var(--blue);font-family:inherit;font-size:14px;font-weight:500;padding:4px 2px;flex:none;cursor:pointer}
+.qcancel{background:0;border:0;color:var(--blue);font-family:inherit;font-size:15px;font-weight:500;padding:6px 2px;flex:none;cursor:pointer}
 body.light .qcancel{color:#0a84ff}
 body.light .qinput{color:#000}
 body.light #s-apps .head-actions .estrip,body.light #s-apps .head-actions .iconbtn,body.light .iconbtn.accent,body.light .iconbtn,body.light .estrip{background:rgba(255,255,255,.78);color:#1c1c1e;box-shadow:inset 0 1px 1px rgba(255,255,255,.95),inset 0 0 0 .5px rgba(0,0,0,.08),0 3px 8px -5px rgba(31,61,107,.18)}
@@ -1247,6 +1247,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                   <svg class="ic"><use href="#i-search"/></svg>
                   <input id="qinput" class="qinput" placeholder="Поиск по приложениям" autocomplete="off">
                   <button class="qclear" id="qclear" hidden><svg class="ic"><use href="#i-x"/></svg></button>
+                  <button class="qcancel" id="qcancel" hidden>Отмена</button>
                 </div>
               </div>
 
@@ -4390,6 +4391,19 @@ CMD ["python3", "app.py"]</textarea>
     var clr = document.getElementById('qclear');
     var inp = document.getElementById('qinput');
     if (clr) clr.hidden = !(inp && inp.value.length);
+    syncAppSearchCancel();
+  }
+  function syncAppSearchCancel(){
+    var inp = document.getElementById('qinput');
+    var cancel = document.getElementById('qcancel');
+    if (!cancel) return;
+    cancel.hidden = !(inp && (document.activeElement === inp || inp.value.trim().length > 0));
+  }
+  function syncLibSearchCancel(){
+    var inp = document.getElementById('libqinput');
+    var cancel = document.getElementById('libqcancel');
+    if (!cancel) return;
+    cancel.hidden = !(inp && (document.activeElement === inp || inp.value.trim().length > 0));
   }
   var LIB_CATS = ['Networking','Security','Languages & frameworks','Integration & delivery','Message queues','API management','Internet of things','Machine learning & AI','Developer tools','Data science','Web servers','Operating systems','Content management system','Databases & storage','Monitoring & observability','Web analytics'];
   var libActiveCat = LIB_CATS[0] || '';
@@ -4447,8 +4461,7 @@ CMD ["python3", "app.py"]</textarea>
     var installedOnly = !!(instSw && instSw.classList.contains('on'));
     var cats = document.getElementById('libCats');
     if (cats) cats.hidden = libSearchMode || installedOnly;
-    var cancel = document.getElementById('libqcancel');
-    if (cancel) cancel.hidden = !libSearchMode;
+    syncLibSearchCancel();
   }
   function filterLib(query){
     var q = (query || '').trim();
@@ -4545,15 +4558,17 @@ CMD ["python3", "app.py"]</textarea>
   function exitLibSearch(){
     libSearchMode = false;
     var inp0 = document.getElementById('libqinput');
-    if (inp0) inp0.value = '';
+    if (inp0){ inp0.value = ''; inp0.blur(); }
     var box = document.getElementById('libsearch');
     if (box) box.classList.remove('open');
     filterLib('');
+    syncLibSearchCancel();
   }
   var libQInput = document.getElementById('libqinput');
   if (libQInput){
-    libQInput.addEventListener('focus', enterLibSearch);
-    libQInput.addEventListener('click', enterLibSearch);
+    libQInput.addEventListener('focus', function(){ enterLibSearch(); syncLibSearchCancel(); });
+    libQInput.addEventListener('click', function(){ enterLibSearch(); syncLibSearchCancel(); });
+    libQInput.addEventListener('blur', function(){ setTimeout(syncLibSearchCancel, 0); });
   }
   var libQCancel = document.getElementById('libqcancel');
   if (libQCancel) libQCancel.addEventListener('click', function(e){
@@ -4561,16 +4576,35 @@ CMD ["python3", "app.py"]</textarea>
     e.stopPropagation();
     exitLibSearch();
   });
+  var appQInput = document.getElementById('qinput');
+  var appSearchPanel = document.getElementById('appsearch');
+  if (appQInput){
+    appQInput.addEventListener('focus', function(){
+      if (appSearchPanel) appSearchPanel.classList.add('open');
+      syncAppSearchCancel();
+    });
+    appQInput.addEventListener('click', function(){ syncAppSearchCancel(); });
+    appQInput.addEventListener('blur', function(){ setTimeout(syncAppSearchCancel, 0); });
+  }
+  var appQCancel = document.getElementById('qcancel');
+  if (appQCancel) appQCancel.addEventListener('click', function(e){
+    e.preventDefault();
+    e.stopPropagation();
+    if (appQInput){ appQInput.value = ''; appQInput.blur(); }
+    if (appSearchPanel) appSearchPanel.classList.remove('open');
+    filterApps('');
+    syncAppSearchCancel();
+  });
   sortLibHubCards();
   filterLib('');
   document.addEventListener('input', function(e){
-    if (e.target && e.target.id === 'qinput') filterApps(e.target.value);
-    if (e.target && e.target.id === 'libqinput'){ enterLibSearch(); filterLib(e.target.value); }
+    if (e.target && e.target.id === 'qinput'){ filterApps(e.target.value); syncAppSearchCancel(); }
+    if (e.target && e.target.id === 'libqinput'){ enterLibSearch(); filterLib(e.target.value); syncLibSearchCancel(); }
   });
   document.addEventListener('click', function(e){
     if (e.target.closest('#qclear')){
       var inp = document.getElementById('qinput');
-      if (inp){ inp.value = ''; inp.focus(); filterApps(''); }
+      if (inp){ inp.value = ''; inp.focus(); filterApps(''); syncAppSearchCancel(); }
       return;
     }
     if (e.target.closest('#libqclear')){
@@ -7098,24 +7132,45 @@ CMD ["python3", "app.py"]</textarea>
     }, {passive:true});
   });
   document.addEventListener('click', function(e){
-    ['appsearch','libsearch'].forEach(function(id){
-      var p = document.getElementById(id);
-      if (!p || !p.classList.contains('open')) return;
-      if (p.contains(e.target)) return;
-      var inp = p.querySelector('.qinput');
-      if (inp && inp.value.trim()) return;
-      p.classList.remove('open');
-    });
+    var ap = document.getElementById('appsearch');
+    var ai = document.getElementById('qinput');
+    if (ap && ai && !ap.contains(e.target)){
+      if (document.activeElement === ai) ai.blur();
+      if (!ai.value.trim()){
+        ap.classList.remove('open');
+        filterApps('');
+      }
+      syncAppSearchCancel();
+    }
+    var lb = document.getElementById('libsearch');
+    var li = document.getElementById('libqinput');
+    if (lb && li && !lb.contains(e.target)){
+      if (document.activeElement === li) li.blur();
+      if (!li.value.trim()){
+        if (libSearchMode){
+          libSearchMode = false;
+          lb.classList.remove('open');
+          filterLib('');
+        } else {
+          lb.classList.remove('open');
+        }
+      }
+      syncLibSearchCancel();
+    }
   });
   document.addEventListener('keydown', function(e){
     if (e.key !== 'Escape') return;
     ['appsearch','libsearch'].forEach(function(id){
       var p = document.getElementById(id); if (!p) return;
-      var inp = p.querySelector('.qinput'); if (inp) inp.value = '';
+      var inp = p.querySelector('.qinput');
+      if (inp){ inp.value = ''; inp.blur(); }
       p.classList.remove('open');
     });
+    libSearchMode = false;
     filterApps('');
     filterLib('');
+    syncAppSearchCancel();
+    syncLibSearchCancel();
   });
 
   // ---------- реестры образов ----------
