@@ -2114,15 +2114,15 @@ final class EngineController: ObservableObject {
         if !inGroup.isEmpty {
             return "В группе «\(name)» есть контейнеры (\(inGroup.map(\.displayName).joined(separator: ", "))) — сначала перенесите их"
         }
-        if status.isReady, handle.current != nil {
-            do {
-                try await dockerClient.removeNetwork(idOrName: Self.dockerNetworkName(for: name))
-            } catch {
-                let message = (error as? DockerClientError)?.description ?? error.localizedDescription
-                log.warn("сети", "группа \(name) не удалена: \(message)")
-                return message
-            }
-        }
+        if let error = removeGroupLocally(name: name) { return error }
+        removeGroupNetworkInBackground(name)
+        return nil
+    }
+
+    /// Сразу убрать группу из локального состояния и UI, не дожидаясь Docker:
+    /// удаление сети в работающем Docker может занимать секунды, а группа
+    /// должна исчезнуть мгновенно.
+    private func removeGroupLocally(name: String) -> String? {
         Self.removeGroupNetworkMapping(name)
         let groups = containerGroups.filter { $0.name != name }
         do {
@@ -2131,8 +2131,27 @@ final class EngineController: ObservableObject {
             return String(describing: error)
         }
         containerGroups = groups
+        groupsKnown = true
         log.debug("сети", "группа удалена: \(name)")
         return nil
+    }
+
+    /// Удалить сеть группы в фоне: локальная группа уже убрана, ошибка сети
+    /// не блокирует интерфейс (лишняя сеть подчищается при синхронизации).
+    private func removeGroupNetworkInBackground(_ name: String) {
+        guard status.isReady, handle.current != nil else { return }
+        let client = dockerClient
+        let network = Self.dockerNetworkName(for: name)
+        Task {
+            do {
+                try await client.removeNetwork(idOrName: network)
+            } catch {
+                let message = (error as? DockerClientError)?.description ?? error.localizedDescription
+                await MainActor.run {
+                    log.warn("сети", "сеть группы \(name) не удалена: \(message)")
+                }
+            }
+        }
     }
 
     /// Переименовать группу. Контейнеры группы переносятся в новую сеть:
@@ -4778,7 +4797,8 @@ final class EngineController: ObservableObject {
     @discardableResult
     func deleteContainersInBackground(
         _ rows: [ContainerRow],
-        removeVolumes: Bool = false
+        removeVolumes: Bool = false,
+        closingGroups: [String] = []
     ) async -> String? {
         guard !rows.isEmpty else { return nil }
         operationError = nil
@@ -4814,6 +4834,13 @@ final class EngineController: ObservableObject {
             return message
         }
         localContainers = list
+        // Группы, которые удаляются вместе с содержимым, убираем из UI сразу,
+        // не дожидаясь медленного удаления контейнеров/сетей в Docker.
+        for group in closingGroups where containerGroups.contains(where: { $0.name == group }) {
+            if let error = removeGroupLocally(name: group) {
+                log.warn("сети", "группа \(group) не удалена локально: \(error)")
+            }
+        }
         if !dockerIDs.isEmpty {
             let ids = Set(dockerIDs)
             dockerContainers.removeAll { ids.contains($0.id) }
@@ -4903,6 +4930,9 @@ final class EngineController: ObservableObject {
             try store.savePendingDeletes(jobsPending)
         } catch {
             log.warn("store", "очередь удалений не сохранилась: \(error)")
+        }
+        for group in closingGroups {
+            removeGroupNetworkInBackground(group)
         }
         refreshDocker(reason: "после фонового удаления")
         syncWithDocker(reason: "после фонового удаления")

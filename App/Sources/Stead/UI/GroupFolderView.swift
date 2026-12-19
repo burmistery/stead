@@ -662,19 +662,25 @@ struct GroupFolderView: View {
         let ids = Set(members.map(\.id))
         hiddenMemberIDs.formUnion(ids)
         selection = nil
+        // Группа убирается из локального состояния сразу; окно закрываем
+        // немедленно, а удаление контейнеров и сети Docker идёт в фоне.
+        onClose?()
         Task { @MainActor in
             actionError = nil
-            var failure = await controller.deleteContainersInBackground(rows)
+            var failure = await controller.deleteContainersInBackground(
+                rows,
+                closingGroups: [groupName]
+            )
             if controller.containerGroups.contains(where: { $0.name == groupName }) {
                 if let error = await controller.deleteGroup(name: groupName), !error.isEmpty {
                     failure = error
                 }
             }
             hiddenMemberIDs.subtract(ids)
-            if let failure, !failure.isEmpty, controller.containerGroups.contains(where: { $0.name == groupName }) {
+            if let failure, !failure.isEmpty {
                 actionError = failure
+                onNotify(failure)
             } else {
-                onClose?()
                 onNotify("Группа удалена")
             }
         }

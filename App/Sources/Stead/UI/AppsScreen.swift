@@ -990,7 +990,10 @@ struct AppsScreen: View {
         hiddenGroupNames.formUnion(groupNamesSet)
         self.selection = nil
         Task { @MainActor in
-            let deleteError = await controller.deleteContainersInBackground(allRows)
+            let deleteError = await controller.deleteContainersInBackground(
+                allRows,
+                closingGroups: selectedGroups.map(\.name)
+            )
             var errors: [String] = []
             if let deleteError, !deleteError.isEmpty { errors.append(deleteError) }
             for group in selectedGroups {
@@ -1043,7 +1046,10 @@ struct AppsScreen: View {
         hiddenGroupNames.insert(group.name)
         if openGroupName == group.name { openGroupName = nil }
         Task { @MainActor in
-            var failure = await controller.deleteContainersInBackground(memberRows)
+            var failure = await controller.deleteContainersInBackground(
+                memberRows,
+                closingGroups: [group.name]
+            )
             if controller.containerGroups.contains(where: { $0.name == group.name }) {
                 if let error = await controller.deleteGroup(name: group.name), !error.isEmpty {
                     failure = error
@@ -1052,7 +1058,7 @@ struct AppsScreen: View {
             hiddenIDs.subtract(ids)
             hiddenGroupNames.remove(group.name)
             await controller.collapseLoneGroups()
-            if let failure, !failure.isEmpty, controller.containerGroups.contains(where: { $0.name == group.name }) {
+            if let failure, !failure.isEmpty {
                 showToast(failure)
             } else {
                 showToast("Группа удалена")
