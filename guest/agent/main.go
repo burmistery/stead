@@ -491,9 +491,17 @@ func handleControl(conn net.Conn) {
 		resp, err := client.Do(req)
 		if err != nil {
 			log.Printf("quiesce: агент недоступен: %v", err)
-		} else {
-			io.Copy(io.Discard, resp.Body)
-			resp.Body.Close()
+			syscall.Sync()
+			fmt.Fprint(conn, "err\n")
+			return
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			log.Printf("quiesce: агент вернул HTTP %d", resp.StatusCode)
+			syscall.Sync()
+			fmt.Fprint(conn, "err\n")
+			return
 		}
 		syscall.Sync()
 		say("quiesce выполнен")
@@ -1770,6 +1778,10 @@ func (a *Agent) handleRemoveContainer(w http.ResponseWriter, id string, r *http.
 			delete(a.containers, mc.ID)
 			a.mu.Unlock()
 			a.refreshNetworkHosts(oldMode)
+			if removeVolumes {
+				a.removeContainerVolumes(mc)
+			}
+			_ = os.RemoveAll(filepath.Join(stateDir, "containers", mc.ID))
 			a.recordEvent("container", "destroy", mc.ID,
 				map[string]string{"name": mc.Name, "image": mc.ImageRef, "volumes": boolToLabel(removeVolumes)},
 				fmt.Sprintf("удалён контейнер %s", mc.Name))

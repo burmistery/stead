@@ -83,7 +83,10 @@ public final class SessionLog: @unchecked Sendable {
         try? handle.close()
     }
 
-    public func log(_ level: LogLevel, _ category: String, _ message: String) {
+    /// Записать строку в журнал и вернуть её отформатированный текст (для
+    /// копии в памяти у EngineLog, чтобы интерфейс не перечитывал файл).
+    @discardableResult
+    public func log(_ level: LogLevel, _ category: String, _ message: String) -> String {
         lock.lock()
         defer { lock.unlock() }
         let date = Date()
@@ -98,8 +101,9 @@ public final class SessionLog: @unchecked Sendable {
                 text += "\(stamp) +\(elapsed) \(level.rawValue) \(category)    \(part)\n"
             }
         }
-        guard let data = text.data(using: .utf8) else { return }
+        guard let data = text.data(using: .utf8) else { return text }
         try? handle.write(contentsOf: data)
+        return text
     }
 
     public func debug(_ category: String, _ message: String) { log(.debug, category, message) }

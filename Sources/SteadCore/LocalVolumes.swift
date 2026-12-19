@@ -109,7 +109,6 @@ public final class LocalVolumeStore: @unchecked Sendable {
             meta.labels = labels
         }
         try writeMeta(volume: volume, meta: meta)
-        let stat = try volume.stat(root)
         return DockerVolume(
             name: name,
             driver: "local",

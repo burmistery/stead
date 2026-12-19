@@ -548,6 +548,32 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertTrue(liveRows[0].isRunning)
     }
 
+    func testConcurrentContainerUpdatesDoNotLoseWrites() async throws {
+        let store = LocalStore(root: root)
+        try store.prepare()
+        let workers = 8
+        let perWorker = 25
+        await withTaskGroup(of: Void.self) { group in
+            for worker in 0..<workers {
+                group.addTask {
+                    for index in 0..<perWorker {
+                        let container = LocalContainer(
+                            id: "w\(worker)-\(index)",
+                            name: "worker\(worker)-\(index)",
+                            imageReference: "alpine:3"
+                        )
+                        _ = try? store.updateContainers { list in
+                            list.append(container)
+                        }
+                    }
+                }
+            }
+        }
+        let saved = try store.containers()
+        XCTAssertEqual(saved.count, workers * perWorker)
+        XCTAssertEqual(Set(saved.map(\.id)).count, workers * perWorker)
+    }
+
     func testLocalContainerDefaults() {
         let container = LocalContainer(name: "demo", imageReference: "alpine")
         XCTAssertFalse(container.lanAccess, "доступ из локальной сети по умолчанию выключен")

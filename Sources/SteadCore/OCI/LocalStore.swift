@@ -656,12 +656,24 @@ public enum LocalStoreError: Error, Equatable, CustomStringConvertible {
 /// скачивание образов и создание контейнеров работают при выключенной ВМ и
 /// выключенном Docker, а в Docker всё попадает при его появлении.
 public struct LocalStore: Sendable {
+    /// Один замок на все экземпляры хранилища в процессе: `LocalStore` — это
+    /// значение, а файлы `containers.json`/`groups.json`/`pending.json` общие.
+    /// Без него параллельные операции (остановка контейнера, синхронизация с
+    /// Docker, правка группы) теряли чужие изменения при read-modify-write.
+    private static let ioLock = NSRecursiveLock()
+
     public let root: URL
     public let layout: ImageLayout
 
     public init(root: URL) {
         self.root = root
         self.layout = ImageLayout(root: root.appendingPathComponent("oci", isDirectory: true))
+    }
+
+    private func withLock<T>(_ body: () throws -> T) rethrows -> T {
+        Self.ioLock.lock()
+        defer { Self.ioLock.unlock() }
+        return try body()
     }
 
     public var containersURL: URL { root.appendingPathComponent("containers.json") }
@@ -671,14 +683,16 @@ public struct LocalStore: Sendable {
     /// Готовит каталоги, чистит недокачанные слои прошлых запусков. Скачанные
     /// блобы и записи не трогает.
     public func prepare() throws {
-        let manager = FileManager.default
-        do {
-            try manager.createDirectory(at: root, withIntermediateDirectories: true)
-            try layout.prepare()
-        } catch {
-            throw LocalStoreError.io(error.localizedDescription)
+        try withLock {
+            let manager = FileManager.default
+            do {
+                try manager.createDirectory(at: root, withIntermediateDirectories: true)
+                try layout.prepare()
+            } catch {
+                throw LocalStoreError.io(error.localizedDescription)
+            }
+            layout.cleanTemporaryFiles()
         }
-        layout.cleanTemporaryFiles()
     }
 
     /// Образы из OCI-индекса. Это источник правды без Docker.
@@ -706,10 +720,12 @@ public struct LocalStore: Sendable {
     /// остаются: их снапшоты живут в containerd отдельно, а недостающий образ
     /// скачается заново при запуске контейнера.
     public func removeImage(reference: String) throws {
-        do {
-            try layout.removeImage(reference: reference)
-        } catch {
-            throw LocalStoreError.io(error.localizedDescription)
+        try withLock {
+            do {
+                try layout.removeImage(reference: reference)
+            } catch {
+                throw LocalStoreError.io(error.localizedDescription)
+            }
         }
     }
 
@@ -718,56 +734,90 @@ public struct LocalStore: Sendable {
     }
 
     public func containers() throws -> [LocalContainer] {
-        let manager = FileManager.default
-        guard manager.fileExists(atPath: containersURL.path) else { return [] }
-        do {
-            let data = try Data(contentsOf: containersURL)
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            return try decoder.decode([LocalContainer].self, from: data)
-        } catch {
-            throw LocalStoreError.io("не читается список контейнеров: \(error.localizedDescription)")
+        try withLock {
+            let manager = FileManager.default
+            guard manager.fileExists(atPath: containersURL.path) else { return [] }
+            do {
+                let data = try Data(contentsOf: containersURL)
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                return try decoder.decode([LocalContainer].self, from: data)
+            } catch {
+                throw LocalStoreError.io("не читается список контейнеров: \(error.localizedDescription)")
+            }
         }
     }
 
     public func saveContainers(_ containers: [LocalContainer]) throws {
-        let manager = FileManager.default
-        do {
-            try manager.createDirectory(at: root, withIntermediateDirectories: true)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            encoder.dateEncodingStrategy = .iso8601
-            try encoder.encode(containers).write(to: containersURL, options: .atomic)
-        } catch {
-            throw LocalStoreError.io("список контейнеров не записался: \(error.localizedDescription)")
+        try withLock {
+            let manager = FileManager.default
+            do {
+                try manager.createDirectory(at: root, withIntermediateDirectories: true)
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                encoder.dateEncodingStrategy = .iso8601
+                try encoder.encode(containers).write(to: containersURL, options: .atomic)
+            } catch {
+                throw LocalStoreError.io("список контейнеров не записался: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Атомарно прочитать, изменить и сохранить список контейнеров под общим
+    /// замком хранилища. Параллельные операции не перетирают правки друг друга.
+    @discardableResult
+    public func updateContainers(
+        _ body: (inout [LocalContainer]) throws -> Void
+    ) throws -> [LocalContainer] {
+        try withLock {
+            var list = try containers()
+            try body(&list)
+            try saveContainers(list)
+            return list
         }
     }
 
     /// Группы контейнеров, сохранённые на iPhone. При выключенной ВМ список
     /// групп ведётся локально и переносится в Docker при его появлении.
     public func groups() throws -> [LocalGroup] {
-        let manager = FileManager.default
-        guard manager.fileExists(atPath: groupsURL.path) else { return [] }
-        do {
-            let data = try Data(contentsOf: groupsURL)
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            return try decoder.decode([LocalGroup].self, from: data)
-        } catch {
-            throw LocalStoreError.io("не читается список групп: \(error.localizedDescription)")
+        try withLock {
+            let manager = FileManager.default
+            guard manager.fileExists(atPath: groupsURL.path) else { return [] }
+            do {
+                let data = try Data(contentsOf: groupsURL)
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                return try decoder.decode([LocalGroup].self, from: data)
+            } catch {
+                throw LocalStoreError.io("не читается список групп: \(error.localizedDescription)")
+            }
         }
     }
 
     public func saveGroups(_ groups: [LocalGroup]) throws {
-        let manager = FileManager.default
-        do {
-            try manager.createDirectory(at: root, withIntermediateDirectories: true)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            encoder.dateEncodingStrategy = .iso8601
-            try encoder.encode(groups).write(to: groupsURL, options: .atomic)
-        } catch {
-            throw LocalStoreError.io("список групп не записался: \(error.localizedDescription)")
+        try withLock {
+            let manager = FileManager.default
+            do {
+                try manager.createDirectory(at: root, withIntermediateDirectories: true)
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                encoder.dateEncodingStrategy = .iso8601
+                try encoder.encode(groups).write(to: groupsURL, options: .atomic)
+            } catch {
+                throw LocalStoreError.io("список групп не записался: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    @discardableResult
+    public func updateGroups(
+        _ body: (inout [LocalGroup]) throws -> Void
+    ) throws -> [LocalGroup] {
+        try withLock {
+            var list = try groups()
+            try body(&list)
+            try saveGroups(list)
+            return list
         }
     }
 
@@ -781,7 +831,8 @@ public struct LocalStore: Sendable {
         withDockerIDs ids: Set<String>,
         namesByID: [String: [String]] = [:]
     ) throws -> (containers: [LocalContainer], changed: Bool) {
-        var list = try containers()
+        try withLock {
+            var list = try containers()
         var changed = false
         var byName: [String: [String]] = [:]
         for (id, names) in namesByID {
@@ -835,47 +886,66 @@ public struct LocalStore: Sendable {
             list[index].error = nil
             changed = true
         }
-        if changed { try saveContainers(list) }
-        return (list, changed)
+            if changed { try saveContainers(list) }
+            return (list, changed)
+        }
     }
 
     /// Перевести записи запущенных контейнеров в `exited`: ВМ выключена или
     /// приложение запущено заново, а процессов контейнеров уже нет. Нужно,
     /// чтобы интерфейс не показывал остановленный контейнер запущенным.
     public func markRunningContainersStopped() throws -> (containers: [LocalContainer], changed: Bool) {
-        var list = try containers()
-        var changed = false
-        for index in list.indices where list[index].state == .running {
-            list[index].state = .exited
-            changed = true
+        try withLock {
+            var list = try containers()
+            var changed = false
+            for index in list.indices where list[index].state == .running {
+                list[index].state = .exited
+                changed = true
+            }
+            if changed { try saveContainers(list) }
+            return (list, changed)
         }
-        if changed { try saveContainers(list) }
-        return (list, changed)
     }
 
     public func pendingDeletes() throws -> PendingDeletes {
-        guard FileManager.default.fileExists(atPath: pendingURL.path) else { return PendingDeletes() }
-        do {
-            let data = try Data(contentsOf: pendingURL)
-            return try JSONDecoder().decode(PendingDeletes.self, from: data)
-        } catch {
-            throw LocalStoreError.io("не читается очередь удалений: \(error.localizedDescription)")
+        try withLock {
+            guard FileManager.default.fileExists(atPath: pendingURL.path) else { return PendingDeletes() }
+            do {
+                let data = try Data(contentsOf: pendingURL)
+                return try JSONDecoder().decode(PendingDeletes.self, from: data)
+            } catch {
+                throw LocalStoreError.io("не читается очередь удалений: \(error.localizedDescription)")
+            }
         }
     }
 
     public func savePendingDeletes(_ pending: PendingDeletes) throws {
-        let manager = FileManager.default
-        do {
-            try manager.createDirectory(at: root, withIntermediateDirectories: true)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            if pending.isEmpty {
-                try? manager.removeItem(at: pendingURL)
-            } else {
-                try encoder.encode(pending).write(to: pendingURL, options: .atomic)
+        try withLock {
+            let manager = FileManager.default
+            do {
+                try manager.createDirectory(at: root, withIntermediateDirectories: true)
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                if pending.isEmpty {
+                    try? manager.removeItem(at: pendingURL)
+                } else {
+                    try encoder.encode(pending).write(to: pendingURL, options: .atomic)
+                }
+            } catch {
+                throw LocalStoreError.io("очередь удалений не записалась: \(error.localizedDescription)")
             }
-        } catch {
-            throw LocalStoreError.io("очередь удалений не записалась: \(error.localizedDescription)")
+        }
+    }
+
+    @discardableResult
+    public func updatePendingDeletes(
+        _ body: (inout PendingDeletes) -> Void
+    ) throws -> PendingDeletes {
+        try withLock {
+            var pending = try pendingDeletes()
+            body(&pending)
+            try savePendingDeletes(pending)
+            return pending
         }
     }
 

@@ -840,7 +840,6 @@ func (a *Agent) handleContainerAttach(w http.ResponseWriter, r *http.Request, id
 		}
 		_, _ = buf.WriteString("HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
 		_ = buf.Flush()
-		var mu sync.Mutex
 		subID, ch := a.subscribeAttach(mc.ID)
 		done := make(chan struct{})
 		go func() {
@@ -874,7 +873,6 @@ func (a *Agent) handleContainerAttach(w http.ResponseWriter, r *http.Request, id
 		case <-done:
 		}
 		a.unsubscribeAttach(mc.ID, subID)
-		_ = mu
 		_ = conn.Close()
 		return
 	}
