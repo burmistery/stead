@@ -472,7 +472,7 @@ public final class LocalVolumeStore: @unchecked Sendable {
         return total
     }
 
-    private static func removeRecursive(volume: Ext4Volume, path: String) throws {
+    static func removeRecursive(volume: Ext4Volume, path: String) throws {
         guard volume.exists(path) else { return }
         let stat = try volume.stat(path)
         if stat.isDirectory && !stat.isSymlink {

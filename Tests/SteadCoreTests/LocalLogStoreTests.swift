@@ -107,4 +107,30 @@ final class LocalLogStoreTests: XCTestCase {
         let missingStore = LocalLogStore(disk: dir.appendingPathComponent("nope.img"))
         XCTAssertThrowsError(try missingStore.sessions(containerID: "deadbeef"))
     }
+
+    func testRemoveContainerStateRemovesDirectoryAndKeepsOthers() throws {
+        let disk = try makeDataImage()
+        let fullID = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+        let otherID = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+        let sessionsDir = "/var/lib/stead/containers/\(fullID)/sessions"
+        try write(disk, sessionsDir + "/1.json", #"{"id":1,"startedAt":"2026-12-19T21:00:00Z"}"#)
+        try write(disk, sessionsDir + "/1.log", "log\n")
+        try write(disk, "/var/lib/stead/containers/\(fullID)/hosts", "127.0.0.1 localhost\n")
+        try write(disk, "/var/lib/stead/containers/\(otherID)/sessions/1.log", "keep\n")
+        try write(disk, "/var/lib/stead/containers/\(otherID)/sessions/1.json", #"{"id":1,"startedAt":"2026-12-19T21:00:00Z"}"#)
+
+        let store = LocalLogStore(disk: disk)
+        // Строка UI может нести короткий id — каталог ищется по префиксу.
+        XCTAssertTrue(try store.removeContainerState(containerID: String(fullID.prefix(12))))
+        XCTAssertFalse(try store.removeContainerState(containerID: fullID))
+
+        do {
+            let volume = try Ext4Volume(path: disk.path)
+            defer { try? volume.unmount() }
+            XCTAssertFalse(volume.exists("/var/lib/stead/containers/\(fullID)"))
+            XCTAssertTrue(volume.exists("/var/lib/stead/containers/\(otherID)/sessions/1.log"))
+        }
+        XCTAssertTrue(try store.sessions(containerID: fullID).sessions.isEmpty)
+        XCTAssertEqual(try store.logText(containerID: otherID), "keep\n")
+    }
 }

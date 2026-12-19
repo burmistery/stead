@@ -4949,16 +4949,106 @@ final class EngineController: ObservableObject {
         return failure
     }
 
-    /// Удалить контейнер: локальную запись и/или контейнер Docker. Без Docker
-    /// запись убирается сразу, а удаление в Docker ждёт включения ВМ.
+    /// Итог удаления контейнеров прямо на дисках iPhone (без запущенной ВМ).
+    private struct OfflineContainerRemovalOutcome: Sendable {
+        var removedContainers = 0
+        var removedStates = 0
+        var removedVolumes: [String] = []
+        var failedIDs: Set<String> = []
+        var failures: [String] = []
+        var isSuccess: Bool { failures.isEmpty }
+    }
+
+    /// Имена томов удаляемых контейнеров: из локальных записей и из карты
+    /// томов, снятой с Docker (там могут быть тома, созданные самим Docker).
+    private nonisolated static func volumeNamesForRemoval(
+        local: [LocalContainer],
+        dockerMounts: [ContainerMount]
+    ) -> [String] {
+        var names = Set<String>()
+        for container in local {
+            for mount in container.mounts where !mount.volumeName.isEmpty {
+                names.insert(mount.volumeName)
+            }
+        }
+        for mount in dockerMounts where !mount.volumeName.isEmpty {
+            names.insert(mount.volumeName)
+        }
+        return names.sorted()
+    }
+
+    /// Убрать контейнеры из containerd на `images.img` (`meta.db` и снапшоты)
+    /// и их каталоги из `/var/lib/stead/containers/<id>` на `data.img`, а при
+    /// `removeVolumes` — и незанятые тома. Выполняется при выключенной ВМ.
+    private nonisolated static func removeContainersOffline(
+        dockerIDs: [String],
+        volumeNames: [String],
+        refCounts: [String: Int],
+        removeVolumes: Bool,
+        imagesDisk: URL,
+        dataDisk: URL,
+        layout: ImageLayout,
+        pendingImageRemovals: [String],
+        log: @escaping @Sendable (String) -> Void
+    ) -> OfflineContainerRemovalOutcome {
+        var outcome = OfflineContainerRemovalOutcome()
+        if !dockerIDs.isEmpty {
+            do {
+                let report = try ContainerdStore.sync(
+                    imagesDisk: imagesDisk,
+                    layout: layout,
+                    removing: pendingImageRemovals,
+                    removingContainers: dockerIDs,
+                    log: { message in log(message) }
+                )
+                outcome.removedContainers = report.removedContainers.count
+            } catch {
+                outcome.failedIDs.formUnion(dockerIDs)
+                outcome.failures.append("containerd: \(error)")
+            }
+            let logs = LocalLogStore(disk: dataDisk)
+            for id in dockerIDs {
+                do {
+                    if try logs.removeContainerState(containerID: id) {
+                        outcome.removedStates += 1
+                    }
+                } catch {
+                    outcome.failedIDs.insert(id)
+                    outcome.failures.append("каталог контейнера \(id.prefix(12)): \(error)")
+                }
+            }
+        }
+        if removeVolumes {
+            let store = LocalVolumeStore(disk: dataDisk)
+            for name in volumeNames where (refCounts[name] ?? 0) == 0 {
+                do {
+                    try store.removeVolume(name: name, force: false, refCounts: refCounts)
+                    outcome.removedVolumes.append(name)
+                } catch let error as LocalVolumeError {
+                    if case .notFound = error { continue }
+                    outcome.failures.append("том \(name): \(error)")
+                } catch {
+                    outcome.failures.append("том \(name): \(error)")
+                }
+            }
+        }
+        return outcome
+    }
+
+    /// Удалить контейнер: локальную запись и/или контейнер Docker. При
+    /// выключенной ВМ запись и контейнер убираются сразу силами iPhone
+    /// (containerd на `images.img` и каталог контейнера на `data.img`), без
+    /// ожидания запуска ядра.
     /// `removeVolumes` — удалить и тома контейнера (`v=1` в Docker API).
     func deleteContainerRow(_ row: ContainerRow, removeVolumes: Bool = false) {
         guard !operationBusy else { return }
         operationError = nil
         let displayName = row.displayName
         var groupBefore: String?
+        var removedLocal: LocalContainer?
         if let localID = row.localID {
-            groupBefore = localContainers.first(where: { $0.id == localID })?.groupID
+            removedLocal = localContainers.first(where: { $0.id == localID })
+            groupBefore = removedLocal?.groupID
             do {
                 var list = try localStore.containers()
                 list.removeAll { $0.id == localID }
@@ -4982,13 +5072,77 @@ final class EngineController: ObservableObject {
         let dockerReady = status.isReady && handle.current != nil
         if !dockerReady {
             enqueuePendingDelete(containerID: dockerID, removeVolumes: removeVolumes)
+            let cachedMounts = containerDockerMounts[dockerID] ?? []
             localContainers.removeAll { $0.dockerID == dockerID }
             dockerContainers.removeAll { $0.id == dockerID }
             removeCachedDockerContainers([dockerID])
-            log.debug("контейнеры", "Docker выключен — удаление контейнера \(displayName) отложено\(removeVolumes ? " вместе с томами" : "")")
-            refreshLog()
-            if groupBefore != nil {
-                Task { @MainActor [weak self] in await self?.collapseLoneGroups() }
+            guard localVolumeDiskAvailable else {
+                // ВМ ещё жива (идёт остановка/пауза) — диск занят гостем,
+                // удаление выполнится после её остановки.
+                log.debug("контейнеры", "ВМ занята — удаление контейнера \(displayName) выполнено после остановки ВМ")
+                refreshLog()
+                if groupBefore != nil {
+                    Task { @MainActor [weak self] in await self?.collapseLoneGroups() }
+                }
+                return
+            }
+            let volumeNames = Self.volumeNamesForRemoval(
+                local: removedLocal.map { [$0] } ?? [],
+                dockerMounts: cachedMounts
+            )
+            let refCounts = localVolumeRefCounts()
+            let pendingImages = ((try? localStore.pendingDeletes()) ?? PendingDeletes()).imageReferences
+            let imagesDisk = paths.imagesDisk
+            let dataDisk = paths.dataDisk
+            let layout = localStore.layout
+            let logRef = log
+            operationBusy = true
+            operationStage = "удаляю контейнер \(displayName) с дисков iPhone"
+            logRef.debug("контейнеры", "убираю контейнер \(displayName) из containerd и с data.img без ВМ\(removeVolumes ? " вместе с томами" : "")")
+            Task.detached(priority: .userInitiated) {
+                let outcome = EngineController.removeContainersOffline(
+                    dockerIDs: [dockerID],
+                    volumeNames: volumeNames,
+                    refCounts: refCounts,
+                    removeVolumes: removeVolumes,
+                    imagesDisk: imagesDisk,
+                    dataDisk: dataDisk,
+                    layout: layout,
+                    pendingImageRemovals: pendingImages,
+                    log: { message in logRef.info("образы", message) }
+                )
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    var pending = (try? self.localStore.pendingDeletes()) ?? PendingDeletes()
+                    if !outcome.failedIDs.contains(dockerID) {
+                        pending = ContainerDeletionFlow.applyingDeleteResult(
+                            pending,
+                            dockerID: dockerID,
+                            succeeded: true
+                        )
+                    }
+                    do {
+                        try self.localStore.savePendingDeletes(pending)
+                    } catch {
+                        self.log.warn("store", "очередь удалений не сохранилась: \(error)")
+                    }
+                    self.operationBusy = false
+                    self.operationStage = ""
+                    if outcome.isSuccess {
+                        self.log.debug(
+                            "контейнеры",
+                            "контейнер удалён с iPhone: \(displayName) — убран из containerd (\(outcome.removedContainers)) и data.img (\(outcome.removedStates))\(outcome.removedVolumes.isEmpty ? "" : ", томов \(outcome.removedVolumes.joined(separator: ", "))")"
+                        )
+                    } else {
+                        let message = outcome.failures.joined(separator: "; ")
+                        self.operationError = message
+                        self.log.error("контейнеры", "удаление \(displayName) с дисков iPhone не удалось: \(message)")
+                    }
+                    self.refreshLog()
+                    if groupBefore != nil {
+                        Task { @MainActor [weak self] in await self?.collapseLoneGroups() }
+                    }
+                }
             }
             return
         }
@@ -5035,9 +5189,9 @@ final class EngineController: ObservableObject {
     /// Фоновое удаление нескольких контейнеров: локальные записи и строки
     /// исчезают сразу, Docker-id ставятся в очередь отложенных удалений,
     /// `removeContainer` идёт параллельно в `TaskGroup` (без `operationBusy`
-    /// по одному), в конце один раз обновляется Docker. Возвращает `nil`
-    /// или текст ошибок (он же публикуется в `operationError`); при
-    /// выключенной ВМ удаление остаётся в очереди до включения.
+    /// по одному), в конце один раз обновляется Docker. При выключенной ВМ
+    /// контейнеры убираются сразу на дисках iPhone (containerd и `data.img`).
+    /// Возвращает `nil` или текст ошибок (он же публикуется в `operationError`).
     @discardableResult
     func deleteContainersInBackground(
         _ rows: [ContainerRow],
@@ -5081,8 +5235,10 @@ final class EngineController: ObservableObject {
                 log.warn("сети", "группа \(group) не удалена локально: \(error)")
             }
         }
+        var cachedMounts: [ContainerMount] = []
         if !dockerIDs.isEmpty {
             let ids = Set(dockerIDs)
+            for id in dockerIDs { cachedMounts.append(contentsOf: containerDockerMounts[id] ?? []) }
             dockerContainers.removeAll { ids.contains($0.id) }
             removeCachedDockerContainers(ids)
         }
@@ -5113,21 +5269,99 @@ final class EngineController: ObservableObject {
             for group in closingGroupNetworks {
                 removeGroupNetworkInBackground(group)
             }
-            for row in rows {
+            if dockerReady || dockerIDs.isEmpty {
+                for row in rows {
+                    log.debug("контейнеры", "контейнер удалён с iPhone: \(row.displayName)")
+                }
+                if !affectedGroups.isEmpty {
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        await self.collapseLoneGroups()
+                    }
+                }
+                return nil
+            }
+            // ВМ выключена: убираем контейнеры из containerd на images.img и
+            // их каталоги/тома на data.img силами iPhone, не запуская гостя.
+            guard localVolumeDiskAvailable else {
+                for row in rows {
+                    log.debug("контейнеры", "ВМ занята — удаление контейнера \(row.displayName) выполнено после остановки ВМ\(removeVolumes ? " вместе с томами" : "")")
+                }
+                if !affectedGroups.isEmpty {
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        await self.collapseLoneGroups()
+                    }
+                }
+                return nil
+            }
+            let namesByID = Dictionary(uniqueKeysWithValues: dockerIDs.map { id -> (String, String) in
+                let name = rows.first(where: { $0.dockerID == id })?.displayName ?? String(id.prefix(12))
+                return (id, name)
+            })
+            let removedLocal = before.filter { container in
+                guard let id = container.dockerID else { return false }
+                return dockerIDs.contains(id)
+            }
+            let volumeNames = Self.volumeNamesForRemoval(local: removedLocal, dockerMounts: cachedMounts)
+            let refCounts = localVolumeRefCounts()
+            let pendingImages = ((try? localStore.pendingDeletes()) ?? PendingDeletes()).imageReferences
+            let imagesDisk = paths.imagesDisk
+            let dataDisk = paths.dataDisk
+            let layout = localStore.layout
+            let store = localStore
+            let logRef = log
+            operationStage = "убираю контейнеры с дисков iPhone"
+            logRef.debug("контейнеры", "убираю \(dockerIDs.count) контейнер(ов) из containerd и с data.img без ВМ\(removeVolumes ? " вместе с томами" : "")")
+            let outcome = await Task.detached(priority: .userInitiated) {
+                EngineController.removeContainersOffline(
+                    dockerIDs: dockerIDs,
+                    volumeNames: volumeNames,
+                    refCounts: refCounts,
+                    removeVolumes: removeVolumes,
+                    imagesDisk: imagesDisk,
+                    dataDisk: dataDisk,
+                    layout: layout,
+                    pendingImageRemovals: pendingImages,
+                    log: { message in logRef.info("образы", message) }
+                )
+            }.value
+            operationStage = ""
+            var jobsPending = (try? store.pendingDeletes()) ?? PendingDeletes()
+            for id in dockerIDs where !outcome.failedIDs.contains(id) {
+                jobsPending = ContainerDeletionFlow.applyingDeleteResult(
+                    jobsPending,
+                    dockerID: id,
+                    succeeded: true
+                )
+                log.debug("контейнеры", "контейнер удалён с iPhone: \(namesByID[id] ?? String(id.prefix(12)))")
+            }
+            do {
+                try store.savePendingDeletes(jobsPending)
+            } catch {
+                log.warn("store", "очередь удалений не сохранилась: \(error)")
+            }
+            for group in closingGroupNetworks {
+                removeGroupNetworkInBackground(group)
+            }
+            let failureText = outcome.isSuccess ? nil : outcome.failures.joined(separator: "; ")
+            if let failureText {
+                operationError = failureText
+                log.error("контейнеры", "удаление контейнеров с дисков iPhone не удалось: \(failureText)")
+            } else {
                 log.debug(
                     "контейнеры",
-                    dockerReady
-                        ? "контейнер удалён с iPhone: \(row.displayName)"
-                        : "Docker выключен — удаление контейнера \(row.displayName) отложено\(removeVolumes ? " вместе с томами" : "")"
+                    "контейнеры убраны с дисков iPhone: containerd \(outcome.removedContainers), каталогов \(outcome.removedStates)\(outcome.removedVolumes.isEmpty ? "" : ", томов \(outcome.removedVolumes.count)")"
                 )
             }
+            refreshLog()
             if !affectedGroups.isEmpty {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     await self.collapseLoneGroups()
                 }
             }
-            return nil
+            return failureText
         }
 
         let jobs: [(id: String, name: String)] = dockerIDs.map { id in

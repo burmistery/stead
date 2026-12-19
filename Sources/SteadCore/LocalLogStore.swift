@@ -90,6 +90,29 @@ public final class LocalLogStore: @unchecked Sendable {
         )
     }
 
+    /// Удалить каталог контейнера (`/var/lib/stead/containers/<id>`) вместе
+    /// с его журналами и метаданными на `data.img`. Возвращает `true`, если
+    /// каталог был и удалён.
+    @discardableResult
+    public func removeContainerState(containerID: String) throws -> Bool {
+        let cleanID = try Self.validated(containerID)
+        let volume = try open()
+        defer { try? volume.unmount() }
+        guard let resolved = resolveContainerDir(volume: volume, containerID: cleanID) else {
+            return false
+        }
+        let dir = Self.containersRoot + "/" + resolved
+        guard let stat = try? volume.stat(dir), stat.isDirectory, !stat.isSymlink else {
+            return false
+        }
+        do {
+            try LocalVolumeStore.removeRecursive(volume: volume, path: dir)
+        } catch {
+            throw LocalLogError.io("\(error)")
+        }
+        return true
+    }
+
     /// Текст сеанса (или последнего сеанса, если `sessionID == nil`),
     /// последние `tail` строк. Сегменты читаются от свежего к старым, пока не
     /// наберется хвост или лимит байт.
