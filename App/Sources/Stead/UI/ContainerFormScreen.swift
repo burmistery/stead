@@ -284,6 +284,42 @@ struct ContainerFormScreen: View {
             .padding(.horizontal, 6)
             .padding(.top, 7)
 
+            PlainSectionLabel(text: "Данные")
+            VStack(spacing: 8) {
+                ForEach($advItems) { item in
+                    if item.wrappedValue.option == .volumes {
+                        SwipeDeleteRow {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                advItems.removeAll { $0.id == item.wrappedValue.id }
+                            }
+                        } content: {
+                            advRow(item)
+                        }
+                        .steadCard()
+                    }
+                }
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        advItems.append(AdvItem(option: .volumes, value: ""))
+                    }
+                } label: {
+                    HStack {
+                        Text("Добавить папку…")
+                            .font(.system(size: 14.5, weight: .medium))
+                            .foregroundStyle(SteadColors.blue)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .frame(minHeight: 46)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .steadCard()
+            }
+            .padding(.top, 10)
+
             PlainSectionLabel(text: "Переменные и команда")
             VStack(spacing: 0) {
                 fieldRow(key: "Переменные", help: "env") {
@@ -336,23 +372,27 @@ struct ContainerFormScreen: View {
 
     private var availableOptions: [RunOption] {
         RunOption.allCases.filter { option in
-            option.isRepeatable || !advItems.contains(where: { $0.option == option })
+            // Тома вынесены в обычную секцию «Данные».
+            guard option != .volumes else { return false }
+            return option.isRepeatable || !advItems.contains(where: { $0.option == option })
         }
     }
 
     private var advancedFields: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !advItems.isEmpty {
+            if advItems.contains(where: { $0.option != .volumes }) {
                 VStack(spacing: 8) {
                     ForEach($advItems) { item in
-                        SwipeDeleteRow {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                advItems.removeAll { $0.id == item.wrappedValue.id }
+                        if item.wrappedValue.option != .volumes {
+                            SwipeDeleteRow {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    advItems.removeAll { $0.id == item.wrappedValue.id }
+                                }
+                            } content: {
+                                advRow(item)
                             }
-                        } content: {
-                            advRow(item)
+                            .steadCard()
                         }
-                        .steadCard()
                     }
                 }
                 .padding(.top, 10)
