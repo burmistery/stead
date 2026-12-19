@@ -684,7 +684,7 @@ final class DockerHubCatalogTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: temp) }
         let payload = Data("""
         {"count":2,"results":[
-          {"repo_name":"nginx","short_description":"Nginx","pull_count":1000,"star_count":50,"is_official":true},
+          {"repo_name":"app","short_description":"Nginx","pull_count":1000,"star_count":50,"is_official":true},
           {"repo_name":"acme/app","short_description":"Custom","pull_count":5,"star_count":1,"is_official":false}
         ]}
         """.utf8)
@@ -692,25 +692,25 @@ final class DockerHubCatalogTests: XCTestCase {
         let client = DockerHubCatalogClient(cacheURL: DockerHubCatalog.cacheFileURL(root: temp), http: http)
         http.responder = { url in
             XCTAssertTrue(url.contains("page_size=50"), url)
-            XCTAssertTrue(url.contains("query=ghcr.io%2Fteam%2Fapp"), url)
+            XCTAssertTrue(url.contains("query=app"), url)
             return payload
         }
 
-        let first = await client.search(query: "ghcr.io/team/app")
+        let first = await client.search(query: "app")
         XCTAssertFalse(first.offline)
-        XCTAssertEqual(first.repositories.map(\.reference), ["nginx", "acme/app"])
+        XCTAssertEqual(first.repositories.map(\.reference), ["app", "acme/app"])
         XCTAssertEqual(http.calls.count, 1)
 
-        let second = await client.search(query: "  ghcr.io/team/app ")
+        let second = await client.search(query: "  app ")
         XCTAssertTrue(second.fromCache)
         XCTAssertEqual(http.calls.count, 1)
-        XCTAssertEqual(second.repositories.map(\.reference), ["nginx", "acme/app"])
+        XCTAssertEqual(second.repositories.map(\.reference), ["app", "acme/app"])
 
         http.fail = true
-        let offline = await client.search(query: "ghcr.io/team/app", refresh: true)
+        let offline = await client.search(query: "app", refresh: true)
         XCTAssertTrue(offline.offline)
         XCTAssertTrue(offline.fromCache)
-        XCTAssertEqual(offline.repositories.map(\.reference), ["nginx", "acme/app"])
+        XCTAssertEqual(offline.repositories.map(\.reference), ["app", "acme/app"])
         XCTAssertNotNil(offline.error)
     }
 

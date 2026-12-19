@@ -1076,6 +1076,10 @@ final class EngineController: ObservableObject {
     /// фоновая задача `performStartContainer` больше не может ни запустить
     /// контейнер, ни перезаписать состояние новой попытки.
     private var startAttemptIDs: [String: UUID] = [:]
+    /// Причина отложенного выключения ВМ: последний контейнер остановили, пока
+    /// шла другая операция (скачивание образа, синхронизация). Выключим ВМ,
+    /// когда операции завершатся и не появится новый запуск.
+    private var deferredEngineStopReason: String?
 
     init() {
         let manager = FileManager.default
@@ -2601,14 +2605,26 @@ final class EngineController: ObservableObject {
     /// доступна — нажатие отменяет запуск (в том числе в очереди при
     /// выключенной ВМ, пока ВМ ещё поднимается), не дожидаясь, пока он
     /// станет `running`.
+    private func stopSnapshot(for row: ContainerRow) -> ContainerStopSnapshot {
+        let image = localContainer(for: row)?.imageReference ?? row.image
+        return ContainerStopSnapshot(
+            isStarting: isStartingContainer(row),
+            rowRunning: row.isRunning,
+            hasDockerID: row.dockerID != nil,
+            engineReady: status.isReady && handle.current != nil,
+            busy: busy,
+            operationBusy: operationBusy,
+            dockerSyncing: dockerSyncing,
+            imageDownloadActive: isImageDownloading(imageReference: image)
+        )
+    }
+
     func canStopContainer(_ row: ContainerRow) -> Bool {
-        if isStartingContainer(row) {
-            return true
-        }
         // Остановка не ждёт окончания других операций (скачивания образа,
         // синхронизации, запуска движка): у работающего контейнера она
-        // доступна всегда, пока Docker готов.
-        return row.isRunning && row.dockerID != nil && status.isReady && handle.current != nil
+        // доступна всегда, пока Docker готов, а запускающийся можно отменить
+        // на любом этапе.
+        ContainerStopFlow.gate(stopSnapshot(for: row)).isAllowed
     }
 
     private struct CachedDockerPort: Codable {
@@ -2791,10 +2807,26 @@ final class EngineController: ObservableObject {
         launch()
     }
 
+    /// Выключить ВМ, когда закончится текущая операция и если не появился
+    /// новый запуск контейнера. Вызывается из монитора и после синхронизации.
+    private func stopEngineWhenIdleIfNeeded() {
+        guard let reason = deferredEngineStopReason else { return }
+        guard !busy, !operationBusy, !dockerSyncing else { return }
+        if pendingStartContainerID != nil || !startingContainerIDs.isEmpty {
+            deferredEngineStopReason = nil
+            log.debug("engine", "выключение ВМ отменено: готовится запуск контейнера")
+            return
+        }
+        deferredEngineStopReason = nil
+        guard status.isReady, handle.current != nil else { return }
+        stopEngine(reason: reason)
+    }
+
     /// Выключить ВМ: остановить контейнеры в госте (quiesce), сохранить диски
     /// и поставить QEMU на паузу. Используется кнопкой и остановкой последнего
     /// запущенного контейнера.
     private func stopEngine(reason: String) {
+        deferredEngineStopReason = nil
         guard !busy, !operationBusy else { return }
         guard status.isReady, let instance = handle.current, QEMU.isAlive(instance) else { return }
         operationBusy = true
@@ -4137,6 +4169,7 @@ final class EngineController: ObservableObject {
     /// создать недостающие контейнеры и запустить выбранный.
     func startContainer(_ row: ContainerRow) {
         guard canStartContainer(row) else { return }
+        deferredEngineStopReason = nil
         operationError = nil
         let attempt = UUID()
         startAttemptIDs[row.id] = attempt
@@ -4177,6 +4210,7 @@ final class EngineController: ObservableObject {
     /// Пометить запуск как отложенный (ждёт Docker/ВМ) и сразу показать его
     /// стартующим в UI.
     private func setPendingStart(_ key: String, rowID: String) {
+        deferredEngineStopReason = nil
         pendingStartContainerID = key
         pendingStartRowID = rowID
         if startAttemptIDs[rowID] == nil {
@@ -4205,19 +4239,27 @@ final class EngineController: ObservableObject {
     /// Остановить контейнер; если после этого не осталось запущенных
     /// контейнеров — выключить ВМ.
     func stopContainer(_ row: ContainerRow) {
-        guard canStopContainer(row) else { return }
+        let snapshot = stopSnapshot(for: row)
+        let gate = ContainerStopFlow.gate(snapshot)
+        guard gate.isAllowed else { return }
         operationError = nil
-        if isStartingContainer(row) {
+        switch gate {
+        case .cancelStart, .cancelStartAndStop:
             cancelStartingContainer(row)
-            if !row.isRunning { return }
+            if !snapshot.rowRunning { return }
             // Контейнер уже успел стать running, но запуск ещё числился
             // идущим — отменяем отметку и штатно останавливаем ниже.
+        case .stopContainer, .unavailable:
+            break
         }
         guard let dockerID = row.dockerID else {
             operationError = "у контейнера \(row.displayName) нет идентификатора в Docker"
             return
         }
-        let ownsBusy = !operationBusy
+        // Если идёт скачивание образа, синхронизация или запуск ВМ, не трогаем
+        // общий operationBusy/этап: остановка работает параллельно, а не
+        // перетирает чужую операцию.
+        let ownsBusy = gate.takesOperationBusy
         if ownsBusy {
             operationBusy = true
             operationStage = "останавливаю контейнер \(row.displayName)"
@@ -4239,7 +4281,8 @@ final class EngineController: ObservableObject {
                     anyRunning = list.contains { $0.isRunning }
                 } catch {
                     anyRunning = nil
-                    log.warn("контейнеры", "список Docker после остановки \(row.displayName) не прочитался: \(error)")
+                    let message = (error as? DockerClientError)?.description ?? String(describing: error)
+                    log.warn("контейнеры", "список Docker после остановки \(row.displayName) не прочитался: \(message)")
                 }
                 if let localID {
                     Self.updateLocalContainer(localID, in: store) { container in
@@ -4257,11 +4300,28 @@ final class EngineController: ObservableObject {
                     self.loadLocalState()
                     log.debug("контейнеры", "контейнер \(row.displayName) остановлен")
                     self.refreshLog()
-                    if anyRunning == false {
+                    let decision = ContainerEngineStopFlow.afterStop(
+                        anyRunning: anyRunning ?? true,
+                        busy: self.busy,
+                        operationBusy: self.operationBusy,
+                        dockerSyncing: self.dockerSyncing,
+                        imageDownloadActive: !self.downloadingImageReferences.isEmpty,
+                        pendingStart: self.pendingStartContainerID != nil
+                            || !self.startingContainerIDs.isEmpty
+                    )
+                    switch decision {
+                    case .stopNow:
                         log.info("engine", "остановлен последний контейнер — выключаю ВМ")
                         self.refreshLog()
                         self.stopEngine(reason: "остановлен последний контейнер")
-                    } else {
+                    case .deferStop:
+                        log.debug("engine", "остановлен последний контейнер; выключение ВМ отложено до конца текущей операции")
+                        self.deferredEngineStopReason = "остановлен последний контейнер"
+                        self.refreshDocker(reason: "после остановки контейнера")
+                    case .cancelDeferred:
+                        self.deferredEngineStopReason = nil
+                        self.refreshDocker(reason: "после остановки контейнера")
+                    case .none:
                         self.refreshDocker(reason: "после остановки контейнера")
                     }
                 }
@@ -4317,7 +4377,10 @@ final class EngineController: ObservableObject {
     }
 
     private func performStartContainer(row: ContainerRow, dockerID: String, attempt: UUID) {
-        guard startAttemptIDs[row.id] == attempt, !dockerSyncing else { return }
+        guard ContainerStartAttemptFlow.canBeginInDocker(
+            attemptActive: startAttemptIDs[row.id] == attempt,
+            dockerSyncing: dockerSyncing
+        ) else { return }
         startingContainerIDs.insert(row.id)
         let client = dockerClient
         let log = self.log
@@ -4350,7 +4413,9 @@ final class EngineController: ObservableObject {
                 let stillStarted = await MainActor.run { [weak self] in
                     self?.startAttemptIDs[row.id] == attempt
                 }
-                if !stillStarted { return }
+                guard ContainerStartAttemptFlow.shouldContinueAfterImagePreparation(
+                    attemptActive: stillStarted
+                ) else { return }
                 try await client.startContainer(id: dockerID)
                 // Атомарная проверка после старта: либо фиксируем успех,
                 // либо, если запуск отменили/перезапустили, не трогаем
@@ -4376,7 +4441,10 @@ final class EngineController: ObservableObject {
                     let hasNewer = await MainActor.run { [weak self] in
                         self?.startAttemptIDs[row.id] != nil
                     }
-                    if !hasNewer {
+                    if ContainerStartAttemptFlow.shouldStopAfterCancelledLateStart(
+                        attemptActive: false,
+                        hasNewerAttempt: hasNewer
+                    ) {
                         try? await client.stopContainer(id: dockerID, timeoutSeconds: 5)
                         if let localID {
                             Self.updateLocalContainer(localID, in: store) { container in
@@ -4462,8 +4530,17 @@ final class EngineController: ObservableObject {
     private func continuePendingStartIfNeeded() {
         guard let key = pendingStartContainerID else { return }
         guard status.isReady, handle.current != nil else { return }
-        guard !busy, !dockerSyncing, !operationBusy else { return }
         let pendingRowID = pendingStartRowID
+        let pendingAttemptActive = pendingRowID.map { startAttemptIDs[$0] != nil } ?? true
+        guard ContainerStartAttemptFlow.canContinuePendingStart(
+            attemptActive: pendingAttemptActive,
+            pendingStart: true,
+            engineReady: true,
+            busy: busy,
+            operationBusy: operationBusy,
+            dockerSyncing: dockerSyncing,
+            imageDownloadActive: false
+        ) else { return }
         guard let row = containerRows.first(where: {
             $0.localID == key || $0.dockerID == key || $0.id == key
                 || (pendingRowID != nil && $0.id == pendingRowID!)
@@ -4483,12 +4560,25 @@ final class EngineController: ObservableObject {
             return
         }
         // Пока образ качается, не создаём контейнер в Docker: оставляем
-        // запуск в очереди до готовности образа.
+        // запуск в очереди до готовности образа. Отменённая попытка не
+        // запускается даже после окончания скачивания.
         let image = localContainer(for: row)?.imageReference ?? row.image
-        if isImageDownloading(imageReference: image) {
-            log.debug("контейнеры", "запуск \(row.displayName) отложен: образ \(image) ещё скачивается")
+        let imageDownloadActive = isImageDownloading(imageReference: image)
+        guard ContainerStartAttemptFlow.canContinuePendingStart(
+            attemptActive: pendingAttemptActive,
+            pendingStart: true,
+            engineReady: true,
+            busy: false,
+            operationBusy: false,
+            dockerSyncing: false,
+            imageDownloadActive: imageDownloadActive
+        ) else {
+            if imageDownloadActive {
+                log.debug("контейнеры", "запуск \(row.displayName) отложен: образ \(image) ещё скачивается")
+            }
             return
         }
+        deferredEngineStopReason = nil
         pendingStartContainerID = nil
         pendingStartRowID = nil
         guard !row.isRunning else {
@@ -6013,6 +6103,7 @@ final class EngineController: ObservableObject {
                 } else if refreshed == nil {
                     self.refreshDocker(reason: reason)
                 }
+                self.stopEngineWhenIdleIfNeeded()
             }
         }
     }
@@ -6424,6 +6515,7 @@ final class EngineController: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, !Task.isCancelled else { return }
+                self.stopEngineWhenIdleIfNeeded()
                 guard !self.busy, !self.operationBusy, self.status.phase == .ready else { continue }
                 guard let instance = self.handle.current else { continue }
                 if !QEMU.isAlive(instance) {

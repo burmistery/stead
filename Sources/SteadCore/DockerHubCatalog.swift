@@ -818,17 +818,12 @@ public enum DockerHubCatalog {
         }
         var seen = Set<String>()
         var candidates: [Candidate] = []
-        func add(_ repository: CatalogRepository, extraSearchText: String = "") {
+        func add(_ repository: CatalogRepository) {
             guard !isExcludedRepository(namespace: repository.namespace, name: repository.name) else { return }
             guard seen.insert(repository.reference.lowercased()).inserted else { return }
-            let text = [
-                repository.fullName,
-                repository.name,
-                repository.namespace,
-                repository.shortDescription,
-                extraSearchText,
-            ].joined(separator: "\n").lowercased()
-            candidates.append(Candidate(repository: repository, text: text))
+            // Поиск идёт только по имени образа (reference), без описания и
+            // теглайна: описание служит для карточки, а не для совпадений.
+            candidates.append(Candidate(repository: repository, text: repository.reference.lowercased()))
         }
         for categoryID in cache.repositories.keys.sorted() {
             for repository in cache.repositories[categoryID] ?? [] {
@@ -856,7 +851,7 @@ public enum DockerHubCatalog {
                 isOfficial: official,
                 isAutomated: info.isAutomated
             )
-            add(repository, extraSearchText: info.fullDescription)
+            add(repository)
         }
         let matches = candidates
             .filter { $0.text.contains(query) }
@@ -898,14 +893,12 @@ public enum DockerHubCatalog {
     }
 
     static func partialSearchText(of repository: CatalogRepository) -> String {
-        [
-            repository.fullName,
-            repository.name,
-            repository.namespace,
-            repository.shortDescription,
-        ].joined(separator: "\n").lowercased()
+        repository.reference.lowercased()
     }
 
+    /// Подстрочное совпадение только по имени образа (`reference`), без
+    /// описания/теглайна: Docker Hub умеет возвращать лишние карточки по
+    /// описанию, и UI их всё равно отфильтровывает по reference.
     static func partialMatches(query: String, repository: CatalogRepository) -> Bool {
         let clean = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !clean.isEmpty else { return false }
@@ -1229,7 +1222,9 @@ public actor DockerHubCatalogClient {
         let cached = cache.searches[key]
         let fresh = (cache.searchUpdatedAt[key].map { Date().timeIntervalSince($0) < ttl } ?? false)
         if requestedPage == 1, !refresh, fresh, let cached {
-            let hub = DockerHubCatalog.filteredRepositories(cached)
+            let hub = DockerHubCatalog.filteredRepositories(cached).filter {
+                DockerHubCatalog.partialMatches(query: clean, repository: $0)
+            }
             let merged = DockerHubCatalog.mergeSearchRepositories(
                 hub: hub,
                 local: DockerHubCatalog.partialSearchMatches(in: cache, query: clean)
@@ -1250,9 +1245,12 @@ public actor DockerHubCatalogClient {
             let data = try await http.get(urlString)
             let parsed = try DockerHubCatalog.parseSearchPage(data, page: requestedPage)
             guard requestedPage == 1 else {
+                let pageRepositories = parsed.repositories.filter {
+                    DockerHubCatalog.partialMatches(query: clean, repository: $0)
+                }
                 return CatalogSearchResult(
                     query: clean,
-                    repositories: parsed.repositories,
+                    repositories: pageRepositories,
                     fromCache: false,
                     offline: false,
                     error: nil,
@@ -1262,7 +1260,9 @@ public actor DockerHubCatalogClient {
                 )
             }
             let local = DockerHubCatalog.partialSearchMatches(in: cache, query: clean)
-            var hub = parsed.repositories
+            var hub = parsed.repositories.filter {
+                DockerHubCatalog.partialMatches(query: clean, repository: $0)
+            }
             var merged = DockerHubCatalog.mergeSearchRepositories(hub: hub, local: local)
             // Hub по запросу с хвостовой пунктуацией (`it-`) возвращает 0:
             // одна попытка без неё, результаты фильтруются под исходный запрос.
@@ -1292,7 +1292,9 @@ public actor DockerHubCatalogClient {
         } catch {
             let message = (error as? CatalogError)?.description ?? String(describing: error)
             let hub = requestedPage == 1
-                ? DockerHubCatalog.filteredRepositories(cached ?? [])
+                ? DockerHubCatalog.filteredRepositories(cached ?? []).filter {
+                    DockerHubCatalog.partialMatches(query: clean, repository: $0)
+                }
                 : []
             let local = requestedPage == 1
                 ? DockerHubCatalog.partialSearchMatches(in: cache, query: clean)
