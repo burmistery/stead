@@ -374,12 +374,21 @@ public enum DockerHubCatalog {
     public static func repositoryTagsURL(
         owner: String,
         name: String,
-        pageSize: Int = 25,
-        page: Int = 1
+        pageSize: Int = 100,
+        page: Int = 1,
+        nameFilter: String? = nil,
+        ordering: String = "last_updated"
     ) -> String {
         let o = owner.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? owner
         let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
-        return "https://hub.docker.com/v2/repositories/\(o)/\(n)/tags/?page_size=\(max(1, pageSize))&page=\(max(1, page))&ordering=last_updated"
+        var query = "page_size=\(max(1, pageSize))&page=\(max(1, page))"
+        if let nameFilter, !nameFilter.isEmpty {
+            query += "&name=\(queryValue(nameFilter))"
+        }
+        if !ordering.isEmpty {
+            query += "&ordering=\(queryValue(ordering))"
+        }
+        return "https://hub.docker.com/v2/repositories/\(o)/\(n)/tags/?\(query)"
     }
 
     public static func repositoryTagURL(owner: String, name: String, tag: String) -> String {
@@ -458,6 +467,162 @@ public enum DockerHubCatalog {
 
     static func filteredRepositories(_ repositories: [CatalogRepository]) -> [CatalogRepository] {
         repositories.filter { !isExcludedRepository(namespace: $0.namespace, name: $0.name) }
+    }
+
+    // MARK: Фильтр и порядок тегов
+
+    /// Служебные теги-артефакты Docker Hub (`sha256-….sig`, `….sbom`, `….att`):
+    /// это не образы, в списке тегов им не место.
+    public static func isArtifactImageTag(_ name: String) -> Bool {
+        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lower.hasSuffix(".sig")
+            || lower.hasSuffix(".sbom")
+            || lower.hasSuffix(".att")
+            || lower.hasPrefix("sha256-")
+    }
+
+    /// Сборочный шум Dev/CI-образов (Envoy отдаёт десятки тысяч `debug-dev-*`
+    /// и `tools-dev-*`): показываем его только если у образа нет других тегов.
+    static func isNoisyVariantImageTag(_ name: String) -> Bool {
+        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let prefixes = [
+            "debug-", "tools-", "contrib-", "distroless-", "google-vrp-",
+            "dev-", "nightly-", "experimental-", "test-",
+        ]
+        return prefixes.contains { lower.hasPrefix($0) }
+    }
+
+    private struct ImageTagVersion {
+        var numbers: [Int]
+        var suffix: String
+        var isPrerelease: Bool
+    }
+
+    /// Ведёт `v1.40.2`, `1.27`, `v1.40-latest`, `1.21.0-pre.5`; `develop`,
+    /// `stable`, `latest` и `debug-dev-*` сюда не попадают.
+    private static func imageTagVersion(_ raw: String) -> ImageTagVersion? {
+        var name = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if name.hasPrefix("v") { name.removeFirst() }
+        var digits = ""
+        var rest = ""
+        var seenDot = false
+        var inNumber = true
+        for character in name {
+            if inNumber {
+                if character.isNumber {
+                    digits.append(character)
+                } else if character == "." {
+                    digits.append(character)
+                    seenDot = true
+                } else {
+                    inNumber = false
+                    rest.append(character)
+                }
+            } else {
+                rest.append(character)
+            }
+        }
+        guard seenDot, !digits.isEmpty, !digits.hasPrefix("."), !digits.hasSuffix(".") else { return nil }
+        let parts = digits.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 2 else { return nil }
+        var numbers: [Int] = []
+        for part in parts {
+            guard let value = Int(part) else { return nil }
+            numbers.append(value)
+        }
+        let suffix = rest
+        let prereleaseWords = ["rc", "pre", "alpha", "beta", "dev", "nightly", "edge", "debug"]
+        let loweredSuffix = suffix.lowercased()
+        let isPrerelease = prereleaseWords.contains { loweredSuffix.contains($0) }
+        return ImageTagVersion(numbers: numbers, suffix: suffix, isPrerelease: isPrerelease)
+    }
+
+    private static func imageTagTier(_ name: String, version: ImageTagVersion?) -> Int {
+        let lower = name.lowercased()
+        if lower == "latest" { return 0 }
+        if lower == "stable" { return 1 }
+        guard let version else { return 5 }
+        if version.suffix == "-latest" || version.suffix == "-stable" { return 2 }
+        return version.isPrerelease ? 4 : 3
+    }
+
+    /// Есть ли среди тегов осмысленный релиз/алиас, а не только шум.
+    static func hasUsefulImageTags(_ tags: [CatalogImageTag]) -> Bool {
+        for tag in tags where !isArtifactImageTag(tag.name) {
+            if isNoisyVariantImageTag(tag.name) { continue }
+            let lower = tag.name.lowercased()
+            if lower == "latest" || lower == "stable" { return true }
+            if imageTagVersion(tag.name) != nil { return true }
+        }
+        return false
+    }
+
+    /// Нужно ли спросить Docker Hub с `name=latest`/`name=stable`: у больших
+    /// репозиториев первая страница `ordering=last_updated` состоит из
+    /// `debug-dev-*` (Envoy), а полезные версии лежат в именованном фильтре.
+    static func needsNamedTagProbe(tags: [CatalogImageTag], total: Int?) -> Bool {
+        let useful = tags.filter { tag in
+            guard !isArtifactImageTag(tag.name), !isNoisyVariantImageTag(tag.name) else { return false }
+            let lower = tag.name.lowercased()
+            return lower == "latest" || lower == "stable" || imageTagVersion(tag.name) != nil
+        }
+        return useful.isEmpty
+    }
+
+    /// Отфильтровать артефакты и шум, поставить выбранный тег и осмысленные
+    /// релизы первыми (`latest` → `stable` → `v1.40-latest` → версии по
+    /// убыванию → пре-релизы → прочие), ограничить длину списка.
+    public static func normalizeImageTags(
+        _ tags: [CatalogImageTag],
+        selected: String? = nil,
+        limit: Int = 80
+    ) -> [CatalogImageTag] {
+        var seen = Set<String>()
+        var unique: [CatalogImageTag] = []
+        for tag in tags where seen.insert(tag.name).inserted {
+            guard !isArtifactImageTag(tag.name) else { continue }
+            unique.append(tag)
+        }
+        let clean = unique.filter { !isNoisyVariantImageTag($0.name) }
+        let pool: [CatalogImageTag]
+        if hasUsefulImageTags(clean) {
+            pool = clean
+        } else {
+            pool = unique
+        }
+        var selectedTag: CatalogImageTag?
+        if let selected, let found = pool.first(where: { $0.name == selected }) {
+            selectedTag = found
+        }
+        let indexed = pool.enumerated().map { (offset: $0.offset, tag: $0.element) }
+        let sorted = indexed.sorted { lhs, rhs in
+            let leftVersion = imageTagVersion(lhs.tag.name)
+            let rightVersion = imageTagVersion(rhs.tag.name)
+            let leftTier = imageTagTier(lhs.tag.name, version: leftVersion)
+            let rightTier = imageTagTier(rhs.tag.name, version: rightVersion)
+            if leftTier != rightTier { return leftTier < rightTier }
+            if leftTier == 2 || leftTier == 3 || leftTier == 4 {
+                let leftNumbers = leftVersion?.numbers ?? []
+                let rightNumbers = rightVersion?.numbers ?? []
+                if leftNumbers != rightNumbers {
+                    return leftNumbers.lexicographicallyPrecedes(rightNumbers) == false
+                }
+                let leftSuffix = leftVersion?.suffix ?? ""
+                let rightSuffix = rightVersion?.suffix ?? ""
+                if leftSuffix != rightSuffix { return leftSuffix < rightSuffix }
+            }
+            return lhs.offset < rhs.offset
+        }.map(\.tag)
+        var result = sorted
+        if let selectedTag {
+            result.removeAll { $0.name == selectedTag.name }
+            result.insert(selectedTag, at: 0)
+        }
+        let cap = max(1, limit)
+        if result.count > cap {
+            result = Array(result.prefix(cap))
+        }
+        return result
     }
 
     // MARK: Разбор ответов
@@ -741,6 +906,7 @@ public enum DockerHubCatalog {
             throw CatalogError.decoding
         }
         let tags = results.compactMap { parseImageTagObject($0) }
+            .filter { !isArtifactImageTag($0.name) }
         let total = (object["count"] as? NSNumber)?.intValue
         return (tags, total)
     }
@@ -1020,18 +1186,32 @@ public enum CatalogError: Error, Equatable, CustomStringConvertible, Sendable {
 /// Сетевой клиент каталога (отдельный протокол, чтобы тесты не ходили в сеть).
 public protocol CatalogHTTPClient: Sendable {
     func get(_ url: String) async throws -> Data
+    /// Запрос с ограничением времени: теги не должны держать карточку
+    /// образа 15 секунд. Старые/тестовые клиенты могут реализовать только
+    /// `get(_:)` — тогда таймаут обеспечивает обёртка в `DockerHubCatalogClient`.
+    func get(_ url: String, timeout: TimeInterval) async throws -> Data
+}
+
+public extension CatalogHTTPClient {
+    func get(_ url: String, timeout: TimeInterval) async throws -> Data {
+        try await get(url)
+    }
 }
 
 public struct URLSessionCatalogClient: CatalogHTTPClient {
     public init() {}
 
     public func get(_ url: String) async throws -> Data {
+        try await get(url, timeout: 15)
+    }
+
+    public func get(_ url: String, timeout: TimeInterval) async throws -> Data {
         #if os(iOS) || os(macOS)
         guard let parsed = URL(string: url) else {
             throw CatalogError.network("неверный адрес каталога")
         }
         var request = URLRequest(url: parsed)
-        request.timeoutInterval = 15
+        request.timeoutInterval = max(0.5, timeout)
         request.setValue("Stead/1.0", forHTTPHeaderField: "User-Agent")
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -1059,16 +1239,103 @@ public struct URLSessionCatalogClient: CatalogHTTPClient {
 public actor DockerHubCatalogClient {
     public let cacheURL: URL
     public let ttl: TimeInterval
+    /// Сколько ждать теги, не задерживая описание и кнопку создания.
+    public let tagTimeout: TimeInterval
+    /// Пауза перед повтором при HTTP 429 (в тестах — 0).
+    public let retryDelay: TimeInterval
     private let http: any CatalogHTTPClient
 
     public init(
         cacheURL: URL,
         http: any CatalogHTTPClient = URLSessionCatalogClient(),
-        ttl: TimeInterval = 24 * 60 * 60
+        ttl: TimeInterval = 24 * 60 * 60,
+        tagTimeout: TimeInterval = 3,
+        retryDelay: TimeInterval = 0.4
     ) {
         self.cacheURL = cacheURL
         self.http = http
         self.ttl = ttl
+        self.tagTimeout = max(0.05, tagTimeout)
+        self.retryDelay = max(0, retryDelay)
+    }
+
+    private static func isRateLimited(_ error: Error) -> Bool {
+        guard let catalogError = error as? CatalogError,
+              case .network(let message) = catalogError else { return false }
+        let lower = message.lowercased()
+        return lower.contains("429")
+            || lower.contains("too many requests")
+            || lower.contains("rate limit")
+    }
+
+    /// Запрос с повтором при 429 и общим жёстким таймаутом: зависший ответ
+    /// тегов не должен держать карточку образа.
+    private static func timedGet(
+        http: any CatalogHTTPClient,
+        url: String,
+        timeout: TimeInterval,
+        attempts: Int = 2,
+        retryDelay: TimeInterval
+    ) async throws -> Data {
+        let deadline = max(0.05, timeout)
+        let delay = max(0, retryDelay)
+        return try await withThrowingTaskGroup(of: Data.self) { group in
+            group.addTask {
+                var lastError: Error = CatalogError.network("нет ответа")
+                for attempt in 0..<max(1, attempts) {
+                    try Task.checkCancellation()
+                    do {
+                        return try await http.get(url, timeout: deadline)
+                    } catch {
+                        lastError = error
+                        if attempt + 1 < attempts, isRateLimited(error) {
+                            if delay > 0 {
+                                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                            }
+                            continue
+                        }
+                        throw error
+                    }
+                }
+                throw lastError
+            }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(deadline * 1_000_000_000))
+                throw CatalogError.network("таймаут запроса каталога")
+            }
+            do {
+                guard let first = try await group.next() else {
+                    throw CatalogError.network("нет ответа")
+                }
+                group.cancelAll()
+                return first
+            } catch {
+                group.cancelAll()
+                throw error
+            }
+        }
+    }
+
+    private static func optionalGet(
+        http: any CatalogHTTPClient,
+        url: String,
+        timeout: TimeInterval,
+        retryDelay: TimeInterval
+    ) async -> Data? {
+        try? await timedGet(http: http, url: url, timeout: timeout, attempts: 2, retryDelay: retryDelay)
+    }
+
+    private static func fetchTagPage(
+        http: any CatalogHTTPClient,
+        url: String,
+        timeout: TimeInterval,
+        retryDelay: TimeInterval
+    ) async -> (tags: [CatalogImageTag], total: Int?)? {
+        guard let data = await optionalGet(http: http, url: url, timeout: timeout, retryDelay: retryDelay),
+              let parsed = try? DockerHubCatalog.parseImageTagsResponse(data: data) else {
+            return nil
+        }
+        return parsed
     }
 
     public func readCache() -> CatalogCache? {
@@ -1314,6 +1581,10 @@ public actor DockerHubCatalogClient {
     }
 
     /// Полное описание образа: `GET /v2/repositories/<owner>/<name>/`.
+    /// Теги запрашиваются параллельно с коротким таймаутом (`tagTimeout`);
+    /// для больших репозиториев вроде Envoy, где последние теги — `debug-dev-*`,
+    /// дополнительно спрашиваются `name=latest`/`name=stable`. Если теги не
+    /// успели, карточка всё равно возвращается с описанием и прежними тегами.
     public func imageInfo(reference rawReference: String, refresh: Bool = false) async -> CatalogImageInfoResult {
         let reference = rawReference.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let path = DockerHubCatalog.repositoryPath(for: reference) else {
@@ -1327,41 +1598,97 @@ public actor DockerHubCatalogClient {
         let key = reference.lowercased()
         let cache = readCache() ?? CatalogCache()
         let cached = cache.imageInfo[key]
+        let cachedTags = DockerHubCatalog.normalizeImageTags(
+            cached?.tags ?? [],
+            selected: DockerHubCatalog.referenceTag(from: reference)
+        )
         let fresh = (cache.imageInfoUpdatedAt[key].map { Date().timeIntervalSince($0) < ttl } ?? false)
-        if !refresh, fresh, let cached, !cached.tags.isEmpty {
+        if !refresh, fresh, var cached, !cachedTags.isEmpty,
+           !DockerHubCatalog.needsNamedTagProbe(tags: cachedTags, total: cached.tagCount) {
+            cached.tags = cachedTags
             return CatalogImageInfoResult(info: cached, fromCache: true, offline: false, error: nil)
         }
         let urlString = DockerHubCatalog.repositoryURL(owner: path.owner, name: path.name)
         let tagName = DockerHubCatalog.referenceTag(from: reference)
         let tagsURL = DockerHubCatalog.repositoryTagsURL(owner: path.owner, name: path.name)
         let tagURL = DockerHubCatalog.repositoryTagURL(owner: path.owner, name: path.name, tag: tagName)
-        async let repositoryRequest = http.get(urlString)
-        async let tagsRequest: Data? = try? await http.get(tagsURL)
-        async let tagRequest: Data? = try? await http.get(tagURL)
+        let http = self.http
+        let tagTimeout = self.tagTimeout
+        let retryDelay = self.retryDelay
+        async let repositoryRequest = Self.timedGet(
+            http: http,
+            url: urlString,
+            timeout: 15,
+            attempts: 2,
+            retryDelay: retryDelay
+        )
+        async let baseTagsPage = Self.fetchTagPage(
+            http: http,
+            url: tagsURL,
+            timeout: tagTimeout,
+            retryDelay: retryDelay
+        )
+        async let tagPayload = Self.optionalGet(
+            http: http,
+            url: tagURL,
+            timeout: tagTimeout,
+            retryDelay: retryDelay
+        )
         do {
             let data = try await repositoryRequest
-            let tagsPayload = await tagsRequest
-            let tagPayload = await tagRequest
+            let parsedBase = await baseTagsPage
+            let tagData = await tagPayload
             var info = try DockerHubCatalog.parseImageInfoResponse(reference: reference, data: data)
-            let cachedTags = cached?.tags ?? []
-            var tagsFresh = false
-            if let tagsPayload,
-               let parsed = try? DockerHubCatalog.parseImageTagsResponse(data: tagsPayload) {
-                info.tags = parsed.tags
-                info.tagCount = parsed.total
-                tagsFresh = true
-            } else if !cachedTags.isEmpty {
+            var rawTags = parsedBase?.tags ?? []
+            var tagCount = parsedBase?.total
+            var tagsFresh = parsedBase != nil
+            if let parsedBase,
+               (parsedBase.total ?? parsedBase.tags.count) > 0,
+               DockerHubCatalog.needsNamedTagProbe(tags: parsedBase.tags, total: parsedBase.total) {
+                // У Envoy 85 006 тегов, и last_updated-страница — сплошные
+                // debug-dev/tools-dev. name=latest отдаёт v1.40-latest и т.п.;
+                // name=stable — стабильную ветку. Оба запроса короткие и идут
+                // параллельно.
+                async let latestPage = Self.fetchTagPage(
+                    http: http,
+                    url: DockerHubCatalog.repositoryTagsURL(
+                        owner: path.owner, name: path.name, nameFilter: "latest"
+                    ),
+                    timeout: tagTimeout,
+                    retryDelay: retryDelay
+                )
+                async let stablePage = Self.fetchTagPage(
+                    http: http,
+                    url: DockerHubCatalog.repositoryTagsURL(
+                        owner: path.owner, name: path.name, nameFilter: "stable"
+                    ),
+                    timeout: tagTimeout,
+                    retryDelay: retryDelay
+                )
+                let probes = [await latestPage, await stablePage].compactMap { $0 }
+                for probe in probes {
+                    rawTags.append(contentsOf: probe.tags)
+                    if tagCount == nil { tagCount = probe.total }
+                    if !probe.tags.isEmpty { tagsFresh = true }
+                }
+            }
+            var tags = DockerHubCatalog.normalizeImageTags(rawTags, selected: tagName)
+            if tags.isEmpty, !cachedTags.isEmpty {
                 // Сеть по тегам не ответила, но прежние теги уже известны —
                 // не теряем список и не кэшируем пустой ответ.
-                info.tags = cachedTags
-                info.tagCount = cached?.tagCount
+                tags = cachedTags
+                tagCount = cached?.tagCount ?? tagCount
             }
-            if let tagPayload,
-               let detail = try? DockerHubCatalog.parseImageTagResponse(data: tagPayload) {
-                if let index = info.tags.firstIndex(where: { $0.name == detail.name }) {
-                    info.tags.remove(at: index)
+            info.tags = tags
+            info.tagCount = tagCount
+            if let tagData,
+               let detail = try? DockerHubCatalog.parseImageTagResponse(data: tagData) {
+                if !DockerHubCatalog.isArtifactImageTag(detail.name) {
+                    if let index = info.tags.firstIndex(where: { $0.name == detail.name }) {
+                        info.tags.remove(at: index)
+                    }
+                    info.tags.insert(detail, at: 0)
                 }
-                info.tags.insert(detail, at: 0)
                 info.digest = detail.digest
                 info.sizeBytes = detail.sizeBytes
                 if let updated = detail.lastUpdated {

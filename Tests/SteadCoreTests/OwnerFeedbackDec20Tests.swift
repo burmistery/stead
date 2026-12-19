@@ -343,3 +343,206 @@ final class OwnerFeedbackDec20Tests: XCTestCase {
         XCTAssertEqual(http.callCount(), countAfterFirst * 2, "неудачу не кэшируем, повтор снова идёт в сеть")
     }
 }
+
+/// Теги больших репозиториев (Envoy/Cilium), короткий таймаут и повтор при 429.
+final class DockerHubImageTagsStabilityTests: XCTestCase {
+    final class RoutingHTTP: CatalogHTTPClient, @unchecked Sendable {
+        var routes: [String: Data] = [:]
+        var rateLimitedOnce: Set<String> = []
+        private var calls: [String] = []
+        private let lock = NSLock()
+
+        func get(_ url: String) async throws -> Data {
+            let attempt: (Int, Bool, Data?) = lock.withLock {
+                calls.append(url)
+                let count = calls.filter { $0 == url }.count
+                let limited = rateLimitedOnce.contains(url) && count == 1
+                return (count, limited, routes[url])
+            }
+            if attempt.1 { throw CatalogError.network("HTTP 429") }
+            if let data = attempt.2 { return data }
+            throw CatalogError.network("HTTP 404")
+        }
+
+        func callCount(for url: String) -> Int {
+            lock.withLock { calls.filter { $0 == url }.count }
+        }
+
+        func allCalls() -> [String] { lock.withLock { calls } }
+    }
+
+    final class SlowTagsHTTP: CatalogHTTPClient, @unchecked Sendable {
+        let repoURL: String
+        let repoData: Data
+        init(repoURL: String, repoData: Data) {
+            self.repoURL = repoURL
+            self.repoData = repoData
+        }
+        func get(_ url: String) async throws -> Data {
+            if url == repoURL { return repoData }
+            try await Task.sleep(nanoseconds: 5_000_000_000)
+            throw CatalogError.network("HTTP 504")
+        }
+    }
+
+    private func repoJSON(name: String, namespace: String) -> Data {
+        Data("""
+        {"name":"\(name)","namespace":"\(namespace)","description":"desc",
+         "full_description":"full","pull_count":10,"star_count":2,
+         "last_updated":"2026-12-14T19:52:22.854967Z","is_automated":false}
+        """.utf8)
+    }
+
+    private func tempCacheURL(_ tag: String) -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("stead-catalog-\(tag)-\(UUID().uuidString)")
+            .appendingPathComponent("cache.json")
+    }
+
+    func testEnvoyHugeTagsUsesNamedProbeAndPutsReleaseFirst() async throws {
+        let cacheURL = tempCacheURL("envoy")
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let repoURL = "https://hub.docker.com/v2/repositories/envoyproxy/envoy/"
+        let tagsURL = DockerHubCatalog.repositoryTagsURL(owner: "envoyproxy", name: "envoy")
+        let latestProbeURL = DockerHubCatalog.repositoryTagsURL(
+            owner: "envoyproxy", name: "envoy", nameFilter: "latest"
+        )
+        let stableProbeURL = DockerHubCatalog.repositoryTagsURL(
+            owner: "envoyproxy", name: "envoy", nameFilter: "stable"
+        )
+        let baseTags = """
+        {"count":85006,"results":[
+          {"name":"debug-dev-2e7d9f","digest":"sha256:01","full_size":1},
+          {"name":"tools-dev-2e7d9f","digest":"sha256:02","full_size":1},
+          {"name":"contrib-debug-dev-2e7d9f","digest":"sha256:03","full_size":1},
+          {"name":"distroless-dev-2e7d9f","digest":"sha256:04","full_size":1}
+        ]}
+        """
+        let probeTags = """
+        {"count":140,"results":[
+          {"name":"tools-v1.40-latest","digest":"sha256:11","full_size":1},
+          {"name":"distroless-v1.40-latest","digest":"sha256:12","full_size":1},
+          {"name":"debug-v1.40-latest","digest":"sha256:13","full_size":1},
+          {"name":"contrib-debug-v1.40-latest","digest":"sha256:14","full_size":1},
+          {"name":"contrib-v1.40-latest","digest":"sha256:15","full_size":1},
+          {"name":"v1.40.2","digest":"sha256:16","full_size":1},
+          {"name":"v1.40-latest","digest":"sha256:17","full_size":1},
+          {"name":"v1.39-latest","digest":"sha256:18","full_size":1}
+        ]}
+        """
+        let http = RoutingHTTP()
+        http.routes[repoURL] = repoJSON(name: "envoy", namespace: "envoyproxy")
+        http.routes[tagsURL] = Data(baseTags.utf8)
+        http.routes[latestProbeURL] = Data(probeTags.utf8)
+        let client = DockerHubCatalogClient(
+            cacheURL: cacheURL, http: http, tagTimeout: 1, retryDelay: 0
+        )
+
+        let result = await client.imageInfo(reference: "envoyproxy/envoy")
+        let info = try XCTUnwrap(result.info)
+        XCTAssertNil(result.error)
+        XCTAssertEqual(http.callCount(for: latestProbeURL), 1)
+        XCTAssertEqual(http.callCount(for: stableProbeURL), 1, "стабильная ветка тоже проверяется")
+        XCTAssertEqual(info.tagCount, 85006)
+        let names = info.tags.map(\.name)
+        XCTAssertEqual(names.first, "v1.40-latest")
+        XCTAssertTrue(names.contains("v1.40.2"))
+        XCTAssertTrue(names.contains("v1.39-latest"))
+        XCTAssertFalse(names.contains { $0.contains("debug-dev") })
+        XCTAssertFalse(names.contains { $0.hasPrefix("tools-") || $0.hasPrefix("contrib-") || $0.hasPrefix("distroless-") })
+
+        // Повторное открытие берёт карточку из кэша — сеть не нужна.
+        let cached = await client.imageInfo(reference: "envoyproxy/envoy")
+        XCTAssertTrue(cached.fromCache)
+        XCTAssertEqual(cached.info?.tags.first?.name, "v1.40-latest")
+        XCTAssertEqual(http.callCount(for: latestProbeURL), 1)
+    }
+
+    func testCiliumTagsFilterArtifactsAndPutStableAndReleasesFirst() async throws {
+        let cacheURL = tempCacheURL("cilium")
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let repoURL = "https://hub.docker.com/v2/repositories/cilium/cilium/"
+        let tagsURL = DockerHubCatalog.repositoryTagsURL(owner: "cilium", name: "cilium")
+        let tagsJSON = """
+        {"count":876,"results":[
+          {"name":"stable","digest":"sha256:01","full_size":1},
+          {"name":"v1.20.6","digest":"sha256:02","full_size":1},
+          {"name":"sha256-f0c260e30ef97ce3e45e833e702ab47efbbb1dadd0a394969c0a65553e98fefb.sbom","digest":"sha256:03","full_size":1},
+          {"name":"v1.19.12","digest":"sha256:04","full_size":1},
+          {"name":"v1.21.0-pre.5","digest":"sha256:05","full_size":1},
+          {"name":"v1.18.18","digest":"sha256:06","full_size":1},
+          {"name":"v1.20.5","digest":"sha256:07","full_size":1},
+          {"name":"sha256-abc.sig","digest":"sha256:08","full_size":1},
+          {"name":"sha256-def.att","digest":"sha256:09","full_size":1}
+        ]}
+        """
+        let http = RoutingHTTP()
+        http.routes[repoURL] = repoJSON(name: "cilium", namespace: "cilium")
+        http.routes[tagsURL] = Data(tagsJSON.utf8)
+        let client = DockerHubCatalogClient(
+            cacheURL: cacheURL, http: http, tagTimeout: 1, retryDelay: 0
+        )
+
+        let result = await client.imageInfo(reference: "cilium/cilium")
+        let info = try XCTUnwrap(result.info)
+        XCTAssertNil(result.error)
+        XCTAssertEqual(
+            info.tags.map(\.name),
+            ["stable", "v1.20.6", "v1.20.5", "v1.19.12", "v1.18.18", "v1.21.0-pre.5"]
+        )
+        XCTAssertFalse(info.tags.contains { $0.name.contains("sha256-") || $0.name.hasSuffix(".sbom") || $0.name.hasSuffix(".sig") || $0.name.hasSuffix(".att") })
+        XCTAssertEqual(http.allCalls().count, 3, "обычный репозиторий не шлёт дополнительные name= запросы")
+
+        let parsed = try DockerHubCatalog.parseImageTagsResponse(data: Data(tagsJSON.utf8))
+        XCTAssertEqual(parsed.tags.map(\.name).first, "stable")
+        XCTAssertFalse(parsed.tags.contains { DockerHubCatalog.isArtifactImageTag($0.name) })
+    }
+
+    func testImageInfoReturnsDescriptionWhenTagsHang() async throws {
+        let cacheURL = tempCacheURL("slow-tags")
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let repoURL = "https://hub.docker.com/v2/repositories/library/nginx/"
+        let http = SlowTagsHTTP(
+            repoURL: repoURL,
+            repoData: repoJSON(name: "nginx", namespace: "library")
+        )
+        let client = DockerHubCatalogClient(
+            cacheURL: cacheURL, http: http, tagTimeout: 0.08, retryDelay: 0
+        )
+        let started = Date()
+        let result = await client.imageInfo(reference: "nginx:latest")
+        let elapsed = Date().timeIntervalSince(started)
+        XCTAssertLessThan(elapsed, 1.5, "зависшие теги не должны держать карточку 15 секунд")
+        let info = try XCTUnwrap(result.info)
+        XCTAssertEqual(info.description, "desc")
+        XCTAssertTrue(info.tags.isEmpty)
+        XCTAssertFalse(result.offline)
+        XCTAssertNotNil(result.error)
+    }
+
+    func testImageInfoRetriesTagsOn429() async throws {
+        let cacheURL = tempCacheURL("429")
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let repoURL = "https://hub.docker.com/v2/repositories/library/nginx/"
+        let tagsURL = DockerHubCatalog.repositoryTagsURL(owner: "library", name: "nginx")
+        let tagsJSON = """
+        {"count":2,"results":[
+          {"name":"latest","digest":"sha256:01","full_size":1},
+          {"name":"1.27","digest":"sha256:02","full_size":1}
+        ]}
+        """
+        let http = RoutingHTTP()
+        http.routes[repoURL] = repoJSON(name: "nginx", namespace: "library")
+        http.routes[tagsURL] = Data(tagsJSON.utf8)
+        http.rateLimitedOnce.insert(tagsURL)
+        let client = DockerHubCatalogClient(
+            cacheURL: cacheURL, http: http, tagTimeout: 1, retryDelay: 0
+        )
+
+        let result = await client.imageInfo(reference: "nginx:latest")
+        XCTAssertEqual(http.callCount(for: tagsURL), 2)
+        let info = try XCTUnwrap(result.info)
+        XCTAssertNil(result.error)
+        XCTAssertEqual(info.tags.map(\.name), ["latest", "1.27"])
+    }
+}

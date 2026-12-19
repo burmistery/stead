@@ -4920,6 +4920,237 @@ final class EngineController: ObservableObject {
         }
     }
 
+    private struct ImageLocalRemovalOutcome: Sendable {
+        let reference: String
+        let error: String?
+    }
+
+    /// Удалить несколько выбранных образов одним пакетом: занимает
+    /// `operationBusy` один раз (ждёт чужую операцию, а не отказывает своим
+    /// же вызовам), при готовом Docker параллельно снимает образы в TaskGroup
+    /// и последовательно чистит хранилище iPhone, при выключенной ВМ убирает
+    /// все образы с дисков iPhone одним `ContainerdStore.sync`. В конце один
+    /// `refreshDocker`/`syncWithDocker`. Возвращает `nil` или текст ошибок
+    /// через `"; "` (он же публикуется в `operationError`).
+    @discardableResult
+    func removeImages(_ rows: [ImageRow]) async -> String? {
+        operationError = nil
+        var seen = Set<String>()
+        let targets = rows.filter { row in
+            let reference = row.reference.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !reference.isEmpty else { return false }
+            return seen.insert(reference.lowercased()).inserted
+        }
+        guard !targets.isEmpty else { return nil }
+        // Не отказываем «своим же» из-за параллельной операции: ждём, пока
+        // завершится текущая (как пакетное удаление контейнеров).
+        var waited = 0
+        while operationBusy && waited < 300 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            waited += 1
+        }
+        guard !operationBusy else { return "Дождитесь завершения текущей операции" }
+        operationBusy = true
+        operationStage = targets.count == 1
+            ? "удаляю образ \(targets[0].reference)"
+            : "удаляю образы (\(targets.count))"
+        let dockerReady = status.isReady && handle.current != nil
+        let client = dockerClient
+        let store = localStore
+        let logRef = log
+        let references = targets.map(\.reference)
+        var errors: [String] = []
+        var failedReferences = Set<String>()
+
+        if dockerReady {
+            logRef.info("образы", "удаляю образы (iPhone и Docker): \(references.joined(separator: ", "))")
+            do {
+                let containers = try await client.listContainers(all: true)
+                let dockerImagesList = try await client.listImages()
+                var resolved: [(row: ImageRow, dockerID: String?)] = []
+                for row in targets {
+                    var dockerID = row.dockerID.flatMap { id in
+                        dockerImagesList.first(where: { $0.id == id })?.id
+                    }
+                    if dockerID == nil {
+                        dockerID = dockerImagesList.first { image in
+                            image.references.contains { ImageName.same($0, row.reference) }
+                        }?.id
+                    }
+                    if dockerID == nil, let known = row.dockerID, !known.isEmpty {
+                        // Устаревший ID: Docker ответит 404 — считаем уже удалённым.
+                        dockerID = known
+                    }
+                    resolved.append((row, dockerID))
+                }
+                var stopped = Set<String>()
+                for container in containers where container.isRunning {
+                    let uses = resolved.contains { entry in
+                        Self.containerUsesImage(
+                            container,
+                            reference: entry.row.reference,
+                            dockerID: entry.dockerID
+                        )
+                    }
+                    guard uses, stopped.insert(container.id).inserted else { continue }
+                    logRef.info(
+                        "образы",
+                        "останавливаю контейнер \(container.displayName) перед удалением образов"
+                    )
+                    do {
+                        try await client.stopContainer(id: container.id, timeoutSeconds: 5)
+                        Self.markLocalContainerStopped(dockerID: container.id, in: store)
+                    } catch {
+                        let message = "остановка контейнера \(container.displayName): \(error)"
+                        errors.append(message)
+                        failedReferences.formUnion(
+                            resolved.filter {
+                                Self.containerUsesImage(
+                                    container,
+                                    reference: $0.row.reference,
+                                    dockerID: $0.dockerID
+                                )
+                            }.map(\.row.reference)
+                        )
+                        logRef.error("образы", message)
+                    }
+                }
+                let jobs: [(id: String, name: String)] = resolved.compactMap { entry in
+                    guard let id = entry.dockerID, !id.isEmpty else { return nil }
+                    return (id, entry.row.reference)
+                }
+                await withTaskGroup(of: (String, String?).self) { group in
+                    for job in jobs {
+                        let id = job.id
+                        let name = job.name
+                        let c = client
+                        group.addTask {
+                            do {
+                                try await c.removeImage(id: id)
+                                return (name, nil)
+                            } catch let error as DockerClientError {
+                                if case .unexpectedStatus(let code, _) = error, code == 404 {
+                                    return (name, nil)
+                                }
+                                return (name, String(describing: error))
+                            } catch {
+                                return (name, String(describing: error))
+                            }
+                        }
+                    }
+                    for await outcome in group {
+                        if let message = outcome.1 {
+                            errors.append("\(outcome.0): \(message)")
+                            failedReferences.insert(outcome.0)
+                            logRef.error("образы", "удаление \(outcome.0) в Docker не удалось: \(message)")
+                        }
+                    }
+                }
+            } catch {
+                let message = String(describing: error)
+                errors.append(message)
+                failedReferences.formUnion(references)
+                logRef.error("образы", "удаление образов в Docker не удалось: \(message)")
+            }
+        } else {
+            logRef.info("образы", "удаляю образы с iPhone без Docker: \(references.joined(separator: ", "))")
+        }
+
+        // Хранилище iPhone чистим в фоне и всегда для всех выбранных имён:
+        // отсутствующий в раскладе образ — не ошибка.
+        let localOutcomes = await Task.detached(priority: .userInitiated) {
+            Self.removeLocalImages(references: references, store: store)
+        }.value
+        for outcome in localOutcomes {
+            if let error = outcome.error {
+                errors.append("\(outcome.reference): \(error)")
+                failedReferences.insert(outcome.reference)
+                logRef.error("образы", "удаление \(outcome.reference) с iPhone не удалось: \(error)")
+            }
+        }
+
+        if !dockerReady {
+            do {
+                try store.updatePendingDeletes { pending in
+                    for reference in references
+                    where !pending.imageReferences.contains(where: { ImageName.same($0, reference) }) {
+                        pending.imageReferences.append(reference)
+                    }
+                }
+            } catch {
+                logRef.warn("store", "очередь удалений не сохранилась: \(error)")
+            }
+            if !busy && localVolumeDiskAvailable {
+                let pendingCleanup = (try? store.pendingDeletes()) ?? PendingDeletes()
+                let pendingRemovals = pendingCleanup.imageReferences
+                let pendingContainerRemovals = pendingCleanup.containerIDs
+                let layout = store.layout
+                let paths = self.paths
+                do {
+                    let syncReport = try await Task.detached(priority: .userInitiated) {
+                        try ContainerdStore.sync(
+                            imagesDisk: paths.imagesDisk,
+                            layout: layout,
+                            removing: pendingRemovals,
+                            removingContainers: pendingContainerRemovals,
+                            log: { message in logRef.info("образы", message) }
+                        )
+                    }.value
+                    logRef.info(
+                        "образы",
+                        "образы убраны и из containerd на images.img: удалено образов \(syncReport.removedImages.count), блобов \(syncReport.removedContent.count), снапшотов \(syncReport.removedSnapshots.count)"
+                    )
+                } catch {
+                    let message = String(describing: error)
+                    errors.append(message)
+                    failedReferences.formUnion(references)
+                    logRef.error("образы", "удаление образов с диска iPhone не удалось: \(message)")
+                }
+            }
+            let targetIDs = Set(targets.compactMap(\.dockerID))
+            dockerImages.removeAll { image in
+                if targetIDs.contains(image.id) { return true }
+                return image.references.contains { reference in
+                    references.contains { ImageName.same(reference, $0) }
+                }
+            }
+            if dockerImagesKnown { saveDockerImageCache(dockerImages) }
+        }
+
+        operationBusy = false
+        operationStage = ""
+        for reference in references where !failedReferences.contains(reference) {
+            logRef.info("образы", "образ удалён: \(reference)")
+        }
+        loadLocalState()
+        refreshLog()
+        if dockerReady {
+            refreshDocker(reason: "после удаления образов")
+            syncWithDocker(reason: "после удаления образов")
+        }
+        if errors.isEmpty {
+            operationError = nil
+            return nil
+        }
+        let summary = errors.joined(separator: "; ")
+        operationError = summary
+        return summary
+    }
+
+    private nonisolated static func removeLocalImages(
+        references: [String],
+        store: LocalStore
+    ) -> [ImageLocalRemovalOutcome] {
+        references.map { reference in
+            do {
+                try store.removeImage(reference: reference)
+                return ImageLocalRemovalOutcome(reference: reference, error: nil)
+            } catch {
+                return ImageLocalRemovalOutcome(reference: reference, error: String(describing: error))
+            }
+        }
+    }
+
     @discardableResult
     private func removeImageRow(_ row: ImageRow) async -> String? {
         guard !operationBusy else { return "Дождитесь завершения текущей операции" }
@@ -8133,17 +8364,19 @@ extension EngineController {
         }
         catalogImageInfoLoading.remove(reference)
         if let info = result.info {
-            if info.tags.isEmpty, result.error != nil {
-                // Неудачу (в т.ч. пустой список тегов) не кэшируем как
-                // карточку: оставляем прежний удачный ответ, если он был.
-            } else if info.tags.isEmpty,
-                      let existing = catalogImageInfo[reference],
-                      !existing.tags.isEmpty {
+            if info.tags.isEmpty,
+               let existing = catalogImageInfo[reference],
+               !existing.tags.isEmpty {
+                // Описание обновилось, а теги не пришли — сохраняем прежние
+                // теги, но не теряем свежее описание репозитория.
                 var merged = info
                 merged.tags = existing.tags
                 merged.tagCount = existing.tagCount
                 catalogImageInfo[reference] = merged
             } else {
+                // Описание публикуем даже с ошибкой тегов: карточка не должна
+                // ждать список тегов и пустеть, если он не загрузился. Пустой
+                // список не кэшируется на диск в DockerHubCatalogClient.
                 catalogImageInfo[reference] = info
             }
         }
