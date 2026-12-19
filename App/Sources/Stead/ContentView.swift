@@ -232,6 +232,6 @@ struct SteadTabBar: View {
         .padding(.horizontal, 6)
         .frame(height: 62)
         .glassPill(radius: 31)
-        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: tab)
+        .animation(.easeInOut(duration: 0.24), value: tab)
     }
 }
