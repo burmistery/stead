@@ -200,8 +200,6 @@ struct ImageInfoCardContent: View {
             }
             PlainSectionLabel(text: "О образе")
             aboutCard
-            PlainSectionLabel(text: "Описание")
-            descriptionCard
             if let hubURL {
                 Button {
                     onOpenHub(hubURL)
@@ -215,8 +213,10 @@ struct ImageInfoCardContent: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(SecondaryButtonStyle())
-                .padding(.top, 16)
+                .padding(.top, 14)
             }
+            PlainSectionLabel(text: "Описание")
+            descriptionCard
         }
         .task(id: selectedReference) {
             await controller.fetchCatalogImageInfo(reference: selectedReference)

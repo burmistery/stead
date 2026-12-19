@@ -340,7 +340,7 @@ struct LibraryScreen: View {
             }) {
                 ContainerLogsSheet().environmentObject(controller)
             }
-            .fullScreenCover(item: $selectedRepo) { repo in
+            .sheet(item: $selectedRepo) { repo in
                 CatalogImageSheet(
                     repo: repo,
                     installed: installed.contains { ImageNameMatch.same($0.reference, repo.reference) },

@@ -179,7 +179,7 @@ struct AppDetailScreen: View {
         }) {
             ContainerLogsSheet().environmentObject(controller)
         }
-        .fullScreenCover(item: $imageInfoRepo) { repo in
+        .sheet(item: $imageInfoRepo) { repo in
             CatalogImageSheet(
                 repo: repo,
                 installed: true,
