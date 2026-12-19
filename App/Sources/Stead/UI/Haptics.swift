@@ -6,12 +6,19 @@ import UIKit
 // коротко откликается системным UIImpactFeedbackGenerator.
 
 enum Haptics {
+    @MainActor private static let lightTap = UIImpactFeedbackGenerator(style: .light)
+    @MainActor private static let selectionGen = UISelectionFeedbackGenerator()
+
     @MainActor static func tap(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
-        UIImpactFeedbackGenerator(style: style).impactOccurred()
+        if style == .light {
+            lightTap.impactOccurred()
+        } else {
+            UIImpactFeedbackGenerator(style: style).impactOccurred()
+        }
     }
 
     @MainActor static func selection() {
-        UISelectionFeedbackGenerator().selectionChanged()
+        selectionGen.selectionChanged()
     }
 
     @MainActor static func success() {

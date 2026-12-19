@@ -95,11 +95,14 @@ struct MainTabs: View {
         Binding(
             get: { tab },
             set: { newValue in
+                // Переключение вкладки — только смена видимости уже готовых
+                // экранов (без пересборки дерева и сброса состояния). Сброс к
+                // корню — по повторному нажатию на активную вкладку.
+                guard newValue == tab else {
+                    tab = newValue
+                    return
+                }
                 resetToken &+= 1
-                guard newValue != tab else { return }
-                // Экран переключаем сразу, без слайд-анимации: задержка после
-                // нажатия раздражает, капля анимируется только в панели.
-                tab = newValue
             }
         )
     }
@@ -107,16 +110,28 @@ struct MainTabs: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             ZStack {
-                switch tab {
-                case .apps:
-                    AppsScreen(tab: animatedTab, resetToken: resetToken)
-                case .library:
-                    LibraryScreen(tab: animatedTab, resetToken: resetToken)
-                case .storage:
-                    StorageTabScreen(resetToken: resetToken)
-                case .settings:
-                    SettingsScreen(resetToken: resetToken)
-                }
+                // Все вкладки держим смонтированными: переключение — это
+                // только opacity/hit-testing, без пересборки тяжёлых экранов.
+                AppsScreen(tab: animatedTab, resetToken: resetToken)
+                    .opacity(tab == .apps ? 1 : 0)
+                    .allowsHitTesting(tab == .apps)
+                    .accessibilityHidden(tab != .apps)
+                    .zIndex(tab == .apps ? 1 : 0)
+                LibraryScreen(tab: animatedTab, resetToken: resetToken)
+                    .opacity(tab == .library ? 1 : 0)
+                    .allowsHitTesting(tab == .library)
+                    .accessibilityHidden(tab != .library)
+                    .zIndex(tab == .library ? 1 : 0)
+                StorageTabScreen(resetToken: resetToken)
+                    .opacity(tab == .storage ? 1 : 0)
+                    .allowsHitTesting(tab == .storage)
+                    .accessibilityHidden(tab != .storage)
+                    .zIndex(tab == .storage ? 1 : 0)
+                SettingsScreen(resetToken: resetToken)
+                    .opacity(tab == .settings ? 1 : 0)
+                    .allowsHitTesting(tab == .settings)
+                    .accessibilityHidden(tab != .settings)
+                    .zIndex(tab == .settings ? 1 : 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Плавающая панель вкладок занимает нижние ~82 pt: резервируем
@@ -247,8 +262,10 @@ struct SteadTabBar: View {
                     ForEach(Array(tabs.enumerated()), id: \.element) { index, item in
                         Button {
                             guard dragX == nil else { return }
+                            // Сначала переключаем экран, отклик — следом,
+                            // чтобы визуальная реакция не ждала haptic.
+                            if tab != item { tab = item }
                             Haptics.tap()
-                            tab = item
                         } label: {
                             Image(systemName: item.glyph.systemName)
                                 .font(.system(size: 20, weight: .semibold))
@@ -285,8 +302,8 @@ struct SteadTabBar: View {
                             dragIndex = nil
                         }
                         if target != tab {
-                            Haptics.tap()
                             tab = target
+                            Haptics.tap()
                         }
                     }
             )
