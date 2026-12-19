@@ -122,7 +122,6 @@ struct VolumesScreen: View {
             .navigationTitle(loc(rootTitle))
         .navigationBarTitleDisplayMode(.inline)
         .task { await controller.loadVolumes() }
-        .refreshable { await controller.loadVolumes() }
         .alert("Новый том", isPresented: $showCreate) {
             TextField("Имя тома", text: $newName)
                 .textInputAutocapitalization(.never)
@@ -301,7 +300,6 @@ struct VolumeFilesScreen: View {
             }
         }
         .task(id: volume + path) { await reload() }
-        .refreshable { await reload() }
         .alert("Новая папка", isPresented: $showNewFolder) {
             TextField("Имя папки", text: $folderName)
                 .textInputAutocapitalization(.never)

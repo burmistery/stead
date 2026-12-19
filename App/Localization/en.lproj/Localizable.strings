@@ -562,3 +562,16 @@
 "Загружаю описание…" = "Loading description…";
 "Загружаю теги…" = "Loading tags…";
 "Всего тегов: %d" = "Total tags: %d";
+"Сортировка" = "Sort";
+"По загрузкам" = "Most downloaded";
+"По звёздам" = "Most starred";
+"По названию" = "By name";
+"Запустить после создания" = "Start after creation";
+"Обновлён" = "Updated";
+"Текстом" = "As text";
+"Поделиться журналом" = "Share log";
+"Сеансы журнала" = "Log sessions";
+"Последний сеанс" = "Latest session";
+"идёт" = "running";
+"Сеанс %d" = "Session %d";
+"код %d" = "exit %d";

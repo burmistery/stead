@@ -11,6 +11,9 @@ struct AppDetailScreen: View {
     @Binding var path: [AppRoute]
 
     @State private var browser: BrowserTarget?
+    @State private var imageInfoRepo: CatalogRepository?
+    @State private var imageInfoReference = ""
+    @State private var imageHubBrowser: BrowserTarget?
     @State private var confirmDelete = false
     @State private var showQR = false
     @State private var toast: String?
@@ -71,7 +74,7 @@ struct AppDetailScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    if let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress()) {
+                    if let url = browserURL(item) {
                         Button {
                             browser = BrowserTarget(url: url)
                         } label: {
@@ -159,6 +162,20 @@ struct AppDetailScreen: View {
         }) {
             ContainerLogsSheet().environmentObject(controller)
         }
+        .fullScreenCover(item: $imageInfoRepo) { repo in
+            CatalogImageSheet(
+                repo: repo,
+                installed: true,
+                onCreate: { _ in },
+                onOpenHub: { url in imageHubBrowser = BrowserTarget(url: url) },
+                titleReference: imageInfoReference,
+                allowsCreate: false
+            )
+            .environmentObject(controller)
+            .sheet(item: $imageHubBrowser) { target in
+                SafariSheet(url: target.url).ignoresSafeArea()
+            }
+        }
         .confirmationDialog("Удалить приложение?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
                 controller.deleteContainerRow(item.row)
@@ -212,7 +229,7 @@ struct AppDetailScreen: View {
 
             if item.webPort != nil, item.isRunning {
                 Button {
-                    if let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress()) {
+                    if let url = browserURL(item) {
                         browser = BrowserTarget(url: url)
                     }
                 } label: {
@@ -305,9 +322,15 @@ struct AppDetailScreen: View {
         .padding(.top, 12)
     }
 
+    private func browserURL(_ item: AppItem) -> URL? {
+        let localOnly = !controller.containerLanAccess(for: item.row)
+        return item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly)
+    }
+
     private func addressText(_ item: AppItem) -> String? {
         guard let port = item.hostPorts.first else { return nil }
-        let host = DeviceNetwork.lanAddress() ?? "localhost"
+        let localOnly = !controller.containerLanAccess(for: item.row)
+        let host = localOnly ? "127.0.0.1" : (DeviceNetwork.lanAddress() ?? "127.0.0.1")
         return "http://\(host):\(port)"
     }
 
@@ -338,6 +361,33 @@ struct AppDetailScreen: View {
     private var recipe: String {
         if let item { return RecipeText.make(for: item) }
         return ""
+    }
+
+    /// Полное имя образа для свойств контейнера: с тегом (`nginx:latest`).
+    private func fullImageReference(_ item: AppItem) -> String {
+        let raw = item.image.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return raw }
+        return ImageNameMatch.normalize(raw)
+    }
+
+    private func imageRepository(for reference: String) -> CatalogRepository {
+        var name = reference
+        if let at = name.firstIndex(of: "@") {
+            name = String(name[..<at])
+        }
+        if let colon = name.lastIndex(of: ":"),
+           colon > (name.lastIndex(of: "/") ?? name.startIndex) {
+            name = String(name[..<colon])
+        }
+        let parts = name.split(separator: "/").map(String.init)
+        let repoName = parts.last ?? name
+        let namespace = parts.dropLast().joined(separator: "/")
+        let official = namespace.isEmpty || namespace == "library"
+        return CatalogRepository(
+            name: repoName,
+            namespace: official ? "" : namespace,
+            isOfficial: official
+        )
     }
 
     private func showToast(_ text: String) {
@@ -397,7 +447,14 @@ struct AppDetailScreen: View {
 
             PlainSectionLabel(text: "Как запущено")
             VStack(spacing: 0) {
-                KeyValueRow(key: "Образ", value: item.image, mono: true)
+                Button {
+                    let reference = fullImageReference(item)
+                    imageInfoReference = reference
+                    imageInfoRepo = imageRepository(for: reference)
+                } label: {
+                    KeyValueRow(key: "Образ", value: fullImageReference(item), mono: true, chevron: true)
+                }
+                .buttonStyle(.plain)
                 if let local = item.local {
                     if let mapping = local.ports.first(where: { $0.hostPort != nil }) {
                         ListDivider()

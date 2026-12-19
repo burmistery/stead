@@ -18,6 +18,19 @@ struct LibraryScreen: View {
     @State private var selectedRepo: CatalogRepository?
     @State private var sheetBrowser: BrowserTarget?
     @FocusState private var searchFocused: Bool
+    @State private var sort: LibrarySort = .downloads
+
+    private enum LibrarySort: String, CaseIterable, Hashable {
+        case downloads, stars, name
+
+        var title: String {
+            switch self {
+            case .downloads: return loc("По загрузкам")
+            case .stars: return loc("По звёздам")
+            case .name: return loc("По названию")
+            }
+        }
+    }
 
     private var installed: [ImageRow] {
         controller.imageRows.filter { $0.inStore || $0.inDocker }
@@ -46,10 +59,21 @@ struct LibraryScreen: View {
         return true
     }
 
-    private static func hubSort(_ left: CatalogRepository, _ right: CatalogRepository) -> Bool {
-        if left.pullCount != right.pullCount { return left.pullCount > right.pullCount }
-        if left.starCount != right.starCount { return left.starCount > right.starCount }
-        return left.reference < right.reference
+    private func sortedRepositories(_ list: [CatalogRepository]) -> [CatalogRepository] {
+        list.sorted { left, right in
+            switch sort {
+            case .downloads:
+                if left.pullCount != right.pullCount { return left.pullCount > right.pullCount }
+                if left.starCount != right.starCount { return left.starCount > right.starCount }
+                return left.reference < right.reference
+            case .stars:
+                if left.starCount != right.starCount { return left.starCount > right.starCount }
+                if left.pullCount != right.pullCount { return left.pullCount > right.pullCount }
+                return left.reference < right.reference
+            case .name:
+                return left.reference.localizedCaseInsensitiveCompare(right.reference) == .orderedAscending
+            }
+        }
     }
 
     private var allCachedRepositories: [CatalogRepository] {
@@ -60,7 +84,7 @@ struct LibraryScreen: View {
                 result.append(repo)
             }
         }
-        return result.sorted(by: Self.hubSort)
+        return sortedRepositories(result)
     }
 
     private var popularRepositories: [CatalogRepository] {
@@ -69,23 +93,33 @@ struct LibraryScreen: View {
 
     private var searchRepositories: [CatalogRepository] {
         guard searchResultsMatchQuery else { return [] }
-        return controller.catalogSearchResults.filter(isDockerImage).sorted(by: Self.hubSort)
+        return sortedRepositories(controller.catalogSearchResults.filter(isDockerImage))
     }
 
     private var displayedHub: [CatalogRepository] {
         if showInstalled { return [] }
         if !needle.isEmpty { return searchRepositories }
         if isSearchMode { return popularRepositories }
-        let current = (controller.catalogRepositories[categoryID] ?? []).filter(isDockerImage).sorted(by: Self.hubSort)
+        let current = sortedRepositories((controller.catalogRepositories[categoryID] ?? []).filter(isDockerImage))
         return current
     }
 
     /// Скачанные образы, подходящие под поиск (без учёта галки).
     private var installedMatches: [ImageRow] {
-        installed.filter {
+        let matched = installed.filter {
             needle.isEmpty || $0.reference.lowercased().contains(needle)
         }
-        .sorted { $0.reference < $1.reference }
+        switch sort {
+        case .name:
+            return matched.sorted { $0.reference.localizedCaseInsensitiveCompare($1.reference) == .orderedAscending }
+        default:
+            return matched.sorted {
+                let left = (Int($0.sizeBytes), $0.reference)
+                let right = (Int($1.sizeBytes), $1.reference)
+                if left.0 != right.0 { return left.0 > right.0 }
+                return left.1.localizedCaseInsensitiveCompare(right.1) == .orderedAscending
+            }
+        }
     }
 
     /// Установленные образы, которых нет среди результатов выдачи.
@@ -362,7 +396,21 @@ struct LibraryScreen: View {
 
     private var header: some View {
         LargeHeader(title: "Библиотека", compact: true, subtitle: "Образы — из них вы создаёте свои приложения") {
-            EmptyView()
+            Menu {
+                Picker("Сортировка", selection: $sort) {
+                    ForEach(LibrarySort.allCases, id: \.self) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(SteadColors.label)
+                    .frame(width: 40, height: 40)
+                    .glassPill(radius: 20)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Сортировка")
         }
     }
 
@@ -911,20 +959,32 @@ struct CatalogImageSheet: View {
     let installed: Bool
     let onCreate: (CatalogRepository) -> Void
     let onOpenHub: (URL) -> Void
+    /// Полное имя образа для карточки контейнера (например `nginx:latest`);
+    /// если не задано — `repo.reference` из каталога.
+    var titleReference: String? = nil
+    var allowsCreate: Bool = true
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var controller: EngineController
 
+    private var displayReference: String {
+        titleReference ?? repo.reference
+    }
+
+    private var fetchReference: String {
+        titleReference ?? repo.reference
+    }
+
     private var info: CatalogImageInfo? {
-        controller.catalogImageInfo[repo.reference]
+        controller.catalogImageInfo[fetchReference]
     }
 
     private var infoLoading: Bool {
-        controller.catalogImageInfoLoading.contains(repo.reference)
+        controller.catalogImageInfoLoading.contains(fetchReference)
     }
 
     private var infoError: String? {
-        controller.catalogImageInfoErrors[repo.reference]
+        controller.catalogImageInfoErrors[fetchReference]
     }
 
     private var unknown: String { loc("неизвестно") }
@@ -933,6 +993,10 @@ struct CatalogImageSheet: View {
         if let full = info?.fullDescription.trimmingCharacters(in: .whitespacesAndNewlines),
            !full.isEmpty {
             return full
+        }
+        if let short = info?.description.trimmingCharacters(in: .whitespacesAndNewlines),
+           !short.isEmpty {
+            return short
         }
         let short = repo.shortDescription.trimmingCharacters(in: .whitespacesAndNewlines)
         return short.isEmpty ? unknown : short
@@ -953,6 +1017,29 @@ struct CatalogImageSheet: View {
         return unknown
     }
 
+    private var updatedText: String {
+        guard let date = info?.lastUpdated else { return unknown }
+        return Self.dateFormatter.string(from: date)
+    }
+
+    private func tagUpdatedText(_ tag: CatalogImageTag) -> String? {
+        guard let date = tag.lastUpdated else { return nil }
+        return Self.dateFormatter.string(from: date)
+    }
+
+    private func shortDigest(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let body = trimmed.hasPrefix("sha256:") ? String(trimmed.dropFirst(7)) : trimmed
+        return "sha256:\(body.prefix(12))…"
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd.MM.yyyy"
+        return formatter
+    }()
+
     private func issueText(_ value: String?) -> String {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty else { return unknown }
@@ -971,9 +1058,9 @@ struct CatalogImageSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top, spacing: 14) {
-                        GlyphTile(glyph: AppCatalog.glyph(for: repo.reference), tint: AppCatalog.tint(for: repo.reference), size: .lg, image: repo.reference)
+                        GlyphTile(glyph: AppCatalog.glyph(for: displayReference), tint: AppCatalog.tint(for: displayReference), size: .lg, image: displayReference)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(repo.reference)
+                            Text(displayReference)
                                 .font(.system(size: 18, weight: .bold, design: .monospaced))
                                 .foregroundStyle(SteadColors.label)
                                 .textSelection(.enabled)
@@ -1024,12 +1111,23 @@ struct CatalogImageSheet: View {
                     if let tags = info?.tags, !tags.isEmpty {
                         VStack(spacing: 0) {
                             ForEach(Array(tags.enumerated()), id: \.offset) { index, tag in
-                                HStack(spacing: 12) {
-                                    Text(tag.name)
-                                        .font(SteadFont.mono)
-                                        .foregroundStyle(SteadColors.label)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.75)
+                                HStack(alignment: .top, spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(tag.name)
+                                            .font(SteadFont.mono)
+                                            .foregroundStyle(SteadColors.label)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
+                                        let details = [tagUpdatedText(tag), tag.digest.flatMap(shortDigest)]
+                                            .compactMap { $0 }
+                                        if !details.isEmpty {
+                                            Text(details.joined(separator: " · "))
+                                                .font(SteadFont.small)
+                                                .foregroundStyle(SteadColors.label3)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.7)
+                                        }
+                                    }
                                     Spacer(minLength: 8)
                                     Text(tag.sizeBytes.flatMap { $0 > 0 ? SteadFormat.bytes($0) : nil } ?? unknown)
                                         .font(SteadFont.caption)
@@ -1062,26 +1160,30 @@ struct CatalogImageSheet: View {
 
                     PlainSectionLabel(text: "Образ")
                     VStack(spacing: 0) {
-                        KeyValueRow(key: "Загрузок", value: repo.pullCount > 0 ? pulls(repo.pullCount) : unknown)
+                        KeyValueRow(key: "Загрузок", value: (info?.pullCount ?? repo.pullCount) > 0 ? pulls(info?.pullCount ?? repo.pullCount) : unknown)
                         ListDivider()
-                        KeyValueRow(key: "Звёзд", value: repo.starCount > 0 ? "\(repo.starCount)" : unknown)
+                        KeyValueRow(key: "Звёзд", value: (info?.starCount ?? repo.starCount) > 0 ? "\(info?.starCount ?? repo.starCount)" : unknown)
                         ListDivider()
                         KeyValueRow(key: "Издатель", value: repo.isOfficial ? "Docker" : issueText(repo.namespace.isEmpty ? nil : repo.namespace))
                         ListDivider()
                         KeyValueRow(key: "Digest", value: digestText, mono: true)
                         ListDivider()
                         KeyValueRow(key: "Размер", value: sizeText)
+                        ListDivider()
+                        KeyValueRow(key: "Обновлён", value: updatedText)
                     }
                     .steadCard()
 
-                    Button {
-                        onCreate(repo)
-                    } label: {
-                        Text("Создать приложение")
-                            .frame(maxWidth: .infinity)
+                    if allowsCreate {
+                        Button {
+                            onCreate(repo)
+                        } label: {
+                            Text("Создать приложение")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(PrimaryButtonStyle(tint: SteadColors.blue))
+                        .padding(.top, 20)
                     }
-                    .buttonStyle(PrimaryButtonStyle(tint: SteadColors.blue))
-                    .padding(.top, 20)
 
                     if let hubURL {
                         Button {
@@ -1112,8 +1214,8 @@ struct CatalogImageSheet: View {
                     Button("Закрыть") { dismiss() }
                 }
             }
-            .task(id: repo.reference) {
-                await controller.fetchCatalogImageInfo(reference: repo.reference)
+            .task(id: fetchReference) {
+                await controller.fetchCatalogImageInfo(reference: fetchReference)
             }
         }
     }

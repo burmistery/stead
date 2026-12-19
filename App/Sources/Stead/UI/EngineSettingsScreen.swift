@@ -172,6 +172,22 @@ struct EngineSettingsScreen: View {
             } else if controller.status.isReady {
                 HStack(spacing: 8) {
                     Button {
+                        Haptics.tap()
+                        actionNote = nil
+                        controller.stopEngineNow()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: Glyph.stop.systemName)
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("Остановить")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(restartBusy || controller.status.isBusy || !controller.canToggleVM)
+
+                    Button {
                         restart()
                     } label: {
                         HStack(spacing: 6) {
@@ -187,7 +203,7 @@ struct EngineSettingsScreen: View {
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SecondaryButtonStyle())
-                    .disabled(restartBusy || !controller.canToggleVM)
+                    .disabled(restartBusy || controller.status.isBusy || !controller.canToggleVM)
 
                     Button {
                         path.append(.engineLog)

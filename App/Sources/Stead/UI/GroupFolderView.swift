@@ -365,7 +365,8 @@ struct GroupFolderView: View {
                     onOpenDetail: { onOpenDetail(item.id) },
                     onToggle: {},
                     onOpenBrowser: {
-                        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress()) else { return }
+                        let localOnly = !controller.containerLanAccess(for: item.row)
+                        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
                         browser = BrowserTarget(url: url)
                     },
                     groupMode: true
@@ -407,7 +408,8 @@ struct GroupFolderView: View {
     private func memberMenu(_ item: AppItem) -> some View {
         if item.isRunning || controller.isStartingContainer(item.row), item.webPort != nil {
             Button {
-                guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress()) else { return }
+                let localOnly = !controller.containerLanAccess(for: item.row)
+                guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
                 browser = BrowserTarget(url: url)
             } label: {
                 Label("Открыть в браузере", systemImage: Glyph.arrowNE.systemName)

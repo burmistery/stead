@@ -45,6 +45,7 @@ struct TerminalScreen: View {
         .navigationTitle(loc(title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .preference(key: TabBarHiddenKey.self, value: true)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {

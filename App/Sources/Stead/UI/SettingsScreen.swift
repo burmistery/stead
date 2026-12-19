@@ -174,35 +174,46 @@ struct SettingsScreen: View {
     }
 
     private var appearanceCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PlainSectionLabel(text: "Оформление")
-            VStack(spacing: 0) {
-                ForEach(Array(SteadAppearance.allCases.enumerated()), id: \.element) { index, item in
-                    if index > 0 { ListDivider() }
-                    Button {
-                        appearanceRaw = item.rawValue
-                    } label: {
-                        HStack {
-                            Text(item.title)
-                                .font(SteadFont.body)
-                                .foregroundStyle(SteadColors.label)
-                            Spacer()
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text("Оформление")
+                    .font(SteadFont.body)
+                    .foregroundStyle(SteadColors.label)
+                Spacer(minLength: 8)
+                Menu {
+                    ForEach(SteadAppearance.allCases, id: \.self) { item in
+                        Button {
+                            appearanceRaw = item.rawValue
+                        } label: {
                             if appearanceRaw == item.rawValue {
-                                Image(systemName: Glyph.check.systemName)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(SteadColors.blue)
+                                Label(item.title, systemImage: Glyph.check.systemName)
+                            } else {
+                                Text(item.title)
                             }
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .frame(minHeight: 46)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(appearanceTitle)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(SteadColors.blue)
+                        Image(systemName: Glyph.chev.systemName)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(SteadColors.label3)
+                    }
                 }
+                .buttonStyle(.plain)
             }
-            .steadCard()
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(minHeight: 46)
         }
+        .steadCard()
+        .padding(.top, 16)
+    }
+
+    private var appearanceTitle: String {
+        SteadAppearance(rawValue: appearanceRaw)?.title ?? SteadAppearance.system.title
     }
 
     private var registriesCard: some View {

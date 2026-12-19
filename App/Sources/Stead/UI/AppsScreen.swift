@@ -116,11 +116,12 @@ struct AppItem: Identifiable, Equatable {
         return state == "exited" && local?.state == .failed
     }
 
-    /// Адрес для открытия в браузере — всегда локальный IP телефона, чтобы
-    /// адресом можно было легко поделиться (localhost остаётся лишь запасным).
-    func browserURL(lanAddress: String?) -> URL? {
+    /// Адрес для открытия в браузере. Если приложение доступно только с
+    /// этого iPhone, используем 127.0.0.1; если всем в локальной сети —
+    /// локальный IP телефона.
+    func browserURL(lanAddress: String?, localOnly: Bool) -> URL? {
         guard let port = webPort else { return nil }
-        let host = lanAddress ?? "localhost"
+        let host = localOnly ? "127.0.0.1" : (lanAddress ?? "127.0.0.1")
         return URL(string: "http://\(host):\(port)")
     }
 }
@@ -1329,7 +1330,8 @@ struct AppsScreen: View {
     }
 
     private func openBrowser(_ item: AppItem) {
-        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress()) else { return }
+        let localOnly = !controller.containerLanAccess(for: item.row)
+        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
         browser = BrowserTarget(url: url)
     }
 }
@@ -1547,27 +1549,47 @@ struct AppBlockView: View {
 
 enum DeviceNetwork {
     /// IPv4-адрес телефона в локальной сети (Wi-Fi) — для адреса приложения.
+    /// Служебные интерфейсы (utun/VPN, сотовый pdp_ip, awdl/llw) пропускаем:
+    /// их адрес недоступен из браузера на телефоне и с других устройств.
     static func lanAddress() -> String? {
-        var address: String?
+        var candidates: [(name: String, address: String)] = []
         var pointer: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&pointer) == 0, let first = pointer else { return nil }
         defer { freeifaddrs(pointer) }
+        let skipped: Set<String> = ["utun", "ipsec", "ppp", "pdp_ip", "awdl", "llw", "bridge", "lo"]
         for item in sequence(first: first, next: { $0.pointee.ifa_next }) {
             let flags = Int32(item.pointee.ifa_flags)
             let family = item.pointee.ifa_addr.pointee.sa_family
             guard family == UInt8(AF_INET),
                   (flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING),
                   (flags & IFF_LOOPBACK) == 0 else { continue }
+            let interface = String(cString: item.pointee.ifa_name)
+            if skipped.contains(where: { interface.hasPrefix($0) }) { continue }
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             if getnameinfo(item.pointee.ifa_addr, socklen_t(item.pointee.ifa_addr.pointee.sa_len), &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST) == 0 {
                 let bytes = hostname.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
                 let value = String(decoding: bytes, as: UTF8.self)
-                if !value.isEmpty {
-                    address = value
-                    if value.hasPrefix("192.168.") || value.hasPrefix("10.") || value.hasPrefix("172.") { break }
-                }
+                guard !value.isEmpty, !value.hasPrefix("169.254.") else { continue }
+                candidates.append((interface, value))
             }
         }
-        return address
+        func isPrivate(_ value: String) -> Bool {
+            if value.hasPrefix("192.168.") || value.hasPrefix("10.") { return true }
+            if value.hasPrefix("172.") {
+                let octet = value.split(separator: ".").dropFirst().first.flatMap { Int($0) } ?? 0
+                return (16...31).contains(octet)
+            }
+            return false
+        }
+        if let wifi = candidates.first(where: { $0.name == "en0" && isPrivate($0.address) }) {
+            return wifi.address
+        }
+        if let wifi = candidates.first(where: { $0.name == "en0" }) {
+            return wifi.address
+        }
+        if let local = candidates.first(where: { isPrivate($0.address) }) {
+            return local.address
+        }
+        return candidates.first?.address
     }
 }

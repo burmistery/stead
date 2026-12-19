@@ -23,7 +23,7 @@ struct ContainerFormScreen: View {
     @State private var containerPort = ""
     @State private var environment = ""
     @State private var command = ""
-    @State private var openAfterRun = true
+    @State private var startAfterCreate = true
     @State private var lanAccess = true
     @State private var advItems: [AdvItem] = []
     @State private var showAdvanced = false
@@ -203,8 +203,8 @@ struct ContainerFormScreen: View {
                 }
                 if !isEdit {
                     ListDivider()
-                    Toggle(isOn: $openAfterRun) {
-                        Text("Открыть в браузере после запуска")
+                    Toggle(isOn: $startAfterCreate) {
+                        Text("Запустить после создания")
                             .font(SteadFont.body)
                             .foregroundStyle(SteadColors.label)
                     }
@@ -705,7 +705,7 @@ struct ContainerFormScreen: View {
         Button {
             submit()
         } label: {
-            Text(isEdit ? loc("Сохранить") : loc("Запустить"))
+            Text(isEdit ? loc("Сохранить") : loc("Создать"))
         }
         .buttonStyle(PrimaryButtonStyle(tint: submitEnabled ? SteadColors.blue : SteadColors.bg4))
         .disabled(!submitEnabled)
@@ -1441,10 +1441,10 @@ struct ContainerFormScreen: View {
             tty: true
         )
         if controller.operationError != nil { return }
-        if let created = controller.localContainers.first(where: { $0.name == dockerName }) {
+        if startAfterCreate,
+           let created = controller.localContainers.first(where: { $0.name == dockerName }) {
             startWhenReady(
                 localID: created.id,
-                openAfterRun: openAfterRun,
                 triggerImmediately: !wasReady && imageReady
             )
         }
@@ -1454,10 +1454,9 @@ struct ContainerFormScreen: View {
         }
     }
 
-    /// Кнопка «Запустить» всегда запускает созданный контейнер; переключатель
-    /// «Открыть в браузере после запуска» лишь открывает его адрес после
-    /// фактического старта в Docker.
-    private func startWhenReady(localID: String, openAfterRun: Bool, triggerImmediately: Bool) {
+    /// Переключатель «Запустить после создания»: если выключен, контейнер
+    /// остаётся остановленным. Кнопка «Создать» сама ничего не запускает.
+    private func startWhenReady(localID: String, triggerImmediately: Bool) {
         Task { @MainActor in
             var startRequested = false
             if triggerImmediately,
@@ -1477,12 +1476,6 @@ struct ContainerFormScreen: View {
                     return
                 }
                 if row.isRunning {
-                    if openAfterRun {
-                        let item = controller.appItem(for: row)
-                        if let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress()) {
-                            controller.presentBrowser(url)
-                        }
-                    }
                     return
                 }
                 if !startRequested,

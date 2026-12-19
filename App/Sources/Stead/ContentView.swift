@@ -22,7 +22,7 @@ enum SteadTab: Hashable, CaseIterable {
         switch self {
         case .apps: return loc("Приложения")
         case .library: return loc("Библиотека")
-        case .storage: return loc("Хранилище")
+        case .storage: return loc("Тома")
         case .settings: return loc("Профиль")
         }
     }
@@ -87,34 +87,75 @@ struct SteadBackground: View {
 struct MainTabs: View {
     @Binding var tab: SteadTab
 
+    private let order: [SteadTab] = [.apps, .library, .storage, .settings]
+    @State private var direction: Edge = .trailing
+    @State private var tabBarHidden = false
+
+    private var animatedTab: Binding<SteadTab> {
+        Binding(
+            get: { tab },
+            set: { newValue in
+                guard newValue != tab else { return }
+                let oldIndex = order.firstIndex(of: tab) ?? 0
+                let newIndex = order.firstIndex(of: newValue) ?? 0
+                direction = newIndex >= oldIndex ? .trailing : .leading
+                withAnimation(.easeInOut(duration: 0.24)) {
+                    tab = newValue
+                }
+            }
+        )
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
-            Group {
+            ZStack {
                 switch tab {
                 case .apps:
-                    AppsScreen(tab: $tab)
+                    AppsScreen(tab: animatedTab)
                 case .library:
-                    LibraryScreen(tab: $tab)
+                    LibraryScreen(tab: animatedTab)
                 case .storage:
                     StorageTabScreen()
                 case .settings:
                     SettingsScreen()
                 }
             }
+            .id(tab)
+            .transition(.asymmetric(
+                insertion: .move(edge: direction),
+                removal: .move(edge: direction == .trailing ? .leading : .trailing)
+            ))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Плавающая панель вкладок занимает нижние ~82 pt: резервируем
             // место, чтобы журнал ядра и меню не залезали под неё и
-            // прокручивались до конца.
-            .safeAreaPadding(.bottom, 96)
-
-            VStack {
-                Spacer(minLength: 0)
-                SteadTabBar(tab: $tab)
-                    .padding(.horizontal, 26)
-                    .padding(.bottom, 20)
+            // прокручивались до конца. На экране терминала панель скрыта.
+            .safeAreaPadding(.bottom, tabBarHidden ? 0 : 96)
+            .onPreferenceChange(TabBarHiddenKey.self) { hidden in
+                if tabBarHidden != hidden {
+                    withAnimation(.easeInOut(duration: 0.2)) { tabBarHidden = hidden }
+                }
             }
-            .ignoresSafeArea(.container, edges: .bottom)
+            .clipped()
+
+            if !tabBarHidden {
+                VStack {
+                    Spacer(minLength: 0)
+                    SteadTabBar(tab: animatedTab)
+                        .padding(.horizontal, 26)
+                        .padding(.bottom, 20)
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
+    }
+}
+
+/// Экран вкладки (например терминал) может скрыть плавающую панель вкладок.
+struct TabBarHiddenKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
     }
 }
 
@@ -123,7 +164,7 @@ struct StorageTabScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            VolumesScreen(path: $path, rootTitle: "Хранилище", showDeviceFree: true)
+            VolumesScreen(path: $path, rootTitle: "Тома", showDeviceFree: true)
                 .navigationDestination(for: AppRoute.self) { route in
                     switch route {
                     case .volumeFiles(let volume, let directory):

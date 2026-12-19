@@ -140,10 +140,6 @@ struct StorageSheet: View {
                     }
                 }
             }
-            .refreshable {
-                storage = await StorageInfo.load()
-                await controller.loadVolumes()
-            }
             .task {
                 storage = await StorageInfo.load()
                 await controller.loadVolumes()

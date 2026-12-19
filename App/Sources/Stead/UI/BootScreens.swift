@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import SteadCore
+import DockerAPIKit
 
 // Экраны запуска ядра и ошибки запуска (макет 5.1 и 5.3), журнал ядра и лог
 // контейнера.
@@ -321,7 +322,8 @@ struct EngineLogScreen: View {
     private static let maxLines = 600
 
     @State private var logFilter: LogFilter = .all
-    @State private var levelFilter: LogLevelFilter = .all
+    @State private var levelFilter: LogLevelFilter = .info
+    @State private var sharePayload: LogSharePayload?
 
     /// Категории журнала (макет 5.22): «Всё» и 5 групп категорий.
     /// Показываются выпадающим списком, а не чипами.
@@ -334,12 +336,22 @@ struct EngineLogScreen: View {
         case containers = "Контейнеры"
     }
 
+    /// Порог уровня: Debug — самый низкий и содержит все остальные;
+    /// Info — по умолчанию (без Debug); Warning/Error — только важные.
     private enum LogLevelFilter: String, CaseIterable, Hashable {
-        case all = "Все уровни"
         case debug = "Debug"
         case info = "Info"
         case warning = "Warning"
         case error = "Error"
+
+        var rank: Int {
+            switch self {
+            case .debug: return 0
+            case .info: return 1
+            case .warning: return 2
+            case .error: return 3
+            }
+        }
     }
 
     private func filterPill(title: String, active: Bool) -> some View {
@@ -378,18 +390,25 @@ struct EngineLogScreen: View {
         controller.viewedText.isEmpty ? controller.logText : controller.viewedText
     }
 
+    private func levelRank(_ title: String) -> Int {
+        switch title {
+        case "Debug": return 0
+        case "Info": return 1
+        case "Warning": return 2
+        case "Error": return 3
+        default: return 1
+        }
+    }
+
     private var lines: [String] {
         let all = logSource.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         let tail = all.count <= Self.maxLines ? all : Array(all.suffix(Self.maxLines))
-        guard logFilter != .all || levelFilter != .all else { return tail }
         return tail.filter { line in
-            guard let entry = ParsedLogLine.parse(line) else { return false }
-            if logFilter != .all, Self.filterGroup(for: entry.category) != logFilter { return false }
-            if levelFilter != .all {
-                let title = entry.levelTitle.lowercased()
-                if title != levelFilter.rawValue.lowercased() { return false }
+            guard let entry = ParsedLogLine.parse(line) else {
+                return logFilter == .all && levelFilter.rank <= 1
             }
-            return true
+            if logFilter != .all, Self.filterGroup(for: entry.category) != logFilter { return false }
+            return levelRank(entry.levelTitle) >= levelFilter.rank
         }
     }
 
@@ -446,7 +465,7 @@ struct EngineLogScreen: View {
                                 }
                             }
                         } label: {
-                            filterPill(title: levelFilter.rawValue, active: levelFilter != .all)
+                            filterPill(title: levelFilter.rawValue, active: levelFilter != .info)
                         }
                         .buttonStyle(.plain)
 
@@ -458,7 +477,7 @@ struct EngineLogScreen: View {
 
                     LazyVStack(alignment: .leading, spacing: 3) {
                         if logSource.split(separator: "\n", omittingEmptySubsequences: false).count > Self.maxLines {
-                            Text("…показаны последние \(Self.maxLines) строк, «Копировать» сохраняет журнал целиком")
+                            Text("…показаны последние \(Self.maxLines) строк, «Поделиться» сохраняет журнал целиком")
                                 .font(SteadFont.small)
                                 .foregroundStyle(SteadColors.label3)
                                 .padding(.bottom, 4)
@@ -504,13 +523,28 @@ struct EngineLogScreen: View {
                 } label: {
                     Image(systemName: "clock.arrow.circlepath")
                 }
-                Button {
-                    controller.copyViewed()
+                Menu {
+                    Button {
+                        sharePayload = LogSharePayload(kind: .text(logSource))
+                    } label: {
+                        Label("Текстом", systemImage: "doc.on.doc")
+                    }
+                    Button {
+                        if let url = LogShareBuilder.zipURL(text: logSource, fileName: "engine.log") {
+                            sharePayload = LogSharePayload(kind: .zip(url))
+                        }
+                    } label: {
+                        Label("ZIP", systemImage: "archivebox")
+                    }
                 } label: {
-                    Image(systemName: controller.copied ? "checkmark" : "doc.on.doc")
+                    Image(systemName: Glyph.share.systemName)
                 }
-                .accessibilityLabel("Копировать журнал")
+                .disabled(logSource.isEmpty)
+                .accessibilityLabel("Поделиться журналом")
             }
+        }
+        .sheet(item: $sharePayload) { payload in
+            LogShareSheet(payload: payload).ignoresSafeArea()
         }
     }
 
@@ -530,6 +564,7 @@ struct ContainerLogsSheet: View {
     @EnvironmentObject private var controller: EngineController
     @State private var followTail = true
     @State private var didInitialScroll = false
+    @State private var sharePayload: LogSharePayload?
 
     private var containerLines: [String] {
         let clean = TerminalScreen.cleanOutput(controller.containerLogsText)
@@ -537,6 +572,53 @@ struct ContainerLogsSheet: View {
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
+
+    private var orderedSessions: [DockerLogSession] {
+        controller.containerLogSessions.sorted { $0.id > $1.id }
+    }
+
+    private var activeSession: DockerLogSession? {
+        if let selected = controller.containerLogsSelectedSession,
+           let match = controller.containerLogSessions.first(where: { $0.id == selected }) {
+            return match
+        }
+        return controller.containerLogSessions.max(by: { $0.id < $1.id })
+    }
+
+    private func sessionTitle(_ session: DockerLogSession) -> String {
+        var parts = [loc("Сеанс %d", session.id), Self.dateText(session.startedAt)]
+        if session.running {
+            parts.append(loc("идёт"))
+        } else if let code = session.exitCode {
+            parts.append(loc("код %d", code))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private static func dateText(_ raw: String) -> String {
+        guard let date = isoFormatter.date(from: raw) ?? isoFormatterNoFraction.date(from: raw) else {
+            return raw
+        }
+        return displayFormatter.string(from: date)
+    }
+
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let isoFormatterNoFraction: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    private static let displayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd.MM HH:mm:ss"
+        return formatter
+    }()
 
     private func color(for line: String) -> Color {
         let low = line.lowercased()
@@ -555,6 +637,20 @@ struct ContainerLogsSheet: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
+                        if let session = activeSession {
+                            HStack(spacing: 6) {
+                                Image(systemName: "clock")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(SteadColors.label2)
+                                Text(sessionTitle(session))
+                                    .font(SteadFont.small)
+                                    .foregroundStyle(SteadColors.label2)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(SteadColors.bg2)
+                        }
                         if controller.containerLogsLoading && controller.containerLogsText.isEmpty {
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
@@ -612,20 +708,63 @@ struct ContainerLogsSheet: View {
             .navigationTitle(controller.containerLogsTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        UIPasteboard.general.string = controller.containerLogsText
-                        Haptics.success()
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    if !orderedSessions.isEmpty {
+                        Menu {
+                            Button {
+                                controller.selectContainerLogSession(nil)
+                            } label: {
+                                if controller.containerLogsSelectedSession == nil {
+                                    Label("Последний сеанс", systemImage: Glyph.check.systemName)
+                                } else {
+                                    Text("Последний сеанс")
+                                }
+                            }
+                            ForEach(orderedSessions, id: \.id) { session in
+                                Button {
+                                    controller.selectContainerLogSession(session.id)
+                                } label: {
+                                    if controller.containerLogsSelectedSession == session.id {
+                                        Label(sessionTitle(session), systemImage: Glyph.check.systemName)
+                                    } else {
+                                        Text(sessionTitle(session))
+                                    }
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "clock.arrow.circlepath")
+                        }
+                        .accessibilityLabel("Сеансы журнала")
+                    }
+                    Menu {
+                        Button {
+                            sharePayload = LogSharePayload(kind: .text(controller.containerLogsText))
+                        } label: {
+                            Label("Текстом", systemImage: "doc.on.doc")
+                        }
+                        Button {
+                            if let url = LogShareBuilder.zipURL(
+                                text: controller.containerLogsText,
+                                fileName: "container.log"
+                            ) {
+                                sharePayload = LogSharePayload(kind: .zip(url))
+                            }
+                        } label: {
+                            Label("ZIP", systemImage: "archivebox")
+                        }
                     } label: {
-                        Image(systemName: "doc.on.doc")
+                        Image(systemName: Glyph.share.systemName)
                     }
                     .disabled(controller.containerLogsText.isEmpty)
-                    .accessibilityLabel("Скопировать журнал")
+                    .accessibilityLabel("Поделиться журналом")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Готово") { controller.containerLogsVisible = false }
                 }
             }
+        }
+        .sheet(item: $sharePayload) { payload in
+            LogShareSheet(payload: payload).ignoresSafeArea()
         }
     }
 }

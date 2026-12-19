@@ -920,6 +920,10 @@ final class EngineController: ObservableObject {
     @Published var containerLogsText = ""
     @Published var containerLogsLoading = false
     @Published var containerLogsError: String?
+    /// Сеансы журнала контейнера (старые запуски доступны в селекторе).
+    @Published var containerLogSessions: [DockerLogSession] = []
+    /// Выбранный сеанс (`nil` — последний/текущий).
+    @Published var containerLogsSelectedSession: Int? = nil
     /// Тома на `data.img` (`GET /volumes`): размер, число ссылок, метки.
     @Published var volumes: [DockerVolume] = []
     @Published var volumesKnown = false
@@ -1031,6 +1035,7 @@ final class EngineController: ObservableObject {
     private var foregroundRefreshTask: Task<Void, Never>?
     private var containerLogsTask: Task<Void, Never>?
     private var containerLogsTarget: String?
+    private var containerLogsSourceRow: ContainerRow?
     /// Сколько последних сеансов контейнера подмешивать в журнал.
     private static let containerLogSessionLimit = 8
     private var started = false
@@ -2288,20 +2293,38 @@ final class EngineController: ObservableObject {
         containerLogsError = nil
         containerLogsVisible = true
         containerLogsTarget = row.dockerID ?? row.displayName
+        containerLogsSourceRow = row
+        containerLogSessions = []
+        containerLogsSelectedSession = nil
         guard status.isReady, let id = row.dockerID else {
             containerLogsLoading = false
             containerLogsText = "Контейнер ещё не запущен в Docker: лог появится после включения ВМ."
             return
         }
         containerLogsLoading = true
+        beginContainerLogPolling(row: row, id: id)
+    }
+
+    /// Выбрать сеанс журнала контейнера; `nil` — последний/текущий.
+    func selectContainerLogSession(_ sessionID: Int?) {
+        containerLogsSelectedSession = sessionID
+        guard containerLogsVisible,
+              let row = containerLogsSourceRow,
+              status.isReady,
+              let id = row.dockerID else { return }
+        containerLogsTask?.cancel()
+        containerLogsTask = nil
+        containerLogsLoading = true
+        beginContainerLogPolling(row: row, id: id)
+    }
+
+    private func beginContainerLogPolling(row: ContainerRow, id: String) {
         let client = dockerClient
-        let target = row.dockerID ?? row.displayName
+        let target = containerLogsTarget ?? row.dockerID ?? row.displayName
         containerLogsTask = Task { [weak self] in
-            // Завершённые сеансы не растут — читаем их один раз и держим текст
-            // в памяти; живой (последний) сеанс перечитываем каждую секунду.
             var sessionCache: [Int: String] = [:]
             while !Task.isCancelled {
-                let outcome: Result<String, Error>
+                let outcome: Result<(text: String, sessions: [DockerLogSession]), Error>
                 do {
                     let response: DockerLogSessionsResponse?
                     do {
@@ -2312,37 +2335,26 @@ final class EngineController: ObservableObject {
                     if let sessions = response?.sessions, !sessions.isEmpty {
                         let ordered = sessions.sorted { $0.id < $1.id }
                         let recent = Array(ordered.suffix(Self.containerLogSessionLimit))
-                        let latestID = ordered.last?.id
+                        let selected = await MainActor.run { self?.containerLogsSelectedSession }
+                        let chosen = ordered.first(where: { $0.id == selected }) ?? ordered.last
                         var combined = ""
-                        var lastFailure: Error?
-                        for session in recent {
-                            let isLive = session.id == latestID || session.running
+                        if let chosen {
+                            let isLive = chosen.id == ordered.last?.id || chosen.running
                             let text: String
-                            if !isLive, let cached = sessionCache[session.id] {
+                            if !isLive, let cached = sessionCache[chosen.id] {
                                 text = cached
                             } else {
-                                do {
-                                    text = try await client.containerLogs(
-                                        id: id, tail: 400, session: session.id
-                                    )
-                                    if !isLive { sessionCache[session.id] = text }
-                                } catch {
-                                    lastFailure = error
-                                    if session.id == latestID { throw error }
-                                    continue
-                                }
+                                text = try await client.containerLogs(
+                                    id: id, tail: 400, session: chosen.id
+                                )
+                                if !isLive { sessionCache[chosen.id] = text }
                             }
-                            if text.isEmpty { continue }
-                            if !combined.isEmpty && !combined.hasSuffix("\n") {
-                                combined += "\n"
-                            }
-                            combined += text
+                            if !text.isEmpty { combined = text }
                         }
-                        if combined.isEmpty, let error = lastFailure { throw error }
-                        outcome = .success(combined)
+                        outcome = .success((combined, recent))
                     } else {
                         // Старый агент без списка сеансов — только текущий лог.
-                        outcome = .success(try await client.containerLogs(id: id, tail: 400))
+                        outcome = .success((try await client.containerLogs(id: id, tail: 400), []))
                     }
                 } catch {
                     outcome = .failure(error)
@@ -2354,11 +2366,16 @@ final class EngineController: ObservableObject {
                           self.containerLogsTitle == row.displayName
                     else { return false }
                     switch outcome {
-                    case .success(let raw):
+                    case .success(let result):
                         self.containerLogsError = nil
-                        self.containerLogsText = raw.isEmpty
+                        self.containerLogSessions = result.sessions
+                        if let selected = self.containerLogsSelectedSession,
+                           !result.sessions.contains(where: { $0.id == selected }) {
+                            self.containerLogsSelectedSession = nil
+                        }
+                        self.containerLogsText = result.text.isEmpty
                             ? "(лог пуст — контейнер ещё ничего не вывел)"
-                            : raw
+                            : result.text
                     case .failure(let error):
                         let message = "Не удалось получить лог: \(error.localizedDescription)"
                         self.containerLogsError = message
@@ -2380,6 +2397,9 @@ final class EngineController: ObservableObject {
         containerLogsTask?.cancel()
         containerLogsTask = nil
         containerLogsTarget = nil
+        containerLogsSourceRow = nil
+        containerLogSessions = []
+        containerLogsSelectedSession = nil
         containerLogsLoading = false
     }
 
