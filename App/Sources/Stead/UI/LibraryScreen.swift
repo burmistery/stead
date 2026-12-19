@@ -833,11 +833,111 @@ struct ImageDetailScreen: View {
         controller.imageInspectDetails[reference]
     }
 
+    private var info: CatalogImageInfo? {
+        controller.catalogImageInfo[reference]
+    }
+
+    private var infoLoading: Bool {
+        controller.catalogImageInfoLoading.contains(reference)
+    }
+
+    private var catalogRepo: CatalogRepository {
+        var name = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let at = name.firstIndex(of: "@") {
+            name = String(name[..<at])
+        }
+        if let colon = name.lastIndex(of: ":"),
+           colon > (name.lastIndex(of: "/") ?? name.startIndex) {
+            name = String(name[..<colon])
+        }
+        let parts = name.split(separator: "/").map(String.init)
+        let repoName = parts.last ?? name
+        let namespace = parts.dropLast().joined(separator: "/")
+        let official = namespace.isEmpty || namespace == "library"
+        return CatalogRepository(
+            name: repoName,
+            namespace: official ? "" : namespace,
+            isOfficial: official
+        )
+    }
+
+    private var unknown: String { loc("неизвестно") }
+
+    private var descriptionText: String {
+        if let full = info?.fullDescription.trimmingCharacters(in: .whitespacesAndNewlines),
+           !full.isEmpty {
+            return full
+        }
+        if let short = info?.description.trimmingCharacters(in: .whitespacesAndNewlines),
+           !short.isEmpty {
+            return short
+        }
+        if let cached = controller.catalogRepositories.values.flatMap({ $0 }).first(where: {
+            ImageNameMatch.same($0.reference, reference)
+        })?.shortDescription.trimmingCharacters(in: .whitespacesAndNewlines),
+           !cached.isEmpty {
+            return cached
+        }
+        return unknown
+    }
+
+    private var infoDigestText: String {
+        if let digest = info?.digest?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !digest.isEmpty {
+            return digest
+        }
+        if let row {
+            return "sha256:\(shortDigest(row.digest))…"
+        }
+        return unknown
+    }
+
+    private var infoSizeText: String {
+        if let size = info?.sizeBytes, size > 0 { return SteadFormat.bytes(size) }
+        if let row { return SteadFormat.bytes(row.sizeBytes) }
+        return unknown
+    }
+
+    private var infoUpdatedText: String {
+        guard let date = info?.lastUpdated else { return unknown }
+        return Self.dateFormatter.string(from: date)
+    }
+
+    private var infoPublisherText: String {
+        if catalogRepo.isOfficial { return "library" }
+        let namespace = catalogRepo.namespace
+        return namespace.isEmpty ? unknown : namespace
+    }
+
+    private func pullsText(_ count: Int64) -> String {
+        if count >= 1_000_000_000 { return String(format: "%.1f млрд", Double(count) / 1_000_000_000) }
+        if count >= 1_000_000 { return String(format: "%.1f млн", Double(count) / 1_000_000) }
+        if count >= 1_000 { return String(format: "%.1f тыс.", Double(count) / 1_000) }
+        return "\(count)"
+    }
+
+    private func tagDateText(_ tag: CatalogImageTag) -> String? {
+        guard let date = tag.lastUpdated else { return nil }
+        return Self.dateFormatter.string(from: date)
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd.MM.yyyy"
+        return formatter
+    }()
+
     /// Отпечаток без повторного префикса: Docker отдаёт `sha256:<hex>`,
     /// показываем 12 hex-символов после одного `sha256:`.
     private func shortDigest(_ raw: String) -> String {
         let body = raw.hasPrefix("sha256:") ? String(raw.dropFirst(7)) : raw
         return String(body.prefix(12))
+    }
+
+    private func shortDigestText(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return "sha256:\(shortDigest(trimmed))…"
     }
 
     var body: some View {
@@ -868,23 +968,86 @@ struct ImageDetailScreen: View {
 
                 PlainSectionLabel(text: "О образе")
                 VStack(spacing: 0) {
-                    if let row {
-                        KeyValueRow(key: "Размер", value: SteadFormat.bytes(row.sizeBytes))
+                    KeyValueRow(key: "Размер", value: infoSizeText)
+                    ListDivider()
+                    if let inspect, !inspect.diffIDs.isEmpty {
+                        KeyValueRow(key: "Слоёв", value: "\(inspect.diffIDs.count)")
                         ListDivider()
-                        if let inspect, !inspect.diffIDs.isEmpty {
-                            KeyValueRow(key: "Слоёв", value: "\(inspect.diffIDs.count)")
-                            ListDivider()
-                        }
-                        KeyValueRow(key: "Отпечаток", value: "sha256:\(shortDigest(row.digest))…", mono: true)
-                        if !row.inStore {
-                            ListDivider()
-                            KeyValueRow(key: "На iPhone", value: "нет")
-                        }
-                    } else {
-                        KeyValueRow(key: "Образ", value: "не установлен")
+                    }
+                    KeyValueRow(key: "Digest", value: infoDigestText, mono: true)
+                    ListDivider()
+                    KeyValueRow(key: "Издатель", value: infoPublisherText)
+                    ListDivider()
+                    KeyValueRow(key: "Загрузок", value: (info?.pullCount ?? 0) > 0 ? pullsText(info?.pullCount ?? 0) : unknown)
+                    ListDivider()
+                    KeyValueRow(key: "Звёзд", value: (info?.starCount ?? 0) > 0 ? "\(info?.starCount ?? 0)" : unknown)
+                    ListDivider()
+                    KeyValueRow(key: "Обновлён", value: infoUpdatedText)
+                    if let row, !row.inStore {
+                        ListDivider()
+                        KeyValueRow(key: "На iPhone", value: "нет")
                     }
                 }
                 .steadCard()
+
+                PlainSectionLabel(text: "Описание")
+                VStack(alignment: .leading, spacing: 8) {
+                    if infoLoading && info == nil {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Загружаю описание…")
+                                .font(SteadFont.sub)
+                                .foregroundStyle(SteadColors.label2)
+                        }
+                    } else {
+                        Text(descriptionText)
+                            .font(SteadFont.body)
+                            .foregroundStyle(SteadColors.label)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .steadCard()
+
+                let tags = info?.tags ?? []
+                if !tags.isEmpty {
+                    PlainSectionLabel(text: info?.tagCount.map { loc("Теги · всего %d", $0) } ?? "Теги")
+                    VStack(spacing: 0) {
+                        ForEach(Array(tags.prefix(12).enumerated()), id: \.offset) { index, tag in
+                            HStack(alignment: .top, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(tag.name)
+                                        .font(SteadFont.mono)
+                                        .foregroundStyle(SteadColors.label)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
+                                    let details = [tagDateText(tag), tag.digest.flatMap(shortDigestText)]
+                                        .compactMap { $0 }
+                                    if !details.isEmpty {
+                                        Text(details.joined(separator: " · "))
+                                            .font(SteadFont.small)
+                                            .foregroundStyle(SteadColors.label3)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.7)
+                                    }
+                                }
+                                Spacer(minLength: 8)
+                                Text(tag.sizeBytes.flatMap { $0 > 0 ? SteadFormat.bytes($0) : nil } ?? unknown)
+                                    .font(SteadFont.caption)
+                                    .foregroundStyle(SteadColors.label2)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11)
+                            if index < min(tags.count, 12) - 1 {
+                                ListDivider()
+                            }
+                        }
+                    }
+                    .steadCard()
+                }
 
                 if let error = controller.imageInspectError, !error.isEmpty, inspect == nil {
                     Text(error)
@@ -933,6 +1096,9 @@ struct ImageDetailScreen: View {
         .task {
             guard inspect == nil, controller.canOperate else { return }
             await controller.inspectImage(reference)
+        }
+        .task(id: reference) {
+            await controller.fetchCatalogImageInfo(reference: reference)
         }
         .confirmationDialog("Удалить образ?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
