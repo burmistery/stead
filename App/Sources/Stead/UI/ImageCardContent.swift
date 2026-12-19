@@ -213,9 +213,14 @@ struct ImageInfoCardContent: View {
                 image: repo.reference
             )
             VStack(alignment: .leading, spacing: 5) {
-                Text(repo.reference)
-                    .font(.system(size: 18, weight: .bold, design: .monospaced))
+                Text(AppCatalog.nativeName(for: repo.reference))
+                    .font(.system(size: 19, weight: .bold))
                     .foregroundStyle(SteadColors.label)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                Text("\(repo.reference):\(effectiveTag)")
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(SteadColors.label3)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
