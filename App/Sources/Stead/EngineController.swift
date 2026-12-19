@@ -2036,7 +2036,19 @@ final class EngineController: ObservableObject {
                 log.warn("сети", "группа \(failure.display) не создана в Docker: \(failure.message)")
             }
             for network in result.ignoredNetworks {
-                log.debug("сети", "сеть \(network) не отображена на группу — пропускаю")
+                // Сеть без группы (осталась от удалённой группы или чужая)
+                // удаляем: владелец разрешил сетям только принадлежать группе.
+                do {
+                    try await client.removeNetwork(idOrName: network)
+                    log.info("сети", "удалена лишняя сеть без группы: \(network)")
+                } catch let error as DockerClientError {
+                    if case .unexpectedStatus(let code, _) = error, code == 404 {
+                        continue
+                    }
+                    log.warn("сети", "сеть \(network) без группы не удалена: \(error.description)")
+                } catch {
+                    log.warn("сети", "сеть \(network) без группы не удалена: \(error.localizedDescription)")
+                }
             }
             let sorted = result.groups.sorted { $0.name < $1.name }
             containerGroups = sorted
@@ -2296,9 +2308,13 @@ final class EngineController: ObservableObject {
         containerLogsSourceRow = row
         containerLogSessions = []
         containerLogsSelectedSession = nil
-        guard status.isReady, let id = row.dockerID else {
-            containerLogsLoading = false
-            containerLogsText = "Контейнер ещё не запущен в Docker: лог появится после включения ВМ."
+        guard status.isReady, handle.current != nil, let id = row.dockerID else {
+            if let id = row.dockerID, localVolumeDiskAvailable {
+                loadOfflineContainerLogs(id: id, selected: nil)
+            } else {
+                containerLogsLoading = false
+                containerLogsText = "Контейнер ещё не запущен в Docker: лог появится после включения ВМ."
+            }
             return
         }
         containerLogsLoading = true
@@ -2310,12 +2326,79 @@ final class EngineController: ObservableObject {
         containerLogsSelectedSession = sessionID
         guard containerLogsVisible,
               let row = containerLogsSourceRow,
-              status.isReady,
               let id = row.dockerID else { return }
+        if status.isReady, handle.current != nil {
+            containerLogsTask?.cancel()
+            containerLogsTask = nil
+            containerLogsLoading = true
+            beginContainerLogPolling(row: row, id: id)
+        } else if localVolumeDiskAvailable {
+            loadOfflineContainerLogs(id: id, selected: sessionID)
+        } else {
+            containerLogsLoading = false
+        }
+    }
+
+    /// Прочитать сохранённые сеансы и текст с `data.img`, пока ВМ выключена:
+    /// старые логи доступны без запуска Docker и без ожидания включения ВМ.
+    private func loadOfflineContainerLogs(id: String, selected: Int?) {
         containerLogsTask?.cancel()
         containerLogsTask = nil
+        guard localVolumeDiskAvailable else {
+            containerLogsLoading = false
+            return
+        }
         containerLogsLoading = true
-        beginContainerLogPolling(row: row, id: id)
+        containerLogsError = nil
+        let target = containerLogsTarget ?? id
+        let title = containerLogsTitle
+        let disk = paths.dataDisk
+        let limit = Self.containerLogSessionLimit
+        let selectedAtStart = selected
+        containerLogsTask = Task { [weak self] in
+            let outcome: Result<(text: String, sessions: [DockerLogSession]), Error> = await Task.detached(priority: .utility) {
+                do {
+                    let store = LocalLogStore(disk: disk)
+                    let response = try store.sessions(containerID: id)
+                    let ordered = response.sessions.sorted { $0.id < $1.id }
+                    let recent = Array(ordered.suffix(limit))
+                    let chosen = ordered.first(where: { $0.id == selectedAtStart }) ?? ordered.last
+                    var text = ""
+                    if let chosen {
+                        text = try store.logText(containerID: id, sessionID: chosen.id, tail: 400)
+                    }
+                    return .success((text, recent))
+                } catch {
+                    return .failure(error)
+                }
+            }.value
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self,
+                      self.containerLogsVisible,
+                      self.containerLogsTarget == target,
+                      self.containerLogsTitle == title else { return }
+                switch outcome {
+                case .success(let result):
+                    self.containerLogsError = nil
+                    self.containerLogSessions = result.sessions
+                    if let selected = self.containerLogsSelectedSession,
+                       !result.sessions.contains(where: { $0.id == selected }) {
+                        self.containerLogsSelectedSession = nil
+                    }
+                    self.containerLogsText = result.text.isEmpty
+                        ? "(лог пуст — контейнер ещё ничего не вывел)"
+                        : result.text
+                case .failure(let error):
+                    let message = "Не удалось прочитать журнал с диска iPhone: \(error.localizedDescription)"
+                    self.containerLogsError = message
+                    if self.containerLogsText.isEmpty {
+                        self.containerLogsText = message
+                    }
+                }
+                self.containerLogsLoading = false
+            }
+        }
     }
 
     private func beginContainerLogPolling(row: ContainerRow, id: String) {
@@ -2552,6 +2635,16 @@ final class EngineController: ObservableObject {
         cachedDockerContainers = list
         guard let data = try? JSONEncoder().encode(list.map { CachedDockerContainer($0) }) else { return }
         UserDefaults.standard.set(data, forKey: Self.cachedDockerContainersKey)
+    }
+
+    /// Убрать контейнеры из локального кэша списка Docker. Пока ВМ выключена,
+    /// `containerRows` берёт строки именно из кэша, поэтому без этой чистки
+    /// удалённый контейнер продолжает висеть в списке до включения движка.
+    private func removeCachedDockerContainers(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        let kept = cachedDockerContainers.filter { !ids.contains($0.id) }
+        guard kept.count != cachedDockerContainers.count else { return }
+        saveDockerContainerCache(kept)
     }
 
     private func loadLocalState() {
@@ -2973,7 +3066,7 @@ final class EngineController: ObservableObject {
                 forwardedPorts.insert(port)
                 forwardedBindAddresses[port] = bind
                 warnedForwardPorts.remove(port)
-                added.append(bind == "127.0.0.1" ? "\(port) (только iPhone)" : "\(port)")
+                added.append(bind == "127.0.0.1" ? "\(port) (127.0.0.1, только iPhone)" : "\(port) (0.0.0.0, LAN и iPhone)")
             } else if warnedForwardPorts.insert(port).inserted {
                 log.warn("порты", "проброс порта \(port) не добавлен: \(QEMU.lastError)")
             }
@@ -4402,6 +4495,7 @@ final class EngineController: ObservableObject {
             enqueuePendingDelete(containerID: dockerID, removeVolumes: removeVolumes)
             localContainers.removeAll { $0.dockerID == dockerID }
             dockerContainers.removeAll { $0.id == dockerID }
+            removeCachedDockerContainers([dockerID])
             log.debug("контейнеры", "Docker выключен — удаление контейнера \(displayName) отложено\(removeVolumes ? " вместе с томами" : "")")
             refreshLog()
             if groupBefore != nil {
@@ -4497,6 +4591,7 @@ final class EngineController: ObservableObject {
         if !dockerIDs.isEmpty {
             let ids = Set(dockerIDs)
             dockerContainers.removeAll { ids.contains($0.id) }
+            removeCachedDockerContainers(ids)
         }
         if !dockerIDs.isEmpty {
             var pending = (try? localStore.pendingDeletes()) ?? PendingDeletes()

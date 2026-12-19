@@ -46,6 +46,25 @@ func iptablesBin() string {
 
 // ---------- проброс портов ----------
 
+// proxyTargetHost выбирает адрес контейнера для прокси порта: в bridge-сети
+// без группы это адрес моста stead0, в сети группы — адрес контейнера в
+// групповой подсети; 127.0.0.1 годится только для host/none или пока IP ещё
+// не назначен.
+func proxyTargetHost(mc *managedContainer) string {
+	if mc == nil {
+		return "127.0.0.1"
+	}
+	switch canonicalNetworkName(mc.NetMode) {
+	case "host", "none":
+		return "127.0.0.1"
+	default:
+		if ip := strings.TrimSpace(mc.IP); ip != "" && ip != "127.0.0.1" {
+			return ip
+		}
+		return "127.0.0.1"
+	}
+}
+
 func (a *Agent) startProxies(mc *managedContainer) error {
 	a.closeProxies(mc.ID)
 	var opened []net.Listener
@@ -68,10 +87,7 @@ func (a *Agent) startProxies(mc *managedContainer) error {
 			// В сети гостя контейнер сам слушает этот порт; отдельный прокси не нужен.
 			continue
 		}
-		targetHost := "127.0.0.1"
-		if mc.NetMode == "bridge" && mc.IP != "" && mc.IP != "127.0.0.1" {
-			targetHost = mc.IP
-		}
+		targetHost := proxyTargetHost(mc)
 		target := net.JoinHostPort(targetHost, strconv.Itoa(privatePort))
 		listener, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", hostPort))
 		if err != nil {

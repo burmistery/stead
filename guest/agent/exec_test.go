@@ -1,6 +1,10 @@
 package main
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	specs "github.com/opencontainers/runtime-spec/specs-go"
@@ -47,5 +51,29 @@ func TestBaseCapabilitiesCopied(t *testing.T) {
 	}
 	if baseCapabilities(nil) != nil || baseCapabilities(&specs.Spec{Process: &specs.Process{}}) != nil {
 		t.Fatal("без capabilities ожидали nil")
+	}
+}
+
+func TestExecInputWritesToStdinPipe(t *testing.T) {
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	sess := &execSession{ID: "exec-test", StdinR: pr, StdinW: pw}
+	a := &Agent{execs: map[string]*execSession{sess.ID: sess}}
+
+	req := httptest.NewRequest(http.MethodPost, "/exec/exec-test/input", strings.NewReader("ls\n"))
+	rec := httptest.NewRecorder()
+	got := make(chan string, 1)
+	go func() {
+		buf := make([]byte, len("ls\n"))
+		if _, err := io.ReadFull(pr, buf); err == nil {
+			got <- string(buf)
+		}
+	}()
+	a.handleExecInput(rec, req, sess.ID)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("код ответа %d, ждали 204: %s", rec.Code, rec.Body.String())
+	}
+	if text := <-got; text != "ls\n" {
+		t.Fatalf("в stdin попало %q, ждали %q", text, "ls\n")
 	}
 }

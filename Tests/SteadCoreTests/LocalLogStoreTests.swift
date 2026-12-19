@@ -1,0 +1,110 @@
+import XCTest
+import Ext4Kit
+@testable import SteadCore
+
+/// Старые журналы контейнеров с `data.img` без запущенной ВМ.
+final class LocalLogStoreTests: XCTestCase {
+    private var dir: URL!
+
+    override func setUpWithError() throws {
+        dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stead-logs-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let dir { try? FileManager.default.removeItem(at: dir) }
+    }
+
+    private func makeDataImage() throws -> URL {
+        let url = dir.appendingPathComponent("data.img")
+        _ = FileManager.default.createFile(atPath: url.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: UInt64(32) << 20)
+        try handle.close()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = [
+            "mke2fs", "-q", "-t", "ext4", "-O", "^metadata_csum",
+            "-E", "lazy_itable_init=0,lazy_journal_init=0", "-F", url.path
+        ]
+        let pipe = Pipe()
+        process.standardError = pipe
+        process.standardOutput = pipe
+        try process.run()
+        process.waitUntilExit()
+        if process.terminationStatus != 0 {
+            let message = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            throw XCTSkip("mke2fs недоступен: \(message)")
+        }
+        return url
+    }
+
+    private func write(_ disk: URL, _ path: String, _ text: String) throws {
+        let volume = try Ext4Volume(path: disk.path)
+        defer { try? volume.unmount() }
+        let parent = (path as NSString).deletingLastPathComponent
+        try volume.ensureDirectory(parent)
+        try volume.writeFile(path, data: Data(text.utf8))
+    }
+
+    func testSessionsAndTailFromRotatedSegments() throws {
+        let disk = try makeDataImage()
+        let fullID = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+        let sessionsDir = "/var/lib/stead/containers/\(fullID)/sessions"
+        try write(disk, sessionsDir + "/1.json", """
+        {"id":1,"startedAt":"2026-12-19T21:00:00Z","endedAt":"2026-12-19T21:00:02Z",
+         "durationMs":2000,"exitCode":0,"interrupted":false}
+        """)
+        try write(disk, sessionsDir + "/1.log.2", "one\n")
+        try write(disk, sessionsDir + "/1.log.1", "two\n")
+        try write(disk, sessionsDir + "/1.log", "three\n")
+        try write(disk, sessionsDir + "/2.json", """
+        {"id":2,"startedAt":"2026-12-19T21:05:00Z","endedAt":"2026-12-19T21:05:01Z",
+         "durationMs":1000,"exitCode":-1,"interrupted":true}
+        """)
+        try write(disk, sessionsDir + "/2.log", "newest\n")
+        // Чужой каталог не должен смешиваться с этим контейнером.
+        try write(disk, "/var/lib/stead/containers/other/sessions/9.json", #"{"id":9,"startedAt":"2026-12-19T20:00:00Z"}"#)
+
+        let store = LocalLogStore(disk: disk)
+        // Строка UI может нести короткий id — ищем по префиксу.
+        let response = try store.sessions(containerID: String(fullID.prefix(12)))
+        XCTAssertEqual(response.containerId, fullID)
+        XCTAssertFalse(response.running)
+        XCTAssertEqual(response.sessions.map(\.id), [1, 2])
+        let first = response.sessions[0]
+        XCTAssertEqual(first.startedAt, "2026-12-19T21:00:00Z")
+        XCTAssertEqual(first.endedAt, "2026-12-19T21:00:02Z")
+        XCTAssertEqual(first.durationMs, 2000)
+        XCTAssertEqual(first.exitCode, 0)
+        XCTAssertFalse(first.interrupted)
+        XCTAssertFalse(first.running)
+        XCTAssertEqual(first.segments, 3)
+        XCTAssertEqual(first.logBytes, Int64("one\ntwo\nthree\n".utf8.count))
+        let second = response.sessions[1]
+        XCTAssertTrue(second.interrupted)
+        XCTAssertEqual(second.exitCode, -1)
+        XCTAssertEqual(second.segments, 1)
+        XCTAssertEqual(response.totalBytes, first.logBytes + second.logBytes)
+
+        XCTAssertEqual(try store.logText(containerID: fullID, sessionID: 1, tail: 2), "two\nthree\n")
+        XCTAssertEqual(try store.logText(containerID: fullID, sessionID: 1, tail: 400), "one\ntwo\nthree\n")
+        XCTAssertEqual(try store.logText(containerID: fullID, tail: 1), "newest\n")
+        XCTAssertEqual(LocalLogStore.tailLines("a\nb\nc\n", limit: 2), "b\nc\n")
+        XCTAssertEqual(LocalLogStore.tailLines("a\nb", limit: 2), "a\nb")
+    }
+
+    func testMissingContainerIsEmptyAndBadIDRejected() throws {
+        let disk = try makeDataImage()
+        let store = LocalLogStore(disk: disk)
+        let empty = try store.sessions(containerID: "deadbeef")
+        XCTAssertTrue(empty.sessions.isEmpty)
+        XCTAssertEqual(empty.totalBytes, 0)
+        XCTAssertEqual(try store.logText(containerID: "deadbeef"), "")
+        XCTAssertThrowsError(try store.sessions(containerID: "../etc"))
+        XCTAssertThrowsError(try store.logText(containerID: "a/b"))
+        let missingStore = LocalLogStore(disk: dir.appendingPathComponent("nope.img"))
+        XCTAssertThrowsError(try missingStore.sessions(containerID: "deadbeef"))
+    }
+}
