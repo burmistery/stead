@@ -200,7 +200,6 @@ struct SteadTabBar: View {
             let dragDistance = dragX == nil ? 0 : abs(rawCenter - idleCenter)
             let stretch = 1 + min(0.26, (dragDistance / max(itemWidth, 1)) * 0.38)
             let bulge = dragX == nil ? 1.0 : 0.92
-            let radius: CGFloat = 23
 
             ZStack(alignment: .leading) {
                 // Капля выбора: тянется за пальцем при перетаскивании и
