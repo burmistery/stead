@@ -355,7 +355,7 @@ enum EngineRunner {
         // Ранний шлагбаум гостя: сервис `stead-control` до монтирования
         // рабочих дисков и запуска Docker. На холодной загрузке здесь снимаем
         // золотой снапшот (только память QEMU, диски в него не входят).
-        status.detail = golden ? "ждю раннюю точку загрузки" : "загружаю гостя до раннего шлагбаума"
+        status.detail = golden ? "запускаю систему" : "запускаю систему"
         await report(status)
         switch await waitForEarlyHandoff(
             instance: instance,
@@ -372,7 +372,7 @@ enum EngineRunner {
 
         if !golden {
             status.phase = .savingGolden
-            status.detail = "снимаю ранний золотой снапшот"
+            status.detail = "готовлю быстрый запуск"
             await report(status)
             let base = EngineStatus(
                 phase: .savingGolden,
@@ -388,7 +388,7 @@ enum EngineRunner {
                 plan: plan,
                 progress: { stage in
                     var next = base
-                    next.detail = "снимаю золотой снапшот: \(stage)"
+                    next.detail = "готовлю быстрый запуск: \(stage)"
                     await report(next)
                 }
             ) {
@@ -409,7 +409,7 @@ enum EngineRunner {
             }
             status.phase = .idle
             status.source = nil
-            status.detail = "золотой снапшот готов; ВМ выключена — нажмите «Включить ВМ»"
+            status.detail = "быстрый запуск готов — нажмите «Включить ВМ»"
             await report(status)
             log.info("engine", "золотой снапшот снят, ВМ выключена; диски не монтировались, контейнеры не запускались")
             return EngineRunResult(status: status, readySeconds: elapsed)
@@ -462,21 +462,21 @@ enum EngineRunner {
             if !QEMU.isAlive(instance) {
                 let tail = consoleTail(console)
                 if !tail.isEmpty { log.error("console", "хвост консоли: \(tail)") }
-                return .failed("движок завершился, не дождавшись раннего шлагбаума гостя")
+                return .failed("система завершилась, не дождавшись готовности")
             }
             if GuestControl.send(command: "ping", timeout: 2) == "ready" {
                 return .ready
             }
             let elapsed = clock.activeElapsed(since: started)
             if elapsed >= nextReport {
-                log.debug("engine", "жду ранний шлагбаум гостя: \(Int(elapsed)) с, гость: \(guestStatus(instance))")
+                log.debug("engine", "жду готовность системы: \(Int(elapsed)) с")
                 nextReport += 5
             }
             try? await Task.sleep(nanoseconds: 300_000_000)
         }
         let tail = consoleTail(console)
         if !tail.isEmpty { log.error("console", "хвост консоли: \(tail)") }
-        return .failed("гость не дошёл до раннего шлагбаума за \(Int(timeout)) с")
+        return .failed("система не запустилась за \(Int(timeout)) с")
     }
 
     /// Отправить `go` раннему шлагбауму с повторами.
@@ -617,12 +617,12 @@ enum EngineRunner {
     /// QEMU и сброса кэша корневого диска.
     static func freezeEarlyGuest(instance: OpaquePointer, log: EngineLog) async -> String? {
         let started = Date()
-        log.debug("qmp", "pause, flushDisk root (ранний шлагбаум)")
+        log.debug("qmp", "pause, flushDisk root (подготовка к быстрому запуску)")
         guard QEMU.pause(instance) == 0 else {
             return "не удалось поставить ВМ на паузу: \(QEMU.lastError)"
         }
         _ = QEMU.flushDisk(instance, id: "root")
-        log.info("engine", "ВМ выключена за \(elapsed(since: started)) с (ранний шлагбаум, диски не монтировались)")
+        log.info("engine", "ВМ выключена за \(elapsed(since: started)) с (подготовка к быстрому запуску)")
         return nil
     }
 
@@ -2558,7 +2558,31 @@ final class EngineController: ObservableObject {
             docker = dockerContainers
             known = false
         }
-        return CatalogMerge.containers(local: localContainers, docker: docker, dockerKnown: known)
+        var local = localContainers
+        if known {
+            // Локальная запись без актуального dockerID и один-единственный
+            // контейнер Docker с тем же уникальным именем — это один и тот же
+            // контейнер (старая запись после сбоя/восстановления снимка).
+            // Сводим их в одну строку, а не показываем два одинаковых приложения.
+            var claimed = Set(local.compactMap { item -> String? in
+                guard let id = item.dockerID, docker.contains(where: { $0.id == id }) else { return nil }
+                return id
+            })
+            var nameCounts: [String: Int] = [:]
+            for item in local where !item.name.isEmpty { nameCounts[item.name, default: 0] += 1 }
+            let dockerByName = Dictionary(grouping: docker.filter { !claimed.contains($0.id) }) { $0.displayName }
+            for index in local.indices {
+                let item = local[index]
+                if let id = item.dockerID, claimed.contains(id) { continue }
+                guard !item.name.isEmpty, nameCounts[item.name] == 1,
+                      let matches = dockerByName[item.name], matches.count == 1 else { continue }
+                let id = matches[0].id
+                if claimed.contains(id) { continue }
+                claimed.insert(id)
+                local[index].dockerID = id
+            }
+        }
+        return CatalogMerge.containers(local: local, docker: docker, dockerKnown: known)
     }
 
     func presentBrowser(_ url: URL) {
@@ -6271,16 +6295,20 @@ final class EngineController: ObservableObject {
     /// места. Пауза через QMP в фоне приводила к тому, что монитор после
     /// заморозки приложения переставал принимать подключения, и «снять паузу»
     /// было уже нечем. Замирают только таймауты ожидания на хосте
-    /// (`ActiveTimeClock`) и опрос Docker.
+    /// (`ActiveTimeClock`) и опрос Docker. Флаг фона ставится всегда, даже
+    /// посреди операции: иначе после возврата не запускается восстановление
+    /// QMP/пробросов, и Docker API остаётся недоступным.
     func enterBackground() {
-        if operationBusy {
+        let wasOperationBusy = operationBusy
+        if wasOperationBusy {
             log.warn("app", "приложение ушло в фон во время операции «\(operationStage)» — iOS приостановит работу")
-            return
         }
         guard !backgroundSuspended else { return }
         foregroundRefreshTask?.cancel()
         foregroundRefreshTask = nil
-        log.info("app", "приложение в фоне — iOS приостановит ВМ и таймауты ожидания")
+        if !wasOperationBusy {
+            log.info("app", "приложение в фоне — iOS приостановит ВМ и таймауты ожидания")
+        }
         backgroundSuspended = true
         clock.suspend()
     }
@@ -6295,19 +6323,42 @@ final class EngineController: ObservableObject {
             clock.resume()
             log.info("engine", "приложение вернулось на экран — проверяю QMP и Docker API")
         }
-        guard let instance = handle.current, QEMU.isAlive(instance), !busy, !operationBusy else { return }
+        guard let instance = handle.current, QEMU.isAlive(instance) else { return }
         guard returnedFromBackground || status.isReady else { return }
-        let wasReady = status.isReady
-        // После возврата из фона QMP-канал мог быть оборван, а слушающие
-        // TCP-пробросы на loopback — мертвы. Сначала проверяем QMP (через
-        // Unix-сокет он переживает паузу процесса), затем восстанавливаем
-        // служебные пробросы и проверяем Docker API. Если гость не отвечает —
-        // восстанавливаем ранний golden в том же QEMU без перезапуска приложения.
+        if busy || operationBusy {
+            if returnedFromBackground {
+                log.info(
+                    "engine",
+                    "после возврата из фона жду окончания операции «\(operationStage)» — затем проверю QMP и Docker API"
+                )
+                scheduleForegroundRecovery(instance: instance, wasReady: status.isReady)
+            }
+            return
+        }
+        scheduleForegroundRecovery(instance: instance, wasReady: status.isReady)
+    }
+
+    /// После возврата из фона QMP-канал мог быть оборван, а слушающие
+    /// TCP-пробросы на loopback — мертвы. Сначала проверяем QMP (через
+    /// Unix-сокет он переживает паузу процесса), затем восстанавливаем
+    /// служебные пробросы и проверяем Docker API. Если гость не отвечает —
+    /// восстанавливаем ранний golden в том же QEMU без перезапуска приложения.
+    /// Если в момент возврата шла операция, дожидаемся её окончания: сетевой
+    /// запрос к Docker в этот момент падает с -1004, и после операции
+    /// пробросы и Docker API нужно починить, а не оставлять экран с ошибкой.
+    private func scheduleForegroundRecovery(instance: OpaquePointer, wasReady: Bool) {
         foregroundRefreshTask?.cancel()
         foregroundRefreshTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 800_000_000)
             guard let self, !Task.isCancelled, !self.backgroundSuspended else { return }
-            guard !self.busy, !self.operationBusy, let current = self.handle.current,
+            let deadline = Date().addingTimeInterval(60)
+            while !Task.isCancelled, !self.backgroundSuspended,
+                  self.busy || self.operationBusy, Date() < deadline {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            guard !Task.isCancelled, !self.backgroundSuspended,
+                  !self.busy, !self.operationBusy,
+                  let current = self.handle.current,
                   current == instance, QEMU.isAlive(current) else { return }
             let log = self.log
             nonisolated(unsafe) let engine = instance
@@ -6320,9 +6371,7 @@ final class EngineController: ObservableObject {
             guard !Task.isCancelled else { return }
             if let guest = probe.guest {
                 log.info("engine", "после возврата из фона QMP ответил: гость \(guest)")
-                if returnedFromBackground {
-                    self.repairHostForwardsAfterForeground(engine)
-                }
+                self.repairHostForwardsAfterForeground(engine)
             } else {
                 log.warn("engine", "после возврата из фона QMP не отвечает: \(probe.error)")
             }
@@ -6357,6 +6406,7 @@ final class EngineController: ObservableObject {
             }.value
             guard !Task.isCancelled else { return }
             if outcome.reachable {
+                self.operationError = nil
                 self.refreshDocker(reason: "после возврата на экран")
                 return
             }

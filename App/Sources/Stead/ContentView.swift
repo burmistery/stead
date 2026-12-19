@@ -88,7 +88,6 @@ struct MainTabs: View {
     @Binding var tab: SteadTab
 
     private let order: [SteadTab] = [.apps, .library, .storage, .settings]
-    @State private var direction: Edge = .trailing
     @State private var tabBarHidden = false
     @State private var resetToken = 0
 
@@ -98,12 +97,9 @@ struct MainTabs: View {
             set: { newValue in
                 resetToken &+= 1
                 guard newValue != tab else { return }
-                let oldIndex = order.firstIndex(of: tab) ?? 0
-                let newIndex = order.firstIndex(of: newValue) ?? 0
-                direction = newIndex >= oldIndex ? .trailing : .leading
-                withAnimation(.easeInOut(duration: 0.24)) {
-                    tab = newValue
-                }
+                // Экран переключаем сразу, без слайд-анимации: задержка после
+                // нажатия раздражает, капля анимируется только в панели.
+                tab = newValue
             }
         )
     }
@@ -122,11 +118,6 @@ struct MainTabs: View {
                     SettingsScreen(resetToken: resetToken)
                 }
             }
-            .id(tab)
-            .transition(.asymmetric(
-                insertion: .move(edge: direction),
-                removal: .move(edge: direction == .trailing ? .leading : .trailing)
-            ))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Плавающая панель вкладок занимает нижние ~82 pt: резервируем
             // место, чтобы журнал ядра и меню не залезали под неё и
@@ -189,57 +180,126 @@ struct StorageTabScreen: View {
 
 struct SteadTabBar: View {
     @Binding var tab: SteadTab
-    @Namespace private var selectionNS
+    @State private var dragX: CGFloat?
+    @State private var dragIndex: Int?
+
+    private let tabs: [SteadTab] = SteadTab.allCases
+    private let barHeight: CGFloat = 62
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(SteadTab.allCases, id: \.self) { item in
-                Button {
-                    Haptics.tap()
-                    tab = item
-                } label: {
-                    ZStack {
-                        Color.clear
-                        if tab == item {
-                            Capsule(style: .continuous)
-                                .fill(
-                                    Color.dynamic(
-                                        dark: Color.white.opacity(0.14),
-                                        light: Color.white.opacity(0.78)
-                                    )
+        GeometryReader { geometry in
+            let width = max(geometry.size.width, 1)
+            let itemWidth = width / CGFloat(max(tabs.count, 1))
+            let selectedIndex = tabs.firstIndex(of: tab) ?? 0
+            let activeIndex = dragIndex ?? selectedIndex
+            let idleCenter = (CGFloat(selectedIndex) + 0.5) * itemWidth
+            let rawCenter = dragX ?? idleCenter
+            let minCenter = itemWidth / 2
+            let maxCenter = max(minCenter, width - itemWidth / 2)
+            let center = min(max(rawCenter, minCenter), maxCenter)
+            let dragDistance = dragX == nil ? 0 : abs(rawCenter - idleCenter)
+            let stretch = 1 + min(0.26, (dragDistance / max(itemWidth, 1)) * 0.38)
+            let bulge = dragX == nil ? 1.0 : 0.92
+            let radius: CGFloat = 23
+
+            ZStack(alignment: .leading) {
+                // Капля выбора: тянется за пальцем при перетаскивании и
+                // пружинисто догоняет вкладку при отпускании.
+                Capsule(style: .continuous)
+                    .fill(
+                        Color.dynamic(
+                            dark: Color.white.opacity(0.16),
+                            light: Color.white.opacity(0.80)
+                        )
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(
+                                Color.dynamic(
+                                    dark: Color.white.opacity(0.42),
+                                    light: Color.black.opacity(0.12)
+                                ),
+                                lineWidth: 0.9
+                            )
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(dragX == nil ? 0.14 : 0.22),
+                                        Color.clear
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
                                 )
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .strokeBorder(
-                                            Color.dynamic(
-                                                dark: Color.white.opacity(0.4),
-                                                light: Color.black.opacity(0.12)
-                                            ),
-                                            lineWidth: 0.9
-                                        )
-                                )
-                                .frame(height: 46)
-                                .padding(.horizontal, 3)
-                                .padding(.vertical, 8)
-                                .matchedGeometryEffect(id: "tabSelection", in: selectionNS)
+                            )
+                    )
+                    .frame(width: max(0, itemWidth - 8) * stretch, height: 46 * bulge)
+                    .shadow(color: Color.black.opacity(0.16), radius: dragX == nil ? 8 : 14, y: 4)
+                    .position(x: center, y: barHeight / 2)
+                    .animation(
+                        dragX == nil ? .interpolatingSpring(stiffness: 460, damping: 26) : nil,
+                        value: "\(activeIndex)-\(dragX == nil)"
+                    )
+                    .allowsHitTesting(false)
+
+                HStack(spacing: 0) {
+                    ForEach(Array(tabs.enumerated()), id: \.element) { index, item in
+                        Button {
+                            guard dragX == nil else { return }
+                            Haptics.tap()
+                            tab = item
+                        } label: {
+                            Image(systemName: item.glyph.systemName)
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(index == activeIndex ? SteadColors.label : SteadColors.label2)
+                                .scaleEffect(index == activeIndex ? 1.04 : 1.0)
+                                .frame(width: itemWidth, height: barHeight)
+                                .contentShape(Rectangle())
                         }
-                        Image(systemName: item.glyph.systemName)
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(tab == item ? SteadColors.label : SteadColors.label2)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 46)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(item.title)
+                        .accessibilityAddTraits(index == selectedIndex ? .isSelected : [])
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityLabel(item.title)
+                .frame(width: width, height: barHeight)
             }
+            .frame(width: width, height: barHeight)
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 4, coordinateSpace: .local)
+                    .onChanged { value in
+                        if dragX == nil { Haptics.selection() }
+                        dragX = value.location.x
+                        let index = index(atX: value.location.x, itemWidth: itemWidth)
+                        if index != dragIndex {
+                            dragIndex = index
+                            if index != selectedIndex { Haptics.selection() }
+                        }
+                    }
+                    .onEnded { value in
+                        let index = index(atX: value.location.x, itemWidth: itemWidth)
+                        let target = tabs[index]
+                        withAnimation(.interpolatingSpring(stiffness: 460, damping: 26)) {
+                            dragX = nil
+                            dragIndex = nil
+                        }
+                        if target != tab {
+                            Haptics.tap()
+                            tab = target
+                        }
+                    }
+            )
         }
+        .frame(height: barHeight)
         .padding(.horizontal, 6)
-        .frame(height: 62)
         .glassPill(radius: 31)
-        .animation(.easeInOut(duration: 0.24), value: tab)
+    }
+
+    private func index(atX x: CGFloat, itemWidth: CGFloat) -> Int {
+        guard itemWidth > 0 else { return 0 }
+        let raw = Int(floor(max(0, x) / itemWidth))
+        return min(max(raw, 0), max(tabs.count - 1, 0))
     }
 }

@@ -10,6 +10,10 @@ enum Haptics {
         UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
 
+    @MainActor static func selection() {
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
     @MainActor static func success() {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }

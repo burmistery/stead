@@ -114,7 +114,7 @@ struct ContainerFormScreen: View {
                 }
                 submitButton
                 if isEdit {
-                    DeleteAppRow(enabled: controller.canLocalOperate) {
+                    DeleteAppRow(enabled: editRow != nil) {
                         confirmDelete = true
                     }
                     .padding(.top, 12)
@@ -136,10 +136,16 @@ struct ContainerFormScreen: View {
         }
         .confirmationDialog("Удалить приложение?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
-                if let row = editRow {
-                    controller.deleteContainerRow(row)
-                }
+                let row = editRow
                 path.removeAll()
+                if let row {
+                    Task { @MainActor in
+                        let failure = await controller.deleteContainersInBackground([row])
+                        if let failure, !failure.isEmpty {
+                            controller.operationError = failure
+                        }
+                    }
+                }
             }
             Button("Отмена", role: .cancel) {}
         } message: {

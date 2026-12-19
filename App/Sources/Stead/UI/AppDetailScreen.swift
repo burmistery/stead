@@ -130,7 +130,7 @@ struct AppDetailScreen: View {
                     } label: {
                         Label("Клонировать", systemImage: "doc.on.doc")
                     }
-                    .disabled(!controller.canLocalOperate || item.local == nil)
+                    .disabled(item.row.localID == nil && item.row.dockerID == nil)
                     Menu {
                         Button {
                             UIPasteboard.general.string = recipe
@@ -195,8 +195,14 @@ struct AppDetailScreen: View {
         }
         .confirmationDialog("Удалить приложение?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
-                controller.deleteContainerRow(item.row)
+                let row = item.row
                 if !path.isEmpty { path.removeLast() }
+                Task { @MainActor in
+                    let failure = await controller.deleteContainersInBackground([row])
+                    if let failure, !failure.isEmpty {
+                        controller.operationError = failure
+                    }
+                }
             }
             Button("Отмена", role: .cancel) {}
         } message: {
@@ -586,7 +592,7 @@ struct AppDetailScreen: View {
     }
 
     private func dangerZone(_ item: AppItem) -> some View {
-        DeleteAppRow(enabled: controller.canLocalOperate && item.local != nil) {
+        DeleteAppRow(enabled: item.row.localID != nil || item.row.dockerID != nil) {
             confirmDelete = true
         }
         .padding(.top, 18)
