@@ -666,11 +666,34 @@ struct ContainerLogsSheet: View {
     @State private var didInitialScroll = false
     @State private var sharePayload: LogSharePayload?
 
-    private var containerLines: [String] {
+    /// Текст журнала для показа и обмена: без ANSI, `\r`, пустых строк
+    /// и хвостовых пробелов — строка лога ровно одна строка.
+    private var normalizedLogText: String {
         let clean = TerminalScreen.cleanOutput(controller.containerLogsText)
-        return clean
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        let lines = clean
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return lines.joined(separator: "\n")
+    }
+
+    private var containerLines: [String] {
+        normalizedLogText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    }
+
+    /// Один `Text` на весь журнал: при выделении и копировании iOS не
+    /// вставляет лишние переводы строк между соседними `Text` из LazyVStack.
+    private var attributedLog: AttributedString {
+        var result = AttributedString()
+        for (index, line) in containerLines.enumerated() {
+            if index > 0 { result += AttributedString("\n") }
+            var part = AttributedString(line)
+            part.foregroundColor = color(for: line)
+            result += part
+        }
+        return result
     }
 
     private var orderedSessions: [DockerLogSession] {
@@ -765,20 +788,15 @@ struct ContainerLogsSheet: View {
                                 .foregroundStyle(SteadColors.orange)
                                 .padding(14)
                         }
-                        if !controller.containerLogsLoading || !controller.containerLogsText.isEmpty {
-                            LazyVStack(alignment: .leading, spacing: 1) {
-                                ForEach(Array(containerLines.enumerated()), id: \.offset) { _, line in
-                                    Text(line.isEmpty ? " " : line)
-                                        .font(.system(size: 11.5, design: .monospaced))
-                                        .foregroundStyle(color(for: line))
-                                        .textSelection(.enabled)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
+                        if !controller.containerLogsLoading || !normalizedLogText.isEmpty {
+                            Text(attributedLog)
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
                             Color.clear.frame(height: 1).id("container-log-bottom")
-                        } else if controller.containerLogsText.isEmpty {
+                        } else if normalizedLogText.isEmpty {
                             Text("Журнал пуст")
                                 .font(SteadFont.caption)
                                 .foregroundStyle(SteadColors.label2)
@@ -838,13 +856,13 @@ struct ContainerLogsSheet: View {
                     }
                     Menu {
                         Button {
-                            sharePayload = LogSharePayload(kind: .text(controller.containerLogsText))
+                            sharePayload = LogSharePayload(kind: .text(normalizedLogText))
                         } label: {
                             Label("Текстом", systemImage: "doc.on.doc")
                         }
                         Button {
                             if let url = LogShareBuilder.zipURL(
-                                text: controller.containerLogsText,
+                                text: normalizedLogText,
                                 fileName: "container.log"
                             ) {
                                 sharePayload = LogSharePayload(kind: .zip(url))
@@ -855,7 +873,7 @@ struct ContainerLogsSheet: View {
                     } label: {
                         Image(systemName: Glyph.share.systemName)
                     }
-                    .disabled(controller.containerLogsText.isEmpty)
+                    .disabled(normalizedLogText.isEmpty)
                     .accessibilityLabel("Поделиться журналом")
                 }
                 ToolbarItem(placement: .confirmationAction) {
