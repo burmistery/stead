@@ -56,6 +56,12 @@ public struct EngineStatus: Equatable, Sendable {
         phase == .booting || phase == .savingGolden
     }
 
+    /// Пересоздание системного снимка завершено: движок или готов
+    /// (`.ready`), или холодный запуск снял снимок и выключил ВМ (`.idle`).
+    public var isGoldenRecreateComplete: Bool {
+        phase == .idle || phase == .ready
+    }
+
     public var isBusy: Bool {
         switch phase {
         case .preparing, .restoring, .booting, .waitingDocker, .savingGolden:

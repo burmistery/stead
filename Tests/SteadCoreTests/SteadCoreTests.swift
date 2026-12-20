@@ -371,6 +371,14 @@ final class EngineStatusTests: XCTestCase {
         XCTAssertFalse(status.isFirstRunSetup)
     }
 
+    func testGoldenRecreateAcceptsIdleAfterSnapshotAndRejectsIncompletePhases() {
+        XCTAssertTrue(EngineStatus(phase: .idle).isGoldenRecreateComplete)
+        XCTAssertTrue(EngineStatus(phase: .ready).isGoldenRecreateComplete)
+        for phase in [EnginePhase.preparing, .restoring, .booting, .waitingDocker, .savingGolden, .failed] {
+            XCTAssertFalse(EngineStatus(phase: phase).isGoldenRecreateComplete, "\(phase)")
+        }
+    }
+
     func testMonitorPortIsNextAfterDocker() {
         XCTAssertEqual(EngineStatus.defaultMonitorPort, EngineStatus.defaultDockerPort + 1)
     }

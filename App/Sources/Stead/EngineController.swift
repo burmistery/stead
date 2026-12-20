@@ -362,7 +362,7 @@ enum EngineRunner {
         status.phase = golden ? .restoring : .booting
         status.detail = golden
             ? "продолжаю с сохранённого состояния"
-            : "первичная настройка: готовлю систему к быстрому запуску, ядро ещё не запущено"
+            : "первичная настройка: готовлю систему к быстрому запуску"
         await report(status)
 
         if golden {
@@ -376,7 +376,7 @@ enum EngineRunner {
         // золотой снапшот (только память QEMU, диски в него не входят).
         status.detail = golden
             ? "запускаю систему"
-            : "первичная настройка: готовлю системный снимок, ядро не запустится автоматически"
+            : "первичная настройка: готовлю системный снимок"
         await report(status)
         switch await waitForEarlyHandoff(
             instance: instance,
@@ -430,7 +430,7 @@ enum EngineRunner {
             }
             status.phase = .idle
             status.source = nil
-            status.detail = "система подготовлена — ядро не запущено; нажмите «Включить ядро»"
+            status.detail = "системный снимок готов"
             await report(status)
             log.info("engine", "золотой снапшот снят, ВМ выключена; диски не монтировались, контейнеры не запускались")
             return EngineRunResult(status: status, readySeconds: elapsed)
@@ -1592,6 +1592,14 @@ final class EngineController: ObservableObject {
             return try await dockerClient.pruneLogs()
         }
         return try await offlineLogWork { try $0.prune() }
+    }
+
+    /// Полностью очистить журналы всех контейнеров; работает и без ядра.
+    func clearAllLogsNow() async throws -> DockerLogStorage {
+        if status.isReady && handle.current != nil {
+            return try await dockerClient.clearAllLogs()
+        }
+        return try await offlineLogWork { try $0.clearAll() }
     }
 
     // MARK: - Тома и файлы томов
@@ -9211,8 +9219,18 @@ extension EngineController {
         if status.phase == .failed {
             return "Золотой снимок не пересоздан: \(status.detail)"
         }
-        if status.phase != .ready {
+        if !status.isGoldenRecreateComplete {
             return "Не дождался готовности движка после сброса"
+        }
+        if status.phase == .idle {
+            let identity = assets.guestIdentity(templates: templates)
+            guard store.isUsable(
+                guestIdentity: identity,
+                memoryMB: resources.memoryMB,
+                cpus: resources.cpus
+            ) else {
+                return "Золотой снимок не пересоздан: файлы снимка не готовы"
+            }
         }
         return nil
     }

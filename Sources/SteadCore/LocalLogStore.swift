@@ -336,6 +336,51 @@ public final class LocalLogStore: @unchecked Sendable {
         return try prune(volume: volume, settings: settings)
     }
 
+    /// Полностью очистить журналы всех контейнеров без запуска ВМ: удаляет
+    /// файлы сеансов (`.json`, `.log*`) в `/sessions`, не трогая каталоги
+    /// контейнеров, их файлы и настройки хранения.
+    public func clearAll() throws -> DockerLogStorage {
+        let volume = try open()
+        defer { try? volume.unmount() }
+        let settings = loadSettings(volume: volume)
+        var freed: Int64 = 0
+        var deleted = 0
+        for dir in containerDirectories(volume: volume) {
+            let sessionsDir = dir + "/sessions"
+            guard let entries = try? volume.listDirectory(sessionsDir) else { continue }
+            for entry in entries where !entry.isDirectory {
+                let name = entry.name
+                let isSession = name.hasSuffix(".json")
+                let isLog = name.contains(".log")
+                guard isSession || isLog else { continue }
+                let path = sessionsDir + "/" + name
+                let size: Int64
+                if let stat = try? volume.stat(path), stat.isRegular {
+                    size = Int64(stat.size)
+                } else {
+                    size = 0
+                }
+                do {
+                    try volume.remove(path)
+                } catch {
+                    continue
+                }
+                freed += size
+                if isSession { deleted += 1 }
+            }
+        }
+        let finalReport = try report(volume: volume, settings: settings)
+        return DockerLogStorage(
+            totalBytes: finalReport.totalBytes,
+            sessionCount: finalReport.sessionCount,
+            containerCount: finalReport.containerCount,
+            retentionDays: settings.retentionDays,
+            maxTotalBytes: settings.maxTotalBytes,
+            deletedSessions: deleted,
+            freedBytes: freed
+        )
+    }
+
     private struct LogReport {
         var totalBytes: Int64 = 0
         var sessionCount: Int = 0

@@ -172,4 +172,64 @@ final class LocalLogStoreTests: XCTestCase {
         XCTAssertEqual(try LocalLogStore(disk: disk).storage().retentionDays, 30)
         XCTAssertEqual(try LocalLogStore(disk: disk).storage().maxTotalBytes, 1)
     }
+
+    func testClearAllRemovesSessionFilesKeepsContainerFilesAndSettings() throws {
+        let disk = try makeDataImage()
+        let firstID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        let secondID = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        let firstSessions = "/var/lib/stead/containers/\(firstID)/sessions"
+        let secondSessions = "/var/lib/stead/containers/\(secondID)/sessions"
+        let store = LocalLogStore(disk: disk)
+        _ = try store.updateSettings(retentionDays: 14, maxTotalBytes: 4096)
+
+        let firstJSON = #"{"id":1,"startedAt":"2026-12-19T21:00:00Z"}"# + "\n"
+        let secondJSON = #"{"id":2,"startedAt":"2026-12-19T21:05:00Z"}"# + "\n"
+        let firstLog = "first\n"
+        let rotated = "rotated\n"
+        let secondLog = "second\n"
+        let thirdJSON = #"{"id":3,"startedAt":"2026-12-19T22:00:00Z"}"# + "\n"
+        let thirdLog = "third\n"
+        try write(disk, firstSessions + "/1.json", firstJSON)
+        try write(disk, firstSessions + "/1.log", firstLog)
+        try write(disk, firstSessions + "/1.log.1", rotated)
+        try write(disk, firstSessions + "/2.json", secondJSON)
+        try write(disk, firstSessions + "/2.log", secondLog)
+        try write(disk, firstSessions + "/keep.txt", "keep\n")
+        try write(disk, secondSessions + "/3.json", thirdJSON)
+        try write(disk, secondSessions + "/3.log", thirdLog)
+        try write(disk, "/var/lib/stead/containers/\(firstID)/hosts", "127.0.0.1 localhost\n")
+
+        let report = try store.clearAll()
+        let expectedFreed = [firstJSON, secondJSON, firstLog, rotated, secondLog, thirdJSON, thirdLog]
+            .reduce(Int64(0)) { $0 + Int64($1.utf8.count) }
+        XCTAssertEqual(report.deletedSessions, 3)
+        XCTAssertEqual(report.freedBytes, expectedFreed)
+        XCTAssertEqual(report.sessionCount, 0)
+        XCTAssertEqual(report.containerCount, 0)
+        XCTAssertEqual(report.totalBytes, 0)
+        XCTAssertEqual(report.retentionDays, 14)
+        XCTAssertEqual(report.maxTotalBytes, 4096)
+
+        XCTAssertTrue(try store.sessions(containerID: firstID).sessions.isEmpty)
+        XCTAssertTrue(try store.sessions(containerID: secondID).sessions.isEmpty)
+        do {
+            let volume = try Ext4Volume(path: disk.path)
+            defer { try? volume.unmount() }
+            XCTAssertFalse(volume.exists(firstSessions + "/1.json"))
+            XCTAssertFalse(volume.exists(firstSessions + "/1.log"))
+            XCTAssertFalse(volume.exists(firstSessions + "/1.log.1"))
+            XCTAssertFalse(volume.exists(secondSessions + "/3.json"))
+            XCTAssertFalse(volume.exists(secondSessions + "/3.log"))
+            XCTAssertTrue(volume.exists(firstSessions + "/keep.txt"))
+            XCTAssertTrue(volume.exists("/var/lib/stead/containers/\(firstID)/hosts"))
+            XCTAssertTrue(volume.exists(LocalLogStore.settingsPath))
+        }
+
+        let again = try store.clearAll()
+        XCTAssertEqual(again.deletedSessions, 0)
+        XCTAssertEqual(again.freedBytes, 0)
+        XCTAssertEqual(again.totalBytes, 0)
+        XCTAssertEqual(again.retentionDays, 14)
+        XCTAssertEqual(again.maxTotalBytes, 4096)
+    }
 }
