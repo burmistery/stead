@@ -107,6 +107,20 @@ struct MainTabs: View {
         )
     }
 
+    private var screenSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+            .onEnded { value in
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dx) >= 70, abs(dx) >= abs(dy) * 2 else { return }
+                guard let current = order.firstIndex(of: tab) else { return }
+                let next = dx < 0 ? current + 1 : current - 1
+                guard order.indices.contains(next) else { return }
+                animatedTab.wrappedValue = order[next]
+                Haptics.tap()
+            }
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             ZStack {
@@ -144,6 +158,7 @@ struct MainTabs: View {
                 }
             }
             .clipped()
+            .simultaneousGesture(screenSwipeGesture)
 
             if !tabBarHidden {
                 VStack {
@@ -251,7 +266,7 @@ struct SteadTabBar: View {
                     .shadow(color: Color.black.opacity(0.16), radius: dragX == nil ? 8 : 14, y: 4)
                     .position(x: center, y: barHeight / 2)
                     .animation(
-                        dragX == nil ? .interpolatingSpring(stiffness: 460, damping: 26) : nil,
+                        dragX == nil ? .spring(response: 0.36, dampingFraction: 0.92) : nil,
                         value: "\(activeIndex)-\(dragX == nil)"
                     )
                     .allowsHitTesting(false)
@@ -268,7 +283,8 @@ struct SteadTabBar: View {
                             Image(systemName: item.glyph.systemName)
                                 .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(index == activeIndex ? SteadColors.label : SteadColors.label2)
-                                .scaleEffect(index == activeIndex ? 1.04 : 1.0)
+                                .scaleEffect(index == activeIndex ? 1.03 : 1.0)
+                                .animation(.easeOut(duration: 0.18), value: activeIndex)
                                 .frame(width: itemWidth, height: barHeight)
                                 .contentShape(Rectangle())
                         }
@@ -295,10 +311,8 @@ struct SteadTabBar: View {
                     .onEnded { value in
                         let index = index(atX: value.location.x, itemWidth: itemWidth)
                         let target = tabs[index]
-                        withAnimation(.interpolatingSpring(stiffness: 460, damping: 26)) {
-                            dragX = nil
-                            dragIndex = nil
-                        }
+                        dragX = nil
+                        dragIndex = nil
                         tab = target
                         Haptics.tap()
                     }
