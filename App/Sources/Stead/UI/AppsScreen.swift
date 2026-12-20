@@ -270,7 +270,10 @@ func appLaunchPhase(
     if downloading { return .starting }
     if item.hasError { return .failed }
     guard item.isRunning else {
-        if item.engineReady, item.dockerKnown, item.exitedWithError,
+        // Ядро после самостоятельного выхода последнего контейнера может
+        // уже выключиться — ошибка выхода всё равно остаётся красной, пока
+        // приложение не запустят заново (ручная остановка подавлена).
+        if item.exitedWithError,
            !RecentErrorStopStore.shared.suppressRecentError(item.id) {
             return .failed
         }

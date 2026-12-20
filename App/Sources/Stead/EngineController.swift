@@ -2923,8 +2923,10 @@ final class EngineController: ObservableObject {
             // Docker, чтобы контейнеры не пропадали с экрана до включения ВМ.
             docker = cachedDockerContainers.map { cached in
                 var copy = cached
-                copy.state = "exited"
-                copy.status = ""
+                if copy.state != "exited" {
+                    copy.state = "exited"
+                    copy.status = ""
+                }
                 return copy
             }
             known = true
