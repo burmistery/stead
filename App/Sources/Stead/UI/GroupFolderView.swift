@@ -429,7 +429,7 @@ struct GroupFolderView: View {
             Button {
                 onOpenFiles(mount.volumeName)
             } label: {
-                Label("Файлы", systemImage: Glyph.folder.systemName)
+                Label("Файлы · \(volumeDisplayTitle(forDockerName: mount.volumeName, controller: controller))", systemImage: Glyph.folder.systemName)
             }
         }
         if item.local != nil || item.row.dockerID != nil {

@@ -548,7 +548,7 @@ struct AppDetailScreen: View {
                             TiledRow(
                                 glyph: .folder,
                                 tint: .orange,
-                                title: "Файлы \(mount.volumeName)",
+                                title: "Файлы \(volumeDisplayTitle(forDockerName: mount.volumeName, controller: controller))",
                                 subtitle: mount.containerPath,
                                 chevron: true
                             ) { EmptyView() }
@@ -616,7 +616,7 @@ struct AppDetailScreen: View {
                             ListDivider()
                             KeyValueRow(
                                 key: "Данные",
-                                value: "\(mount.volumeName) → \(mount.containerPath)\(mount.readOnly ? " (чтение)" : "")"
+                                value: "\(volumeDisplayTitle(forDockerName: mount.volumeName, controller: controller)) → \(mount.containerPath)\(mount.readOnly ? " (чтение)" : "")"
                             )
                         }
                     }

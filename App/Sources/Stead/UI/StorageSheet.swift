@@ -98,10 +98,10 @@ struct StorageSheet: View {
                                 key: volumeKey(volume),
                                 icon: Glyph.folder.systemName,
                                 tint: .pink,
-                                title: volume.name,
+                                title: volumeDisplayTitle(volume),
                                 subtitle: volume.driver.isEmpty ? loc("том") : volume.driver,
                                 trailing: volume.usage.sizeBytes > 0 ? SteadFormat.bytes(volume.usage.sizeBytes) : nil,
-                                deleteLabel: loc("Удалить том %@", volume.name)
+                                deleteLabel: loc("Удалить том %@", volumeDisplayTitle(volume))
                             ) {
                                 pending = .volume(volume)
                             }
@@ -517,7 +517,7 @@ enum StorageDeleteTarget: Identifiable {
     var dialogTitle: String {
         switch self {
         case .image(let row): return loc("Удалить образ %@?", row.reference)
-        case .volume(let volume): return loc("Удалить том «%@»?", volume.name)
+        case .volume(let volume): return loc("Удалить том «%@»?", volumeDisplayTitle(volume))
         }
     }
 
