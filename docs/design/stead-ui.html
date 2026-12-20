@@ -434,6 +434,15 @@ body.firstrun .fld-power:disabled{opacity:.42;cursor:not-allowed}
 .logbox .err{color:#ff453a}
 .logbox .hl{color:#fff}
 .logbox.engine{font-size:10.2px;line-height:1.62}
+#s-enginelog>.scroll{display:flex;flex-direction:column;overflow:hidden;padding:62px 16px 0 !important}
+#s-enginelog>.scroll>.navbar{flex:none}
+#s-enginelog .logtools,#s-enginelog .logfilters{position:sticky;top:0;z-index:4;flex:none}
+#s-enginelog #engineLogCap{flex:none}
+#s-enginelog #engineLogBox{flex:1;min-height:0;overflow-y:auto;padding-bottom:130px;scrollbar-width:none}
+#s-enginelog #engineLogBox::-webkit-scrollbar{display:none}
+.btn.engine-start{background:var(--green);color:#fff}
+.btn.engine-start:hover{filter:brightness(1.08)}
+
 .logbox.engine .ln{display:block;padding:1px 0;white-space:pre-wrap;word-break:normal;overflow-wrap:break-word}
 .logbox .lt{display:inline}
 .logbox .lt .ts{margin-right:4px;white-space:nowrap}
@@ -1183,8 +1192,8 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
       <div class="navlabel">Ядро</div>
       <button class="navitem" data-target="boot">Запуск</button>
       <button class="navitem" data-target="error">Ошибка запуска</button>
-      <button class="navitem" data-target="enginelog">Журнал ядра</button>
-      <button class="navitem" data-target="enginesettings">Параметры ядра</button>
+      <button class="navitem" data-target="enginelog">Журнал</button>
+      <button class="navitem" data-target="enginesettings">Ядро</button>
 
       <div class="navlabel">Приложения</div>
       <button class="navitem" data-target="apps">Приложения</button>
@@ -1499,7 +1508,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
             <div class="scroll with-tabbar">
               <header class="large-head">
                 <h1 class="lt">Приложения</h1>
-                <div class="estrip" data-goto="enginesettings" title="Параметры ядра">
+                <div class="estrip" data-goto="enginesettings" title="Ядро">
                   <span class="dot ok"></span>
                   <span>Ядро работает</span>
                   <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
@@ -1699,7 +1708,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                   <div class="ln">14:02:13 [entrypoint] Waiting for database postgres:5432…</div>
                   <div class="ln ok">14:02:15 Контейнер успешно запущен: nextcloud:29</div>
                   <div class="ln">14:02:18 [apache2] AH00094: Command line: 'apache2 -D FOREGROUND'</div>
-                  <div class="ln">14:02:19 [cron] maintenance window check</div>
+                  <div class="ln">14:02:19 [cron] проверка расписания</div>
                   <div class="ln">14:20:03 10.0.2.2 GET /status.php 200 219b</div>
                   <div class="ln warn">14:21:40 [warn] No memory cache configured, fallback to APCu</div>
                   <div class="ln">14:22:15 10.0.2.2 GET /index.php/apps/files 200</div>
@@ -2820,7 +2829,7 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
             <div class="scroll with-tabbar">
               <div class="navbar">
                 <button class="back iconback" data-back title="Назад" aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button>
-                <span class="navtitle">Журнал ядра</span>
+                <span class="navtitle">Журнал</span>
                 <div class="navacts">
                   <button class="iconbtn ghost" data-act="logs-sessions" title="Сеансы" aria-label="Сеансы"><svg class="ic"><use href="#i-rotate"/></svg></button>
                   <button class="iconbtn ghost" data-act="engine-log-share-open" title="Поделиться" aria-label="Поделиться"><svg class="ic"><use href="#i-share"/></svg></button>
@@ -2846,9 +2855,9 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
                   <option value="containers">Контейнеры</option>
                 </select>
               </div>
-              <p class="caption-line" id="engineLogCap">Показаны последние 24 строки, «Поделиться» сохраняет журнал целиком</p>
+              <p class="caption-line" id="engineLogCap">Показаны последние 24 строки · «Поделиться»: текст журнала или отчёт об ошибке</p>
 
-              <div class="logbox engine"><div class="ln lvl-d" data-lvl="d" data-src="engine"><span class="lt"><span class="ts">14:20:01.014</span><span class="off">+000.000</span></span><span class="lvl">D</span><span class="cat cat-kernel">ядро</span><span class="msg">проверяю окружение: QEMU 9.0, HVF-ускорение доступно</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:01.050</span><span class="off">+000.036</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">Stead 0.5 (412), iOS 18.2</span></div><div class="ln lvl-i" data-lvl="i" data-src="guest"><span class="lt"><span class="ts">14:20:01.120</span><span class="off">+000.106</span></span><span class="lvl">I</span><span class="cat cat-guest">гость</span><span class="msg">проверяю образ: vmlinuz и guest.img на месте</span></div><div class="ln lvl-i" data-lvl="i" data-src="golden"><span class="lt"><span class="ts">14:20:01.480</span><span class="off">+000.466</span></span><span class="lvl">I</span><span class="cat cat-snap">снимок</span><span class="msg">восстанавливаю ВМ из снимка (vmstate.bin 12,4 МБ)</span></div><div class="ln lvl-i" data-lvl="i" data-src="memory"><span class="lt"><span class="ts">14:20:02.050</span><span class="off">+001.036</span></span><span class="lvl">I</span><span class="cat cat-memory">память</span><span class="msg">свободно 1,2 ГБ, swap 4 ГБ</span></div><div class="ln lvl-i" data-lvl="i" data-src="golden"><span class="lt"><span class="ts">14:20:02.210</span><span class="off">+001.196</span></span><span class="lvl">I</span><span class="cat cat-snap">снимок</span><span class="msg">восстановление 0,73 с, ВМ возобновлена</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:02.240</span><span class="off">+001.226</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">жду ответа ядра на 127.0.0.1:23750</span></div><div class="ln lvl-i" data-lvl="i" data-src="linux"><span class="lt"><span class="ts">14:20:02.402</span><span class="off">+001.388</span></span><span class="lvl">I</span><span class="cat cat-linux">linux</span><span class="msg">alpine 3.20, порт 23750 слушает</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:03.410</span><span class="off">+002.396</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">ответило за 1,2 с (из снимка), снимать снапшот не нужно</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:21:10.008</span><span class="off">+068.994</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">приложение «Веб-сервер» запущено</span></div><div class="ln lvl-e" data-lvl="e" data-src="контейнеры"><span class="lt"><span class="ts">14:21:10.250</span><span class="off">+069.236</span></span><span class="lvl">E</span><span class="cat cat-containers">контейнеры</span><span class="msg">«Домашнее облако»: ошибка запуска — порт 8080 занят</span></div><div class="ln lvl-i" data-lvl="i" data-src="app"><span class="lt"><span class="ts">14:21:10.400</span><span class="off">+069.386</span></span><span class="lvl">I</span><span class="cat cat-app">приложения</span><span class="msg">«Веб-сервер»: контейнер создан, порт 8081</span></div><div class="ln lvl-d" data-lvl="d" data-src="app"><span class="lt"><span class="ts">14:21:10.430</span><span class="off">+069.416</span></span><span class="lvl">D</span><span class="cat cat-app">приложения</span><span class="msg">монтирую том сайт-данные → /usr/share/nginx/html</span></div><div class="ln lvl-w" data-lvl="w" data-src="linux"><span class="lt"><span class="ts">14:21:53.771</span><span class="off">+112.757</span></span><span class="lvl">W</span><span class="cat cat-linux">linux</span><span class="msg">медленный ответ guest-api: 340 мс</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:23:02.515</span><span class="off">+181.501</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">применена настройка «DNS по умолчанию»</span></div></div>
+              <div class="logbox engine" id="engineLogBox"><div class="ln lvl-d" data-lvl="d" data-src="engine"><span class="lt"><span class="ts">14:20:01.014</span><span class="off">+000.000</span></span><span class="lvl">D</span><span class="cat cat-kernel">ядро</span><span class="msg">проверяю окружение: QEMU 9.0, HVF-ускорение доступно</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:01.050</span><span class="off">+000.036</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">Stead 0.5 (412), iOS 18.2</span></div><div class="ln lvl-i" data-lvl="i" data-src="guest"><span class="lt"><span class="ts">14:20:01.120</span><span class="off">+000.106</span></span><span class="lvl">I</span><span class="cat cat-guest">гость</span><span class="msg">проверяю образ: vmlinuz и guest.img на месте</span></div><div class="ln lvl-i" data-lvl="i" data-src="golden"><span class="lt"><span class="ts">14:20:01.480</span><span class="off">+000.466</span></span><span class="lvl">I</span><span class="cat cat-snap">снимок</span><span class="msg">восстанавливаю ВМ из снимка (vmstate.bin 12,4 МБ)</span></div><div class="ln lvl-i" data-lvl="i" data-src="memory"><span class="lt"><span class="ts">14:20:02.050</span><span class="off">+001.036</span></span><span class="lvl">I</span><span class="cat cat-memory">память</span><span class="msg">свободно 1,2 ГБ, swap 4 ГБ</span></div><div class="ln lvl-i" data-lvl="i" data-src="golden"><span class="lt"><span class="ts">14:20:02.210</span><span class="off">+001.196</span></span><span class="lvl">I</span><span class="cat cat-snap">снимок</span><span class="msg">восстановление 0,73 с, ВМ возобновлена</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:02.240</span><span class="off">+001.226</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">жду ответа ядра на 127.0.0.1:23750</span></div><div class="ln lvl-i" data-lvl="i" data-src="linux"><span class="lt"><span class="ts">14:20:02.402</span><span class="off">+001.388</span></span><span class="lvl">I</span><span class="cat cat-linux">linux</span><span class="msg">alpine 3.20, порт 23750 слушает</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:03.410</span><span class="off">+002.396</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">ответило за 1,2 с (из снимка), снимать снапшот не нужно</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:21:10.008</span><span class="off">+068.994</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">приложение «Веб-сервер» запущено</span></div><div class="ln lvl-e" data-lvl="e" data-src="контейнеры"><span class="lt"><span class="ts">14:21:10.250</span><span class="off">+069.236</span></span><span class="lvl">E</span><span class="cat cat-containers">контейнеры</span><span class="msg">«Домашнее облако»: ошибка запуска — порт 8080 занят</span></div><div class="ln lvl-i" data-lvl="i" data-src="app"><span class="lt"><span class="ts">14:21:10.400</span><span class="off">+069.386</span></span><span class="lvl">I</span><span class="cat cat-app">приложения</span><span class="msg">«Веб-сервер»: контейнер создан, порт 8081</span></div><div class="ln lvl-d" data-lvl="d" data-src="app"><span class="lt"><span class="ts">14:21:10.430</span><span class="off">+069.416</span></span><span class="lvl">D</span><span class="cat cat-app">приложения</span><span class="msg">монтирую том сайт-данные → /usr/share/nginx/html</span></div><div class="ln lvl-w" data-lvl="w" data-src="linux"><span class="lt"><span class="ts">14:21:53.771</span><span class="off">+112.757</span></span><span class="lvl">W</span><span class="cat cat-linux">linux</span><span class="msg">медленный ответ guest-api: 340 мс</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:23:02.515</span><span class="off">+181.501</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">применена настройка «DNS по умолчанию»</span></div></div>
 
             </div>
           </section>
@@ -2868,26 +2877,26 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
                 <button class="chip" data-engine-state="off">Ядро выключено</button>
                 <button class="chip" data-engine-state="firstrun">Первый запуск</button>
               </div>
-              <div class="card flat" style="margin-top:10px">
-                <div style="display:flex;align-items:center;gap:12px">
-                  <span class="tile g-green"><svg class="ic"><use href="#i-box"/></svg></span>
-                  <div class="grow">
+              <div class="card flat" id="engineStateCard" style="margin-top:10px">
+                <div id="engineStateHead" style="display:flex;align-items:center;gap:12px">
+                  <span class="tile g-green" id="engineStateTile"><svg class="ic"><use href="#i-box"/></svg></span>
+                  <div class="grow" id="engineStateText">
                     <div class="t" id="engineStatusTitle">Работает</div>
                     <div class="sub" id="engineStatusSub">Из снимка · 1,2 с · запущен 14:20</div>
                   </div>
                   <span class="dot ok" id="engineStatusDot"></span>
                 </div>
-                <div class="btnrow" style="margin-top:12px">
+                <div class="btnrow" id="engineMainBtns" style="margin-top:12px">
                   <button class="btn secondary" id="engineStop" style="padding:10px 6px;font-size:13px" data-act="engine-stop"><svg class="ic"><use href="#i-stop"/></svg>Остановить</button>
                   <button class="btn secondary" style="padding:10px 6px;font-size:13px" data-goto="enginelog"><svg class="ic"><use href="#i-doc"/></svg>Журнал</button>
                 </div>
+                <button class="btn engine-start" id="engineStart" hidden style="margin-top:12px">Включить ядро</button>
               </div>
               <div class="warnbox" id="engineErrorBox" hidden style="background:rgba(255,69,58,.1);box-shadow:inset 0 0 0 1px rgba(255,69,58,.35)">
                 <div class="wt" style="color:var(--red)">Последний запуск завершился ошибкой</div>
                 <div class="ws">Телефону не хватило памяти — ядро было остановлено системой. Данные и настройки приложений сохранены. Закройте другие приложения на iPhone и запустите ядро снова.</div>
                 <div class="wbrow">
                   <button class="btn primary small" id="engineRestart">Запустить снова</button>
-                  <button class="btn secondary small" id="engineErrReport">Отправить отчёт об ошибке</button>
                 </div>
               </div>
 
@@ -2895,14 +2904,49 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
               <div class="list">
                 <div class="row plain"><span class="k">Память</span><span class="v">Автоматически · 2 ГБ</span></div>
                 <div class="row plain"><span class="k">Процессоры</span><span class="v">Автоматически · все ядра телефона</span></div>
-                <div class="row plain"><span class="k">Диск данных</span><span class="v" id="diskVal">24 ГБ · занято 340 МБ</span></div>
+                <div class="row plain"><span class="k">Диск данных</span><span class="v" id="diskVal">24 ГБ · занято 2,2 ГБ</span></div>
+                <div class="row plain"><span class="k">Занятое место</span><span class="v">2,2 ГБ</span></div>
+                <div class="row plain"><span class="k" style="padding-left:12px">Образы</span><span class="v">1,5 ГБ</span></div>
+                <div class="row plain"><span class="k" style="padding-left:12px">Приложения</span><span class="v">400 МБ</span></div>
+                <div class="row plain"><span class="k" style="padding-left:12px">Тома</span><span class="v">300 МБ</span></div>
+                <div class="row plain"><span class="k">Свободно на диске данных</span><span class="v" id="freeDiskVal">21,8 ГБ</span></div>
                 <div class="row plain tap" id="diskExpandRow"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Расширить до 32 ГБ…</span></div>
+              </div>
+
+              <div class="secl">Система</div>
+              <div class="list">
+                <div class="row plain"><span class="k">Ядро</span><span class="v">0.5 (412)</span></div>
+                <div class="row plain"><span class="k">Система</span><span class="v">Alpine Linux 3.20 · arm64</span></div>
+                <div class="row plain"><span class="k">Процессоры</span><span class="v">Автоматически · все ядра телефона</span></div>
+                <div class="row plain"><span class="k">Память</span><span class="v">2 ГБ</span></div>
+                <div class="row plain"><span class="k">Приложения</span><span class="v">6</span></div>
+                <div class="row plain"><span class="k">Образы</span><span class="v">4</span></div>
               </div>
 
               <div class="secl">Журналы</div>
               <div class="list">
-                <div class="row plain tap" id="logKeepRow" role="button"><span class="k">Хранить журналы</span><span class="v" style="font-size:13px;color:var(--label2);display:flex;align-items:center;gap:4px"><span id="logKeepVal">7 дней · 200 МБ</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></span></div>
+                <div class="row plain tap" data-goto="enginelog" role="button"><span class="k">Журнал</span><span class="v" style="font-size:13px;color:var(--label2);display:flex;align-items:center;gap:4px">открыть<span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></span></div>
+                <div class="row plain"><span class="k">Занято</span><span class="v" id="logUsed">4,2 МБ</span></div>
+                <div class="row plain"><span class="k">Хранить</span>
+                  <select class="adv-select access-select" id="logDaysSelect" aria-label="Хранить дней">
+                    <option value="3">3 дня</option>
+                    <option value="7" selected>7 дней</option>
+                    <option value="14">14 дней</option>
+                    <option value="30">30 дней</option>
+                    <option value="90">90 дней</option>
+                  </select>
+                </div>
+                <div class="row plain"><span class="k">Общий лимит</span>
+                  <select class="adv-select access-select" id="logLimitSelect" aria-label="Общий лимит">
+                    <option value="100">100 МБ</option>
+                    <option value="200" selected>200 МБ</option>
+                    <option value="500">500 МБ</option>
+                    <option value="1024">1 ГБ</option>
+                  </select>
+                </div>
               </div>
+              <button class="btn secondary" id="logSaveBtn" style="margin-top:10px">Сохранить настройки журналов</button>
+              <button class="btn secondary" id="logClearBtn" style="margin-top:8px">Очистить журналы сейчас</button>
 
               <div class="secl">Сеть и доступ</div>
               <div class="list">
@@ -3637,8 +3681,8 @@ CMD ["python3", "app.py"]</textarea>
 (function(){
   "use strict";
   var META = {
-    enginelog: ["", "Журнал ядра", "Отдельный экран: каждая запись одной строкой как в консоли — время (бирюзовый `40c8e0`), `+прошедшее`, уровень D/I/W/E (debug серый, info зелёный, warning оранжевый, error красный), категория своим цветом, текст подряд с переносом по словам, без колонок. Два выпадающих фильтра: уровень — только Debug / Info / Warning / Error, по умолчанию Info; Debug — самый низкий и показывает все уровни; категория — «Все категории / Ядро / Linux / Снимок / Гость / Контейнеры»; фильтры применяются вместе. В примерах есть строки уровня D. В навигации — «Сеансы» (выбор сеанса остаётся) и «Поделиться» с выпадающим списком «Текстом» / «ZIP» (системный лист iOS), вместо копирования; подпись «Показаны последние N строк, „Поделиться“ сохраняет журнал целиком». Сюда же ведёт «Показать журнал» с экранов запуска и ошибки."],
-    enginesettings: ["", "Параметры ядра", "Ресурсы (память автоматически под возможности телефона + отдельный swap-файл 4–8 ГБ, процессоры автоматически — все ядра телефона, диск данных), журналы (хранение 7 дней · 200 МБ), сеть и доступ (DNS; «Порты приложений доступны только на этом iPhone», API ядра — только 127.0.0.1, доступ с других устройств включается у приложения), снимок ядра (состояние и «Пересоздать», приложения и данные сохраняются; отдельного сброса ядра нет — приложения и данные на data.img, система RO); при работающем ядре — кнопки «Остановить» и «Журнал» (перезапуск ядра вручную: «Остановить» → «Включить ядро», отдельной кнопки перезапуска нет); демо-состояния «Обычное / Ошибка памяти / Ядро выключено / Первый запуск» с отчётом об ошибке. В состоянии «выключено» и при ошибке s-apps показывает только остановленные приложения без зелёных точек и секции «Работают», индикаторы ядра не зелёные; после запуска состояние приложений восстанавливается."],
+    enginelog: ["", "Журнал", "Отдельный экран: каждая запись одной строкой как в консоли — время (бирюзовый `40c8e0`), `+прошедшее`, уровень D/I/W/E (debug серый, info зелёный, warning оранжевый, error красный), категория своим цветом, текст подряд с переносом по словам, без колонок. Два выпадающих фильтра: уровень — только Debug / Info / Warning / Error, по умолчанию Info; Debug — самый низкий и показывает все уровни; категория — «Все категории / Ядро / Linux / Снимок / Гость / Контейнеры»; фильтры применяются вместе. В примерах есть строки уровня D. Шапка с живой пилюлей «Обновляется» и фильтрами закреплена под navbar, прокручивается только лента (снизу отступ 130 px над таб-баром). В навигации — «Сеансы» и «Поделиться» с выпадающим списком «Текстом» / «Отчёт об ошибке» (zip с журналом и диагностикой, системный лист iOS); подпись под фильтрами динамическая: «Показаны последние N строк · „Поделиться“: текст журнала или отчёт об ошибке»; при прокрутке вверх подгружаются более ранние строки, лимита строк нет. Сюда же ведёт «Показать журнал» с экранов запуска и ошибки."],
+    enginesettings: ["", "Ядро", "Ресурсы (память и процессоры автоматически, диск данных, занятое место: Образы, Приложения, Тома, Свободно на диске данных, «Расширить до 32 ГБ…»), Система (Ядро 0.5 (412), Alpine Linux 3.20 · arm64, Процессоры, Память, Приложения, Образы), Журналы (переход «Журнал», «Занято», «Хранить» дни, «Общий лимит», «Сохранить настройки журналов», «Очистить журналы сейчас»), Сеть и доступ (DNS; «Порты приложений доступны только на этом iPhone», API ядра — только 127.0.0.1, доступ с других устройств включается у приложения), Снимок ядра (состояние и «Пересоздать», приложения и данные сохраняются; отдельного сброса ядра нет — приложения и данные на data.img, система RO). При работающем ядре — кнопки «Остановить» и «Журнал» (перезапуск вручную: «Остановить» → «Включить ядро», отдельной кнопки перезапуска нет); при выключенном ядре в карточке состояния скрыты плитка и заголовок/подзаголовок «Ядро…», остаются точка-индикатор и зелёная кнопка «Включить ядро»; демо-состояния «Обычное / Ошибка памяти / Ядро выключено / Первый запуск». Отчёта об ошибке на этом экране нет — он в журнале. В состоянии «выключено» и при ошибке s-apps показывает только остановленные приложения без зелёных точек и секции «Работают», индикаторы ядра не зелёные; после запуска состояние приложений восстанавливается."],
     drag: ["", "Правка · перетаскивание", "Долгое нажатие — блоки покачиваются. Бросить блок на группу — войдёт в неё; бросить на другой блок — появится новая группа; вытащить из папки на свободное место — выйдет из группы. Изменения сохраняются сразу. Короткое нажатие открывает приложение, долгое без движения — меню."],
     shellapp: ["", "Терминал · интерактивное приложение", "Приложение, которое открывается как терминал: бейдж «>_», плашка «интерактивное». Главный сценарий — браузер, если у приложения есть веб-порт; терминал — неосновной вход и показывается один раз, строкой внизу в разделе «Открыть» (там же журнал и файлы). В «Как запущено» видно команду и режим TTY; в расширенных — TTY, stdin, размер окна."],
     ttyapp: ["", "Терминал · сессия", "Полноэкранная сессия, подключённая к самому приложению: живая плашка «Сеанс подключён», вывод, добавочные клавиши (Esc, Ctrl, Tab, стрелки), строка ввода. «Приложения» — отсоединиться, приложение продолжает работать; красная кнопка — остановить."],
@@ -3733,6 +3777,7 @@ CMD ["python3", "app.py"]</textarea>
     setText('scr-sub', m[2]);
 
     target.querySelectorAll('.scroll').forEach(function(el){ el.scrollTop = 0; });
+    if (id === 'enginelog'){ var elb = document.getElementById('engineLogBox'); if (elb) elb.scrollTop = elb.scrollHeight; }
   }
 
   function back(){
@@ -5777,16 +5822,26 @@ CMD ["python3", "app.py"]</textarea>
 
   var diskExpandRow = document.getElementById('diskExpandRow');
   if (diskExpandRow) diskExpandRow.addEventListener('click', function(){
-    setText('diskVal', '32 ГБ · занято 340 МБ');
+    setText('diskVal', '32 ГБ · занято 2,2 ГБ');
+    setText('freeDiskVal', '29,8 ГБ');
     diskExpandRow.style.display = 'none';
     showToast('Диск расширяется · снимок пересоздаётся');
   });
-  var logKeepRow = document.getElementById('logKeepRow');
-  if (logKeepRow) logKeepRow.addEventListener('click', function(){
-    var opts = ['7 дней · 200 МБ', '30 дней · 500 МБ', '90 дней · 1 ГБ', 'без ограничений'];
-    logKeepRow._i = ((logKeepRow._i || 0) + 1) % opts.length;
-    setText('logKeepVal', opts[logKeepRow._i]);
-    showToast('Хранить журналы: ' + opts[logKeepRow._i]);
+  var logDaysSelect = document.getElementById('logDaysSelect');
+  var logLimitSelect = document.getElementById('logLimitSelect');
+  var logSaveBtn = document.getElementById('logSaveBtn');
+  if (logSaveBtn) logSaveBtn.addEventListener('click', function(){
+    var days = logDaysSelect ? logDaysSelect.value : '7';
+    var limit = logLimitSelect ? logLimitSelect.value : '200';
+    showToast('Настройки журналов сохранены · ' + days + ' дн · ' + limit + ' МБ');
+  });
+  var logClearBtn = document.getElementById('logClearBtn');
+  if (logClearBtn) logClearBtn.addEventListener('click', function(){
+    var box = document.getElementById('engineLogBox');
+    if (box) box.innerHTML = '';
+    setText('logUsed', '0 Б');
+    if (typeof applyEngineLogFilters === 'function') applyEngineLogFilters();
+    showToast('Журналы очищены');
   });
   var dnsRow = document.getElementById('dnsRow');
   if (dnsRow) dnsRow.addEventListener('click', function(){
@@ -5981,11 +6036,11 @@ CMD ["python3", "app.py"]</textarea>
     else if (a === 'engine-log-share-open'){
       showMenuAt(el.getBoundingClientRect(), '<div class="qhead">Поделиться журналом</div>' +
         '<button data-act="engine-log-share" data-format="text">Текстом <svg class="ic"><use href="#i-doc"/></svg></button>' +
-        '<button data-act="engine-log-share" data-format="zip">ZIP <svg class="ic"><use href="#i-layers"/></svg></button>', 224);
+        '<button data-act="engine-log-share" data-format="report">Отчёт об ошибке <svg class="ic"><use href="#i-warn"/></svg></button>', 224);
     }
     else if (a === 'engine-log-share'){
       closeQuick();
-      showToast(el.getAttribute('data-format') === 'zip' ? 'Системный лист iOS · журнал в ZIP' : 'Системный лист iOS · журнал текстом');
+      showToast(el.getAttribute('data-format') === 'report' ? 'Системный лист iOS · отчёт об ошибке (zip)' : 'Системный лист iOS · журнал текстом');
     }
     else if (a === 'image-tag-pick'){
       closeQuick();
@@ -6160,7 +6215,7 @@ CMD ["python3", "app.py"]</textarea>
       if (ok) shown++;
     });
     var cap = document.getElementById('engineLogCap');
-    if (cap) cap.textContent = 'Показаны последние ' + shown + ' строк, «Поделиться» сохраняет журнал целиком';
+    if (cap) cap.textContent = 'Показаны последние ' + shown + ' строк · «Поделиться»: текст журнала или отчёт об ошибке';
     return shown;
   }
   document.querySelectorAll('#s-enginelog [data-log-filter]').forEach(function(sel){
@@ -6170,6 +6225,31 @@ CMD ["python3", "app.py"]</textarea>
     });
   });
   applyEngineLogFilters();
+  var engineLogBox = document.getElementById('engineLogBox');
+  var engineLogOlder = 0;
+  function prependEarlierEngineLines(){
+    if (!engineLogBox || engineLogBox.scrollTop > 6 || engineLogBox.children.length === 0) return;
+    engineLogOlder++;
+    var prevH = engineLogBox.scrollHeight;
+    var html = '';
+    for (var i = 0; i < 3; i++){
+      var total = 14 * 3600 + 19 * 60 + 30 - engineLogOlder * 12 - i * 2;
+      total = ((total % 86400) + 86400) % 86400;
+      var hh = Math.floor(total / 3600), mm = Math.floor((total % 3600) / 60), ss = total % 60;
+      var pad2 = function(n){ return (n < 10 ? '0' : '') + n; };
+      var ts = pad2(hh) + ':' + pad2(mm) + ':' + pad2(ss) + '.' + (i ? '120' : '040');
+      var msg = 'загрузка: проверяю окружение (' + (engineLogOlder * 3 + i + 1) + ')';
+      html += '<div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">' + ts + '</span><span class="off">+000.000</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">' + msg + '</span></div>';
+    }
+    engineLogBox.insertAdjacentHTML('afterbegin', html);
+    engineLogBox.scrollTop = engineLogBox.scrollHeight - prevH;
+    applyEngineLogFilters();
+  }
+  if (engineLogBox){
+    engineLogBox.addEventListener('scroll', function(){
+      if (engineLogBox.scrollTop <= 6) prependEarlierEngineLines();
+    }, {passive:true});
+  }
   var containerSession = 'current';
   function setContainerLogSession(id){
     var ids = {current:'containerLogBox', prev:'containerLogBoxPrev', old:'containerLogBoxOld'};
@@ -6417,6 +6497,14 @@ CMD ["python3", "app.py"]</textarea>
     if (box) box.hidden = !err;
     var stopBtn = document.getElementById('engineStop');
     if (stopBtn) stopBtn.style.display = (err || off) ? 'none' : '';
+    var eTile = document.getElementById('engineStateTile');
+    var eText = document.getElementById('engineStateText');
+    var eMain = document.getElementById('engineMainBtns');
+    var eStart = document.getElementById('engineStart');
+    if (eTile) eTile.hidden = off;
+    if (eText) eText.hidden = off;
+    if (eMain) eMain.hidden = off;
+    if (eStart) eStart.hidden = !off;
     applyAppsEngineState(off || err, firstRun ? 'firstrun' : state);
     applyFirstRunLock(firstRun);
   }
@@ -6428,9 +6516,11 @@ CMD ["python3", "app.py"]</textarea>
     });
   });
   applyEngineState('ok');
-  var engineErrReport = document.getElementById('engineErrReport');
-  if (engineErrReport) engineErrReport.addEventListener('click', function(){
-    var m = document.getElementById('reportModal'); if (m) m.style.display = 'flex';
+  var engineStart = document.getElementById('engineStart');
+  if (engineStart) engineStart.addEventListener('click', function(){
+    showToast('Ядро запускается…');
+    applyEngineState('ok');
+    document.querySelectorAll('#engineDemoChips .chip').forEach(function(c){ c.classList.toggle('on', c.getAttribute('data-engine-state') === 'ok'); });
   });
   var engineRestart = document.getElementById('engineRestart');
   if (engineRestart) engineRestart.addEventListener('click', function(){
