@@ -477,6 +477,7 @@ struct LibraryScreen: View {
             .onChange(of: tab) { _, newValue in
                 if newValue != .library { searchFocused = false }
             }
+            .pageSwipeAllowed(path.isEmpty, for: .library)
             .onChange(of: resetToken) { _, _ in
                 path.removeAll()
                 query = ""

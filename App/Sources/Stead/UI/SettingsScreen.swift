@@ -74,6 +74,7 @@ struct SettingsScreen: View {
             }) {
                 ContainerLogsSheet().environmentObject(controller)
             }
+            .pageSwipeAllowed(path.isEmpty, for: .settings)
             .onChange(of: resetToken) { _, _ in
                 path.removeAll()
                 showStorage = false

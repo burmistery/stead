@@ -149,41 +149,66 @@ struct GroupBlockView: View {
                 .frame(width: s, height: s * 0.4)
             }
             .frame(width: s, height: s)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .clipShape(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 0,
+                    bottomLeadingRadius: 20,
+                    bottomTrailingRadius: 20,
+                    topTrailingRadius: 20,
+                    style: .continuous
+                )
+            )
         }
         .aspectRatio(1, contentMode: .fit)
         // Основной квадрат как у всех блоков приложений (стекло + градиент
         // цвета группы) и отдельный язычок-шапка сзади сверху слева (макет
-        // `s-apps`, `.block.grp`); цветная полоска — продолжение верхней
-        // кромки квадрата, без собственного градиента, блика и тени.
+        // `s-apps`, `.block.grp`). Верхний левый угол квадрата и язычка
+        // прямой, без скругления; отдельной цветной полоски-спайна нет.
         .background(alignment: .top) {
             GeometryReader { geo in
                 let s = geo.size.width
                 let tab: CGFloat = 10
                 let tabWidth = max(tab * 2.2, s * 0.54)
-                let spineWidth = min(s - 6, s * 0.54)
                 let borderColor = isDropTarget ? SteadColors.blue : tintColor.opacity(0.95)
                 let borderWidth: CGFloat = isDropTarget ? 2.5 : 2
                 ZStack(alignment: .topLeading) {
-                    FolderTabShape(corner: min(tab * 0.6, 8))
+                    FolderTabShape()
                         .fill(.ultraThinMaterial)
                         .overlay(
-                            FolderTabShape(corner: min(tab * 0.6, 8))
+                            FolderTabShape()
                                 .fill(tintColor.opacity(0.22))
                         )
                         .overlay(
-                            FolderTabShape(corner: min(tab * 0.6, 8))
+                            FolderTabShape()
                                 .stroke(borderColor, lineWidth: borderWidth)
                         )
                         .frame(width: tabWidth, height: tab)
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 0,
+                        bottomLeadingRadius: 20,
+                        bottomTrailingRadius: 20,
+                        topTrailingRadius: 20,
+                        style: .continuous
+                    )
                         .fill(.ultraThinMaterial)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: 0,
+                                bottomLeadingRadius: 20,
+                                bottomTrailingRadius: 20,
+                                topTrailingRadius: 20,
+                                style: .continuous
+                            )
                                 .fill(Color.white.opacity(0.05))
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: 0,
+                                bottomLeadingRadius: 20,
+                                bottomTrailingRadius: 20,
+                                topTrailingRadius: 20,
+                                style: .continuous
+                            )
                                 .fill(
                                     LinearGradient(
                                         colors: [tintColor.opacity(0.28), tintColor.opacity(0.06)],
@@ -193,21 +218,17 @@ struct GroupBlockView: View {
                                 )
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: 0,
+                                bottomLeadingRadius: 20,
+                                bottomTrailingRadius: 20,
+                                topTrailingRadius: 20,
+                                style: .continuous
+                            )
                                 .stroke(borderColor, lineWidth: borderWidth)
                         )
                         .frame(width: s, height: s)
                         .offset(y: tab)
-                    UnevenRoundedRectangle(
-                        topLeadingRadius: 0,
-                        bottomLeadingRadius: 0,
-                        bottomTrailingRadius: 3,
-                        topTrailingRadius: 3,
-                        style: .continuous
-                    )
-                    .fill(borderColor)
-                    .frame(width: spineWidth, height: 4)
-                    .offset(x: 2, y: tab + 2)
                 }
                 .frame(width: s, height: s + tab, alignment: .topLeading)
                 .shadow(color: (isDropTarget ? SteadColors.blue : tintColor).opacity(0.45), radius: 8, x: 0, y: 2)

@@ -91,9 +91,18 @@ struct MainTabs: View {
     @State private var resetToken = 0
     @State private var dragTranslation: CGFloat = 0
     @State private var blockedSwipeRects: [CGRect] = []
+    @State private var rootSwipeAllowed: [SteadTab: Bool] = [:]
+    @StateObject private var dragLock = PageSwipeDragLock.shared
 
     private let pages: [SteadTab] = SteadTab.allCases
     private let pagerSpace = "mainPager"
+
+    /// Свайп вкладок разрешён только когда текущая вкладка на корневом
+    /// экране (не в push-подразделе и не в открытой панели группы) и не
+    /// идёт перетаскивание приложения в группу.
+    private var canSwipePages: Bool {
+        (rootSwipeAllowed[tab] ?? false) && !dragLock.isDraggingItem
+    }
 
     private var animatedTab: Binding<SteadTab> {
         Binding(
@@ -134,6 +143,7 @@ struct MainTabs: View {
     private func pageDrag(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 18, coordinateSpace: .named(pagerSpace))
             .onChanged { value in
+                guard canSwipePages else { return }
                 guard value.startLocation.x > 28 else { return }
                 guard !isInBlockedSwipeArea(value.startLocation) else { return }
                 let dx = value.translation.width
@@ -144,6 +154,10 @@ struct MainTabs: View {
                 dragTranslation = atEdge ? dx * 0.28 : dx
             }
             .onEnded { value in
+                guard canSwipePages else {
+                    dragTranslation = 0
+                    return
+                }
                 guard value.startLocation.x > 28 else {
                     dragTranslation = 0
                     return
@@ -211,6 +225,9 @@ struct MainTabs: View {
                 .onPreferenceChange(PageSwipeBlockedRectsKey.self) { rects in
                     if blockedSwipeRects != rects { blockedSwipeRects = rects }
                 }
+                .onPreferenceChange(TabRootVisibilityKey.self) { map in
+                    if rootSwipeAllowed != map { rootSwipeAllowed = map }
+                }
             }
             // Страницы заходят под плавающую панель (сквозь стекло видно
             // контент), а конец прокрутки останавливается выше кнопок за
@@ -233,6 +250,29 @@ struct MainTabs: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+    }
+}
+
+/// Запрет свайпа вкладок, пока идёт нативный drag приложения (long-press →
+/// перетаскивание в группу): drag preview помечает начало/конец сессии.
+@MainActor
+final class PageSwipeDragLock: ObservableObject {
+    static let shared = PageSwipeDragLock()
+    @Published var isDraggingItem = false
+}
+
+/// Вкладка сообщает, показан ли её корневой экран (а не push-подраздел):
+/// свайп вкладок работает только на корне.
+struct TabRootVisibilityKey: PreferenceKey {
+    static let defaultValue: [SteadTab: Bool] = [:]
+    static func reduce(value: inout [SteadTab: Bool], nextValue: () -> [SteadTab: Bool]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+extension View {
+    func pageSwipeAllowed(_ allowed: Bool, for tab: SteadTab) -> some View {
+        preference(key: TabRootVisibilityKey.self, value: [tab: allowed])
     }
 }
 
@@ -287,6 +327,7 @@ struct StorageTabScreen: View {
                     }
                 }
         }
+        .pageSwipeAllowed(path.isEmpty, for: .storage)
         .onChange(of: resetToken) { _, _ in
             path.removeAll()
         }

@@ -722,6 +722,7 @@ struct AppsScreen: View {
             .onChange(of: tab) { _, newValue in
                 if newValue == .apps { lastOpened = AppOpenHistory.load() }
             }
+            .pageSwipeAllowed(path.isEmpty && openGroupName == nil, for: .apps)
             .onChange(of: resetToken) { _, _ in
                 path.removeAll()
                 query = ""
@@ -981,7 +982,13 @@ struct AppsScreen: View {
             .matchedGeometryEffect(id: "app-\(item.id)", in: gridNS)
             .contentShape(Rectangle())
             .contextMenu { appMenu(item) }
-            .draggable(item.id)
+            .draggable(item.id) {
+                let width = gridWidth > 0 ? gridWidth : 361
+                let count = max(1, Int((width + 10) / (113 + 10)))
+                let tile = max(60, (width - CGFloat(count - 1) * 10) / CGFloat(count))
+                AppDragPreview(item: item, side: tile)
+                    .environmentObject(controller)
+            }
             .dropDestination(for: String.self) { ids, _ in
                 handleDrop(ids, onto: .app(item))
             } isTargeted: { targeted in
@@ -1822,6 +1829,35 @@ struct MenuRow: View {
 }
 
 // MARK: - Блок приложения (макет `s-apps`: квадрат, иконка 60%, полоса 40%)
+
+/// Превью перетаскивания приложения (long-press → в группу): повторяет
+/// плитку и помечает drag-сессию для `PageSwipeDragLock`, чтобы свайп
+/// вкладок не срабатывал во время переноса.
+private struct AppDragPreview: View {
+    let item: AppItem
+    let side: CGFloat
+
+    var body: some View {
+        VStack(spacing: 7) {
+            AppBlockView(
+                item: item,
+                onOpenDetail: {},
+                onToggle: {},
+                onOpenBrowser: {}
+            )
+            .frame(width: side, height: side)
+            Text(item.displayName)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(SteadColors.label)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(width: side)
+        }
+        .allowsHitTesting(false)
+        .onAppear { PageSwipeDragLock.shared.isDraggingItem = true }
+        .onDisappear { PageSwipeDragLock.shared.isDraggingItem = false }
+    }
+}
 
 struct AppBlockView: View {
     let item: AppItem
