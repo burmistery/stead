@@ -1033,6 +1033,9 @@ body.light .vf-item .tile{background:rgba(0,0,0,.06)}
 .modalcard .mrow{display:flex;gap:8px;margin-top:4px}
 .modalcard .mrow button{flex:1;border:0;border-radius:14px;padding:11px 12px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;background:rgba(255,255,255,.12);color:#fff}
 .modalcard .mrow button.danger{background:var(--red);color:#fff}
+.modalcard .mrow button.primary{background:var(--blue);color:#fff}
+.modalcard .mrow button:disabled{opacity:.42;cursor:default}
+.disk-size-err{font-size:13px;line-height:1.35;color:var(--red);font-weight:500}
 body.light .modalcard{background:rgba(255,255,255,.98);color:#111}
 body.light .modalcard .mrow button{background:rgba(0,0,0,.07);color:#111}
 body.light .modalcard .mrow button.danger{background:var(--red);color:#fff}
@@ -3022,7 +3025,7 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
                 <div class="row plain"><span class="k" style="padding-left:12px">Приложения</span><span class="v">400 МБ</span></div>
                 <div class="row plain"><span class="k" style="padding-left:12px">Тома</span><span class="v">300 МБ</span></div>
                 <div class="row plain"><span class="k">Свободно на диске данных</span><span class="v" id="freeDiskVal">13,8 ГБ</span></div>
-                <div class="row plain tap" id="diskExpandRow"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Расширить до 17 ГБ…</span></div>
+                <div class="row plain tap" id="diskExpandRow"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Расширить диск данных…</span></div>
               </div>
 
               <div class="secl">Система</div>
@@ -3664,6 +3667,30 @@ CMD ["python3", "app.py"]</textarea>
               </div>
             </div>
           </div>
+          <div class="modalback" id="diskExpandSheet">
+            <div class="modalcard">
+              <h3>Расширить диск данных</h3>
+              <div class="row plain" style="padding:0;background:none;box-shadow:none">
+                <span class="k">Текущий размер</span><span class="v" id="diskCurSize">16 ГБ</span>
+              </div>
+              <input id="diskNewSize" class="vf-big-input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Новый размер, ГБ" aria-label="Новый размер, ГБ">
+              <div class="disk-size-err" id="diskNewSizeErr" hidden></div>
+              <div class="mrow">
+                <button data-modal-close id="diskExpandCancel">Отмена</button>
+                <button class="primary" id="diskExpandNext" disabled>Далее</button>
+              </div>
+            </div>
+          </div>
+          <div class="modalback" id="diskExpandConfirmModal">
+            <div class="modalcard">
+              <h3 id="diskExpandConfirmTitle">Расширить диск до 17 ГБ?</h3>
+              <div id="diskExpandConfirmText">Место для приложений, образов и данных увеличится до 17 ГБ. Приложения и данные сохранятся, но на время расширения приложения будут недоступны — это может занять несколько минут. После завершения запустите их заново.</div>
+              <div class="mrow">
+                <button data-modal-close id="diskExpandConfirmCancel">Отмена</button>
+                <button class="primary" id="diskExpandConfirmBtn">Расширить</button>
+              </div>
+            </div>
+          </div>
           <div class="modalback" id="pasteRunModal">
             <div class="modalcard">
               <h3>Вставить из команды запуска</h3>
@@ -3802,7 +3829,7 @@ CMD ["python3", "app.py"]</textarea>
   "use strict";
   var META = {
     enginelog: ["", "Журнал", "Отдельный экран: каждая запись одной строкой как в консоли — время (бирюзовый `40c8e0`), `+прошедшее`, уровень D/I/W/E (debug серый, info зелёный, warning оранжевый, error красный), категория своим цветом, текст подряд с переносом по словам, без колонок. Два выпадающих фильтра: уровень — только Debug / Info / Warning / Error, по умолчанию Info; Debug — самый низкий и показывает все уровни; категория — «Все категории / Ядро / Система / Снимок / Приложения»; фильтры применяются вместе. В примерах есть строки уровня D. Шапка с живой пилюлей «Обновляется» и фильтрами закреплена под navbar, прокручивается только лента (снизу отступ 130 px над платформой вкладок). В навигации — «Сеансы» и «Поделиться» с выпадающим списком «Текстом» / «Отчёт об ошибке» (zip с журналом и диагностикой, системный лист iOS); подпись под фильтрами динамическая: «Показаны последние N строк · „Поделиться“: текст журнала или отчёт об ошибке»; при прокрутке вверх подгружаются более ранние строки, лимита строк нет. Сюда же ведёт «Показать журнал» с экранов запуска и ошибки."],
-    enginesettings: ["", "Ядро", "Карточка состояния: при работающем ядре «Работает» и кнопки «Остановить»/«Журнал»; во время первичной настройки заголовки «Первичная настройка»/«Готовлю быстрый запуск» (однократная подготовка системы, приложения пока нельзя запускать); после неё ядро остаётся выключенным — в карточке скрыты плитка/заголовок, над компактной зелёной кнопкой «Включить ядро» detail «система подготовлена — ядро не запущено; нажмите «Включить ядро»», слева от кнопки на одной линии точка-индикатор. «Ядро недоступно» и офлайн-блокировки нет: «Система» и «Журналы» работают при выключенном ядре. «Ресурсы»: Память «2 ГБ», Процессоры «6» (без «Автоматически» и «все ядра телефона»), Диск данных в двоичных единицах «всего 16 ГБ · занято 2,2 ГБ», Занятое место (Образы 1,5 ГБ, Приложения 400 МБ, Тома 300 МБ), «Свободно на диске данных 13,8 ГБ», действие «Расширить до 17 ГБ…» (после — всего 17 ГБ/свободно 14,8 ГБ). «Система»: Процессоры 6, Память 2 ГБ, Приложения 6, Образы 4. «Журналы»: вход «Журнал», «Занято», «Хранить» дни, «Общий лимит», «Сохранить настройки журналов», «Очистить журналы сейчас» — все контролы живые и при выключенном ядре. «Системный снимок»: состояние и «Пересоздать системный снимок» (тосты «Системный снимок пересоздаётся…»/«Системный снимок пересоздан»; приложения и данные сохраняются; отдельного сброса ядра нет). Подпись «Приложения работают, пока Stead открыт на экране. Если свернуть Stead или заблокировать экран, они останавливаются до возврата.» остаётся. Демо-состояния: «Обычное / Ошибка памяти / Ядро выключено / Первичная настройка» (последнее проигрывает booting → savingGolden → выключено). Отчёта об ошибке на этом экране нет — он в журнале. В состоянии «выключено» и при ошибке s-apps показывает только остановленные приложения без зелёных точек и секции «Работают», индикаторы ядра не зелёные; после запуска состояние приложений восстанавливается."],
+    enginesettings: ["", "Ядро", "Карточка состояния: при работающем ядре «Работает» и кнопки «Остановить»/«Журнал»; во время первичной настройки заголовки «Первичная настройка»/«Готовлю быстрый запуск» (однократная подготовка системы, приложения пока нельзя запускать); после неё ядро остаётся выключенным — в карточке скрыты плитка/заголовок, над компактной зелёной кнопкой «Включить ядро» detail «система подготовлена — ядро не запущено; нажмите «Включить ядро»», слева от кнопки на одной линии точка-индикатор. «Ядро недоступно» и офлайн-блокировки нет: «Система» и «Журналы» работают при выключенном ядре. «Ресурсы»: Память «2 ГБ», Процессоры «6» (без «Автоматически» и «все ядра телефона»), Диск данных в двоичных единицах «всего 16 ГБ · занято 2,2 ГБ», Занятое место (Образы 1,5 ГБ, Приложения 400 МБ, Тома 300 МБ), «Свободно на диске данных 13,8 ГБ», действие «Расширить диск данных…» открывает лист: «Текущий размер» (16 ГБ), поле «Новый размер, ГБ» (number pad, любое целое > текущего до 4096), ошибки «Введите целое число» / «Новый размер должен быть больше 16 ГБ» / «Максимум — 4096 ГБ», кнопки «Отмена»/«Далее» (неактивна при невалидном значении); по «Далее» — предупреждение «Расширить диск до N ГБ?» с текстом «Место для приложений, образов и данных увеличится до N ГБ. Приложения и данные сохранятся, но на время расширения приложения будут недоступны — это может занять несколько минут. После завершения запустите их заново.» и кнопками «Отмена»/«Расширить»; после расширения диск показывает «всего N ГБ» и новое свободное место. «Система»: Процессоры 6, Память 2 ГБ, Приложения 6, Образы 4. «Журналы»: вход «Журнал», «Занято», «Хранить» дни, «Общий лимит», «Сохранить настройки журналов», «Очистить журналы сейчас» — все контролы живые и при выключенном ядре. «Системный снимок»: состояние и «Пересоздать системный снимок» (тосты «Системный снимок пересоздаётся…»/«Системный снимок пересоздан»; приложения и данные сохраняются; отдельного сброса ядра нет). Подпись «Приложения работают, пока Stead открыт на экране. Если свернуть Stead или заблокировать экран, они останавливаются до возврата.» остаётся. Демо-состояния: «Обычное / Ошибка памяти / Ядро выключено / Первичная настройка» (последнее проигрывает booting → savingGolden → выключено). Отчёта об ошибке на этом экране нет — он в журнале. В состоянии «выключено» и при ошибке s-apps показывает только остановленные приложения без зелёных точек и секции «Работают», индикаторы ядра не зелёные; после запуска состояние приложений восстанавливается."],
     drag: ["", "Правка · перетаскивание", "Долгое нажатие — блоки покачиваются. Бросить блок на группу — войдёт в неё; бросить на другой блок — появится новая группа; вытащить из папки на свободное место — выйдет из группы. Изменения сохраняются сразу. Короткое нажатие открывает приложение, долгое без движения — меню."],
     shellapp: ["", "Терминал · интерактивное приложение", "Приложение, которое открывается как терминал: бейдж «>_», плашка «интерактивное». Главный сценарий — браузер, если у приложения есть веб-порт; терминал — неосновной вход и показывается один раз, строкой внизу в разделе «Открыть» (там же журнал и файлы). В «Как запущено» видно команду и режим TTY; в расширенных — TTY, stdin, размер окна."],
     ttyapp: ["", "Терминал · сессия", "Полноэкранная сессия, подключённая к самому приложению: живая плашка «Сеанс подключён», вывод, добавочные клавиши (Esc, Ctrl, Tab, стрелки), строка ввода. «Приложения» — отсоединиться, приложение продолжает работать; красная кнопка — остановить."],
@@ -5933,13 +5960,76 @@ CMD ["python3", "app.py"]</textarea>
     }, 600);
   });
 
+  var diskCurrentGB = 16;
+  var diskPendingGB = 0;
+  function diskFreeText(gb){
+    var v = (gb - 2.2).toFixed(1).replace('.', ',');
+    return v + ' ГБ';
+  }
+  function diskValidate(showEmpty){
+    var inp = document.getElementById('diskNewSize');
+    var err = document.getElementById('diskNewSizeErr');
+    var next = document.getElementById('diskExpandNext');
+    var raw = ((inp && inp.value) || '').trim();
+    var valid = false, msg = '';
+    if (raw === '') {
+      msg = showEmpty ? 'Введите целое число' : '';
+    } else if (!/^[0-9]+$/.test(raw)) {
+      msg = 'Введите целое число';
+    } else {
+      var n = parseInt(raw, 10);
+      if (n > 4096) msg = 'Максимум — 4096 ГБ';
+      else if (n <= diskCurrentGB) msg = 'Новый размер должен быть больше ' + diskCurrentGB + ' ГБ';
+      else valid = true;
+    }
+    if (err){ err.hidden = !msg; err.textContent = msg; }
+    if (next){ next.disabled = !valid; }
+    return { valid: valid, value: parseInt(raw, 10) };
+  }
   var diskExpandRow = document.getElementById('diskExpandRow');
-  if (diskExpandRow) diskExpandRow.addEventListener('click', function(){
-    setText('diskVal', 'всего 17 ГБ · занято 2,2 ГБ');
-    setText('freeDiskVal', '14,8 ГБ');
-    diskExpandRow.style.display = 'none';
-    showToast('Диск расширяется до 17 ГБ · системный снимок пересоздаётся');
-  });
+  var diskNewSize = document.getElementById('diskNewSize');
+  var diskExpandSheet = document.getElementById('diskExpandSheet');
+  var diskExpandConfirmModal = document.getElementById('diskExpandConfirmModal');
+  if (diskExpandRow && diskExpandSheet){
+    diskExpandRow.addEventListener('click', function(){
+      setText('diskCurSize', diskCurrentGB + ' ГБ');
+      if (diskNewSize) diskNewSize.value = '';
+      diskValidate(false);
+      diskExpandSheet.style.display = 'flex';
+      setTimeout(function(){ if (diskNewSize) diskNewSize.focus(); }, 50);
+    });
+  }
+  if (diskNewSize){
+    diskNewSize.addEventListener('input', function(){
+      var digits = this.value.replace(/[^0-9]/g, '');
+      if (digits !== this.value) this.value = digits;
+      diskValidate(true);
+    });
+  }
+  var diskExpandNext = document.getElementById('diskExpandNext');
+  if (diskExpandNext){
+    diskExpandNext.addEventListener('click', function(){
+      var r = diskValidate(true);
+      if (!r.valid) return;
+      diskPendingGB = r.value;
+      if (diskExpandSheet) diskExpandSheet.style.display = 'none';
+      setText('diskExpandConfirmTitle', 'Расширить диск до ' + r.value + ' ГБ?');
+      setText('diskExpandConfirmText', 'Место для приложений, образов и данных увеличится до ' + r.value + ' ГБ. Приложения и данные сохранятся, но на время расширения приложения будут недоступны — это может занять несколько минут. После завершения запустите их заново.');
+      if (diskExpandConfirmModal) diskExpandConfirmModal.style.display = 'flex';
+    });
+  }
+  var diskExpandConfirmBtn = document.getElementById('diskExpandConfirmBtn');
+  if (diskExpandConfirmBtn){
+    diskExpandConfirmBtn.addEventListener('click', function(){
+      if (!diskPendingGB) return;
+      var n = diskPendingGB;
+      if (diskExpandConfirmModal) diskExpandConfirmModal.style.display = 'none';
+      diskCurrentGB = n;
+      setText('diskVal', 'всего ' + n + ' ГБ · занято 2,2 ГБ');
+      setText('freeDiskVal', diskFreeText(n));
+      showToast('Диск расширяется до ' + n + ' ГБ…');
+    });
+  }
   var logDaysSelect = document.getElementById('logDaysSelect');
   var logLimitSelect = document.getElementById('logLimitSelect');
   var logSaveBtn = document.getElementById('logSaveBtn');
