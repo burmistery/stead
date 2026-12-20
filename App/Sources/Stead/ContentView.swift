@@ -87,7 +87,6 @@ struct SteadBackground: View {
 struct MainTabs: View {
     @Binding var tab: SteadTab
 
-    private let order: [SteadTab] = [.apps, .library, .storage, .settings]
     @State private var tabBarHidden = false
     @State private var resetToken = 0
 
@@ -96,57 +95,47 @@ struct MainTabs: View {
             get: { tab },
             set: { newValue in
                 // Нажатие на любую вкладку (активную или нет) всегда
-                // возвращает её на корневой экран: переключаем видимость
-                // уже смонтированных экранов и сбрасываем подменю/подокна
-                // и поиск во всех вкладках.
+                // возвращает её на корневой экран: сбрасываем подменю/подокна
+                // и поиск во всех вкладках, а смену вкладки показываем
+                // анимацией сдвига.
                 if newValue != tab {
-                    tab = newValue
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+                        tab = newValue
+                    }
                 }
                 resetToken &+= 1
             }
         )
     }
 
-    private var screenSwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 24, coordinateSpace: .local)
-            .onEnded { value in
-                let dx = value.translation.width
-                let dy = value.translation.height
-                guard abs(dx) >= 70, abs(dx) >= abs(dy) * 2 else { return }
-                guard let current = order.firstIndex(of: tab) else { return }
-                let next = dx < 0 ? current + 1 : current - 1
-                guard order.indices.contains(next) else { return }
-                animatedTab.wrappedValue = order[next]
+    /// Выбор страницы для `TabView`: при свайпе окна тянутся за пальцем,
+    /// а после отпускания доводятся до соседней вкладки. Здесь не анимируем
+    /// смену — интерактивный сдвиг и доводку делает сам `TabView`.
+    private var pageSelection: Binding<SteadTab> {
+        Binding(
+            get: { tab },
+            set: { newValue in
+                guard newValue != tab else { return }
+                tab = newValue
+                resetToken &+= 1
                 Haptics.tap()
             }
+        )
     }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            ZStack {
-                // Все вкладки держим смонтированными: переключение — это
-                // только opacity/hit-testing, без пересборки тяжёлых экранов.
+            TabView(selection: pageSelection) {
                 AppsScreen(tab: animatedTab, resetToken: resetToken)
-                    .opacity(tab == .apps ? 1 : 0)
-                    .allowsHitTesting(tab == .apps)
-                    .accessibilityHidden(tab != .apps)
-                    .zIndex(tab == .apps ? 1 : 0)
+                    .tag(SteadTab.apps)
                 LibraryScreen(tab: animatedTab, resetToken: resetToken)
-                    .opacity(tab == .library ? 1 : 0)
-                    .allowsHitTesting(tab == .library)
-                    .accessibilityHidden(tab != .library)
-                    .zIndex(tab == .library ? 1 : 0)
+                    .tag(SteadTab.library)
                 StorageTabScreen(resetToken: resetToken)
-                    .opacity(tab == .storage ? 1 : 0)
-                    .allowsHitTesting(tab == .storage)
-                    .accessibilityHidden(tab != .storage)
-                    .zIndex(tab == .storage ? 1 : 0)
+                    .tag(SteadTab.storage)
                 SettingsScreen(resetToken: resetToken)
-                    .opacity(tab == .settings ? 1 : 0)
-                    .allowsHitTesting(tab == .settings)
-                    .accessibilityHidden(tab != .settings)
-                    .zIndex(tab == .settings ? 1 : 0)
+                    .tag(SteadTab.settings)
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Плавающая панель вкладок занимает нижние ~82 pt: резервируем
             // место, чтобы журнал ядра и меню не залезали под неё и
@@ -157,8 +146,6 @@ struct MainTabs: View {
                     withAnimation(.easeInOut(duration: 0.2)) { tabBarHidden = hidden }
                 }
             }
-            .clipped()
-            .simultaneousGesture(screenSwipeGesture)
 
             if !tabBarHidden {
                 VStack {
