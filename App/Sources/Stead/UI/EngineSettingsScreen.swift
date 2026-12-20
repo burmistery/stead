@@ -38,10 +38,8 @@ struct EngineSettingsScreen: View {
         logBusy || controller.operationBusy || controller.status.isBusy
     }
 
-    private var extendChoices: [Int] {
-        let base = max(currentDiskGB, 0)
-        return [base + 1, base + 2, base + 4, base + 8, base + 16, base + 32]
-            .filter { $0 <= 4096 }
+    private var extendRowTitle: String {
+        loc("Расширить диск данных…")
     }
 
     var body: some View {
@@ -111,13 +109,13 @@ struct EngineSettingsScreen: View {
             }
         }
         .onChange(of: controller.engineResetActive) { _, _ in refreshSnapshotText() }
-        .confirmationDialog("Увеличить диск данных?", isPresented: $showExtend, titleVisibility: .visible) {
-            ForEach(extendChoices, id: \.self) { size in
-                Button("До \(size) ГБ") { runExtend(size) }
+        .sheet(isPresented: $showExtend) {
+            ExtendDiskSheet(
+                currentGB: currentDiskGB,
+                currentSizeText: diskBytes(controller.dataDiskSizeBytes)
+            ) { size in
+                runExtend(size)
             }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text(loc("Ядро остановится, диск будет увеличен, и ядро запустится снова. Текущий размер: %@", diskBytes(controller.dataDiskSizeBytes)))
         }
     }
 
@@ -228,11 +226,6 @@ struct EngineSettingsScreen: View {
         if let error = controller.diskUsageError, !error.isEmpty { return error }
         if let error = controller.diskSpaceError, !error.isEmpty { return error }
         return nil
-    }
-
-    private var extendRowTitle: String {
-        let target = extendChoices.first ?? (max(currentDiskGB, 0) + 1)
-        return loc("Расширить до %lld ГБ…", target)
     }
 
     /// Размеры диска и образов — в двоичных единицах (16 ГиБ → «16 ГБ»),
@@ -772,5 +765,129 @@ private struct CompactCoreButtonStyle: ButtonStyle {
                 tint.opacity(configuration.isPressed ? 0.8 : 1),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
+    }
+}
+
+/// Лист расширения диска данных: любое целое число больше текущего размера,
+/// затем отдельное предупреждение перед началом расширения.
+private struct ExtendDiskSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let currentGB: Int
+    let currentSizeText: String
+    let onConfirm: (Int) -> Void
+
+    @State private var text = ""
+    @State private var confirmTarget: Int?
+    @State private var showConfirm = false
+    @FocusState private var focused: Bool
+
+    private var trimmed: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var parsed: Int? {
+        Int(trimmed)
+    }
+
+    private var validationMessage: String? {
+        guard !trimmed.isEmpty else { return nil }
+        guard let value = parsed else { return loc("Введите целое число") }
+        if value <= currentGB {
+            return loc("Новый размер должен быть больше %lld ГБ", currentGB)
+        }
+        if value > 4096 {
+            return loc("Максимум — 4096 ГБ")
+        }
+        return nil
+    }
+
+    private var canContinue: Bool {
+        guard let value = parsed else { return false }
+        return value > currentGB && value <= 4096
+    }
+
+    private var confirmTitle: String {
+        loc("Расширить диск до %lld ГБ?", confirmTarget ?? 0)
+    }
+
+    private var confirmMessage: String {
+        loc(
+            "Место для приложений, образов и данных увеличится до %lld ГБ. Приложения и данные сохранятся, но на время расширения приложения будут недоступны — это может занять несколько минут. После завершения запустите их заново.",
+            confirmTarget ?? 0
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(loc("Расширить диск данных"))
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(SteadColors.label)
+
+            HStack {
+                Text(loc("Текущий размер"))
+                    .font(SteadFont.body)
+                    .foregroundStyle(SteadColors.label2)
+                Spacer()
+                Text(currentSizeText)
+                    .font(SteadFont.body)
+                    .foregroundStyle(SteadColors.label)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .steadCard()
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(loc("Новый размер, ГБ"))
+                    .font(SteadFont.caption)
+                    .foregroundStyle(SteadColors.label2)
+                TextField(loc("Введите размер"), text: $text)
+                    .keyboardType(.numberPad)
+                    .focused($focused)
+                    .steadField()
+                    .onChange(of: text) { _, newValue in
+                        let digits = String(newValue.filter(\.isNumber))
+                        if digits != newValue { text = digits }
+                    }
+                if let message = validationMessage {
+                    Text(message)
+                        .font(SteadFont.caption)
+                        .foregroundStyle(SteadColors.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 10) {
+                Button(loc("Отмена")) { dismiss() }
+                    .buttonStyle(SecondaryButtonStyle())
+                Button(loc("Далее")) {
+                    guard let value = parsed, canContinue else { return }
+                    confirmTarget = value
+                    showConfirm = true
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!canContinue)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(SteadColors.bg)
+        .presentationDetents([.height(360)])
+        .presentationDragIndicator(.visible)
+        .onAppear { focused = true }
+        .alert(confirmTitle, isPresented: $showConfirm) {
+            Button(loc("Отмена"), role: .cancel) {}
+            Button(loc("Расширить")) {
+                let value = confirmTarget ?? 0
+                dismiss()
+                onConfirm(value)
+            }
+        } message: {
+            Text(confirmMessage)
+        }
     }
 }
