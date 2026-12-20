@@ -102,9 +102,11 @@ struct EngineSettingsScreen: View {
         .task {
             controller.refreshDataDiskSize()
             await refreshData()
-        }
-        .refreshable {
-            await refreshData()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if Task.isCancelled { break }
+                await refreshData()
+            }
         }
         .onChange(of: controller.status.phase) { _, _ in
             refreshSnapshotText()

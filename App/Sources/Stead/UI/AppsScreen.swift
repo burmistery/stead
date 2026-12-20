@@ -106,20 +106,16 @@ struct AppItem: Identifiable, Equatable {
         return Int(codeText)
     }
 
-    /// Контейнер сам завершился с ненулевым кодом только что (Docker пишет
-    /// статус вида «Exited (1) 5 seconds ago» / «Exited (137) About a minute ago»).
-    /// Недавняя ошибка показывается красным индикатором, потом гаснет в серый.
-    var recentErrorExit: Bool {
+    /// Контейнер завершился сам с ненулевым кодом (Docker пишет статус вида
+    /// «Exited (1) 5 seconds ago»). Держим красный индикатор, пока приложение
+    /// не запустят снова; ручные остановки из UI отсекает `RecentErrorStopStore`.
+    var exitedWithError: Bool {
         guard let code = exitCode, code != 0 else { return false }
-        let details = row.details
-        guard let start = details.range(of: "Exited (") else { return false }
-        let rest = details[start.upperBound...]
-        guard let close = rest.firstIndex(of: ")") else { return false }
-        let after = rest[rest.index(after: close)...].trimmingCharacters(in: .whitespaces)
-        let lower = after.lowercased()
-        if lower.contains("second") { return true }
-        if lower.hasPrefix("about a minute") || lower.hasPrefix("1 minute") { return true }
-        return false
+        // 143/137 — обычный код выхода при ручной остановке через `docker stop`
+        // (SIGTERM/SIGKILL после таймаута): такой остановленный контейнер не
+        // должен выглядеть упавшим, пока пользователь не запустит его снова.
+        if code == 143 || code == 137 { return false }
+        return true
     }
 
     var hostPorts: [Int] {
@@ -274,7 +270,7 @@ func appLaunchPhase(
     if downloading { return .starting }
     if item.hasError { return .failed }
     guard item.isRunning else {
-        if item.engineReady, item.dockerKnown, item.recentErrorExit,
+        if item.engineReady, item.dockerKnown, item.exitedWithError,
            !RecentErrorStopStore.shared.suppressRecentError(item.id) {
             return .failed
         }

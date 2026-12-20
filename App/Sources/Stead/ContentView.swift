@@ -90,8 +90,10 @@ struct MainTabs: View {
     @State private var tabBarHidden = false
     @State private var resetToken = 0
     @State private var dragTranslation: CGFloat = 0
+    @State private var blockedSwipeRects: [CGRect] = []
 
     private let pages: [SteadTab] = SteadTab.allCases
+    private let pagerSpace = "mainPager"
 
     private var animatedTab: Binding<SteadTab> {
         Binding(
@@ -119,14 +121,21 @@ struct MainTabs: View {
         (pageIndex(page) - pageIndex(tab)) * width + dragTranslation
     }
 
+    /// Точка касания попала в блок с собственным горизонтальным свайпом
+    /// (например, категории «Библиотеки») — страницу вкладок не тянем.
+    private func isInBlockedSwipeArea(_ point: CGPoint) -> Bool {
+        blockedSwipeRects.contains { $0.contains(point) }
+    }
+
     /// Свайп по области экрана двигает все окна за пальцем (крайние — с
     /// оттяжкой) и после отпускания доводит до соседней вкладки. Свайп от
     /// левого края не перехватываем — это системный возврат из вложенного
     /// экрана.
     private func pageDrag(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 18, coordinateSpace: .local)
+        DragGesture(minimumDistance: 18, coordinateSpace: .named(pagerSpace))
             .onChanged { value in
                 guard value.startLocation.x > 28 else { return }
+                guard !isInBlockedSwipeArea(value.startLocation) else { return }
                 let dx = value.translation.width
                 let dy = value.translation.height
                 guard abs(dx) > abs(dy) * 1.25 else { return }
@@ -136,6 +145,10 @@ struct MainTabs: View {
             }
             .onEnded { value in
                 guard value.startLocation.x > 28 else {
+                    dragTranslation = 0
+                    return
+                }
+                guard !isInBlockedSwipeArea(value.startLocation) else {
                     dragTranslation = 0
                     return
                 }
@@ -179,7 +192,7 @@ struct MainTabs: View {
                         .offset(x: pageOffset(for: .library, width: width))
                         .allowsHitTesting(tab == .library)
                         .accessibilityHidden(tab != .library)
-                    StorageTabScreen(resetToken: resetToken)
+                    StorageTabScreen(isActive: tab == .storage, resetToken: resetToken)
                         .frame(width: width, height: geometry.size.height)
                         .offset(x: pageOffset(for: .storage, width: width))
                         .allowsHitTesting(tab == .storage)
@@ -193,12 +206,16 @@ struct MainTabs: View {
                 .frame(width: width, height: geometry.size.height, alignment: .topLeading)
                 .clipped()
                 .contentShape(Rectangle())
+                .coordinateSpace(name: pagerSpace)
                 .simultaneousGesture(pageDrag(width: width))
+                .onPreferenceChange(PageSwipeBlockedRectsKey.self) { rects in
+                    if blockedSwipeRects != rects { blockedSwipeRects = rects }
+                }
             }
-            // Плавающая панель вкладок занимает нижние ~82 pt: резервируем
-            // место, чтобы журнал ядра и меню не залезали под неё и
-            // прокручивались до конца. На экране терминала панель скрыта.
-            .safeAreaPadding(.bottom, tabBarHidden ? 0 : 96)
+            // Страницы заходят под плавающую панель (сквозь стекло видно
+            // контент), а конец прокрутки останавливается выше кнопок за
+            // счёт нижнего отступа самих экранов.
+            .ignoresSafeArea(.container, edges: .bottom)
             .onPreferenceChange(TabBarHiddenKey.self) { hidden in
                 if tabBarHidden != hidden {
                     withAnimation(.easeInOut(duration: 0.2)) { tabBarHidden = hidden }
@@ -219,6 +236,30 @@ struct MainTabs: View {
     }
 }
 
+/// Блоки с собственным горизонтальным свайпом сообщают свои рамки в
+/// координатах пейджера вкладок: если касание началось внутри такого блока,
+/// свайп страницы не должен переключать вкладку.
+struct PageSwipeBlockedRectsKey: PreferenceKey {
+    static let defaultValue: [CGRect] = []
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
+extension View {
+    /// Пометить блок как самостоятельно обрабатывающий горизонтальный свайп.
+    func blocksPageSwipe(in space: String) -> some View {
+        background(
+            GeometryReader { geo in
+                Color.clear.preference(
+                    key: PageSwipeBlockedRectsKey.self,
+                    value: [geo.frame(in: .named(space))]
+                )
+            }
+        )
+    }
+}
+
 /// Экран вкладки (например терминал) может скрыть плавающую панель вкладок.
 struct TabBarHiddenKey: PreferenceKey {
     static let defaultValue = false
@@ -228,12 +269,13 @@ struct TabBarHiddenKey: PreferenceKey {
 }
 
 struct StorageTabScreen: View {
+    var isActive: Bool = true
     var resetToken: Int = 0
     @State private var path: [AppRoute] = []
 
     var body: some View {
         NavigationStack(path: $path) {
-            VolumesScreen(path: $path, rootTitle: "Тома", showDeviceFree: true)
+            VolumesScreen(path: $path, rootTitle: "Тома", showDeviceFree: true, isActive: isActive)
                 .navigationDestination(for: AppRoute.self) { route in
                     switch route {
                     case .volumeFiles(let volume, let directory):

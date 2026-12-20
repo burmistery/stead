@@ -135,6 +135,7 @@ struct TerminalScreen: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
         }
+        .blocksPageSwipe(in: "mainPager")
         .background(SteadColors.bg2)
         .overlay(alignment: .top) {
             Rectangle().fill(Color.white.opacity(0.06)).frame(height: 0.5)
@@ -170,6 +171,7 @@ struct TerminalScreen: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
         }
+        .blocksPageSwipe(in: "mainPager")
         .background(SteadColors.bg3.opacity(0.55))
         .overlay(alignment: .top) {
             Rectangle().fill(Color.white.opacity(0.06)).frame(height: 0.5)

@@ -75,7 +75,7 @@ struct AppDetailScreen: View {
                 }
                 if item.isRunning || item.hasError {
                     statusBanner(item)
-                } else if item.recentErrorExit {
+                } else if item.exitedWithError {
                     statusBanner(item)
                 }
                 howItRuns(item)
@@ -449,9 +449,9 @@ struct AppDetailScreen: View {
 
     @ViewBuilder
     private func statusBanner(_ item: AppItem) -> some View {
-        if item.hasError || item.recentErrorExit {
+        if item.hasError || item.exitedWithError {
             let errorText = item.local?.error ?? item.row.error ?? "Приложение завершилось с ошибкой"
-            let exitCode = item.recentErrorExit && !item.hasError ? item.exitCode : nil
+            let exitCode = item.exitedWithError && !item.hasError ? item.exitCode : nil
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: Glyph.warn.systemName)
                     .foregroundStyle(SteadColors.red)

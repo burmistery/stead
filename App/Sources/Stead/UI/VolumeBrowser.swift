@@ -63,6 +63,7 @@ struct VolumesScreen: View {
     @Binding var path: [AppRoute]
     var rootTitle: String = "Тома"
     var showDeviceFree: Bool = false
+    var isActive: Bool = true
 
     @State private var showCreate = false
     @State private var actionError: String?
@@ -147,8 +148,15 @@ struct VolumesScreen: View {
         .safeAreaPadding(.top, 8)
         .steadScreenBackground()
         .steadHideTopEdgeEffect()
-        .task { await controller.loadVolumes() }
-        .refreshable { await controller.loadVolumes() }
+        .task(id: isActive) {
+            guard isActive else { return }
+            await controller.loadVolumes()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                if Task.isCancelled { break }
+                await controller.loadVolumes()
+            }
+        }
         .sheet(isPresented: $showCreate) {
             VolumeNameSheet(
                 title: loc("Новый том"),
@@ -431,7 +439,14 @@ struct VolumeFilesScreen: View {
             prompt: Text(loc("Поиск по файлам"))
         )
         .toolbar { toolbarContent }
-        .task(id: currentPath) { await reload() }
+        .task(id: currentPath) {
+            await reload()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if Task.isCancelled { break }
+                await reload(silent: true)
+            }
+        }
         .task(id: searchQuery) { await runSearch() }
         .onChange(of: searchQuery) { _, newValue in
             if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -445,7 +460,6 @@ struct VolumeFilesScreen: View {
                 if selectionMode { endSelection() }
             }
         }
-        .refreshable { await reload() }
         .sheet(item: $prompt) { prompt in
             promptSheet(prompt)
         }
@@ -1104,19 +1118,22 @@ struct VolumeFilesScreen: View {
         Haptics.tap()
     }
 
-    private func reload() async {
-        loading = true
-        loadError = nil
+    private func reload(silent: Bool = false) async {
+        if !silent { loading = true }
+        if !silent { loadError = nil }
         do {
             let result = try await controller.listVolumeFiles(volume: volume, path: currentPath)
             listing = result
             let existing = Set(result.entries.map(\.path))
             selectedPaths = selectedPaths.intersection(existing)
+            loadError = nil
         } catch {
-            listing = nil
-            loadError = volumeErrorText(error)
+            if !silent {
+                listing = nil
+                loadError = volumeErrorText(error)
+            }
         }
-        loading = false
+        if !silent { loading = false }
     }
 
     private func runSearch() async {
