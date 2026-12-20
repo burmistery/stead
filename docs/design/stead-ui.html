@@ -874,6 +874,7 @@ body.light .block.is-busy .blk-note{color:#b86a00}
 .libtag{font-size:10px;font-weight:600;color:#7ee2a8;background:rgba(48,209,88,.14);padding:2px 6px;border-radius:6px;margin-left:6px;white-space:nowrap}
 .libtag.tty{color:#9fd7ff;background:rgba(10,132,255,.16)}
 .navdone.on{opacity:1}
+.vf-nactions{display:flex;align-items:center;gap:8px;flex:none}
 
 @media (max-width:820px){
   .canvas{flex-direction:column}
@@ -896,21 +897,61 @@ body.light .msg.bot{background:rgba(255,255,255,.78);box-shadow:inset 0 0 0 .5px
 .ai-sugg button{padding:8px 12px;border-radius:16px;background:rgba(255,255,255,.09);border:0;color:#fff;font-family:inherit;font-size:13px;cursor:pointer}
 body.light .ai-sugg button{background:rgba(255,255,255,.75);color:#111;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.07)}
 .ai-inputbar{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);border-radius:22px;padding:6px 6px 6px 16px;box-shadow:inset 0 .5px 0 rgba(255,255,255,.16);margin-bottom:92px;flex:none}
-.vol-detail{padding:10px 14px 14px;display:flex;flex-direction:column;gap:7px}
-.vol-detail .vfile{display:flex;justify-content:space-between;font-size:13.5px;color:var(--label2);padding:3px 2px}
-.vol-detail .vol-del{margin-top:6px;align-self:flex-start}
-.vol-row .chev{transition:transform .2s ease}
-.vol-item.open .vol-row .chev{transform:rotate(90deg)}
+.vol-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:16px 12px;padding:2px 0 8px}
+.vol-tile{cursor:pointer;text-align:center;min-width:0;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.vol-sq{position:relative;aspect-ratio:1;border-radius:18px;display:grid;place-items:center;background-image:linear-gradient(160deg,#64D2FF,#0A84FF);box-shadow:inset 0 1px 1px rgba(255,255,255,.45),inset 0 0 0 .5px rgba(255,255,255,.18),0 8px 16px -8px rgba(0,0,0,.55);transition:transform .12s ease}
+.vol-tile:active .vol-sq{transform:scale(.95)}
+.vol-sq svg{width:34px;height:34px;color:#fff}
+.vol-tile[data-color="green"] .vol-sq{background-image:linear-gradient(160deg,#4CD964,#248A3D)}
+.vol-tile[data-color="gray"] .vol-sq{background-image:linear-gradient(160deg,#8E8E93,#48484A)}
+.vol-name{font-size:12.5px;font-weight:600;line-height:1.2;margin-top:6px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.vol-sub{font-size:10.5px;color:var(--label2);margin-top:2px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.vol-empty{text-align:center;padding:36px 16px 24px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.vol-empty-title{font-size:16px;font-weight:600;color:var(--label2)}
 .vf-path{font-family:var(--mono);font-size:12.5px;color:var(--label2);padding:2px 4px 12px;word-break:break-all}
-.vf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:15px 10px}
-.vf-bcell{cursor:pointer;text-align:center}
-.vf-square{position:relative;aspect-ratio:1;border-radius:16px;display:grid;place-items:center;background-image:linear-gradient(160deg,#64D2FF,#0A84FF);box-shadow:inset 0 1px 1px rgba(255,255,255,.45),inset 0 0 0 .5px rgba(255,255,255,.18),0 8px 16px -8px rgba(0,0,0,.55)}
+.vf-crumbs{font-size:19px;font-weight:700;line-height:1.24;padding:0 4px 12px;word-break:break-word}
+.vf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:15px 10px;padding-bottom:16px}
+.vf-bcell{position:relative;cursor:pointer;text-align:center;min-width:0;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.vf-square{position:relative;aspect-ratio:1;border-radius:16px;display:grid;place-items:center;background-image:linear-gradient(160deg,#64D2FF,#0A84FF);box-shadow:inset 0 1px 1px rgba(255,255,255,.45),inset 0 0 0 .5px rgba(255,255,255,.18),0 8px 16px -8px rgba(0,0,0,.55);transition:transform .12s ease}
 .vf-bcell[data-vf-file] .vf-square{background-image:linear-gradient(160deg,#70E2E8,#0C8A94)}
 .vf-square svg{width:46px;height:46px;color:#fff}
 .vf-name{font-size:11.5px;font-weight:500;margin-top:5px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
 .vf-size{font-size:10.5px;color:var(--label2);margin-top:1px}
+#s-volfiles.selmode .vf-bcell::after{content:'';position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.92);background:rgba(0,0,0,.35);z-index:6;pointer-events:none;box-sizing:border-box}
+#s-volfiles.selmode .vf-bcell.sel::after{content:'✓';background:var(--blue);border-color:#fff;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;line-height:1}
+#s-volfiles.selmode .vf-bcell.sel .vf-square{outline:2px solid var(--blue);outline-offset:2px}
+#s-volfiles.selmode .vf-bcell.sel .vf-name{color:var(--blue)}
+#s-volfiles.selmode .scroll{padding-bottom:170px!important}
+#s-volfiles.selmode #vfPlusBtn,#s-volfiles.selmode #vfSelectBtn{display:none}
+.vf-multibar{position:absolute;left:16px;right:16px;bottom:22px;z-index:30;display:none;flex-direction:column;gap:8px;padding:10px 12px;border-radius:22px;background:rgba(38,38,42,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 18px 40px rgba(0,0,0,.55),inset 0 0 0 .5px rgba(255,255,255,.12);color:#fff;font-size:13px;font-weight:600}
+body.light .vf-multibar{background:rgba(255,255,255,.97);color:#111;box-shadow:0 18px 40px rgba(0,0,0,.22)}
+.vf-multibar .vfm-count{font-size:12px;padding-left:2px}
+.vf-multibar .vfm-row{display:flex;gap:6px;flex-wrap:wrap}
+.vf-multibar button{border:0;border-radius:14px;padding:8px 10px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;background:rgba(255,255,255,.14);color:#fff;flex:1 1 auto;white-space:nowrap}
+body.light .vf-multibar button{background:rgba(0,0,0,.07);color:#111}
+.vf-multibar button.danger{background:var(--red);color:#fff}
+.vf-multibar button[disabled]{opacity:.45}
+.vf-drag-ghost{position:fixed;z-index:999;width:74px;height:74px;pointer-events:none;border-radius:16px;display:grid;place-items:center;background-image:linear-gradient(160deg,#64D2FF,#0A84FF);box-shadow:0 12px 24px rgba(0,0,0,.5);transform:translate(-50%,-50%) scale(1.06);opacity:.9}
+.vf-drag-ghost svg{width:42px;height:42px;color:#fff}
+.vf-drag-ghost.is-file{background-image:linear-gradient(160deg,#70E2E8,#0C8A94)}
+#s-volfiles.dragging .vf-grid.drop-hover{outline:2px dashed var(--blue);outline-offset:6px;border-radius:18px}
+#s-volfiles.dragging .vf-bcell[data-vf-dir].drop-hover .vf-square{outline:3px solid var(--blue);outline-offset:2px;transform:scale(1.04);box-shadow:0 0 0 6px rgba(10,132,255,.2),0 8px 16px -8px rgba(0,0,0,.55)}
 .vf-pastebar{position:absolute;left:16px;right:16px;bottom:22px;z-index:25;display:none;align-items:center;gap:8px;padding:9px 10px 9px 16px;border-radius:20px;background:rgba(38,38,42,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);color:#fff;font-size:13px;font-weight:600;box-shadow:0 16px 36px rgba(0,0,0,.5),inset 0 0 0 .5px rgba(255,255,255,.12)}
 body.light .vf-pastebar{background:rgba(255,255,255,.96);color:#111;box-shadow:0 16px 36px rgba(0,0,0,.22)}
+#volPop,#vfPrompt{display:none;position:absolute;inset:0;z-index:78;background:rgba(0,0,0,.42);align-items:flex-end;justify-content:center;padding:10px}
+.vf-sheet-card{width:100%;box-sizing:border-box;background:rgba(38,38,42,.98);border-radius:26px;padding:18px 16px 16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.14)}
+body.light .vf-sheet-card{background:rgba(255,255,255,.99);color:#111;box-shadow:0 24px 60px rgba(0,0,0,.22)}
+.vf-sheet-title{font-size:18px;font-weight:700;text-align:center;letter-spacing:-.01em}
+.vf-big-input{width:100%;box-sizing:border-box;background:rgba(255,255,255,.08);border:0;outline:0;border-radius:16px;padding:15px 14px;color:#fff;font-family:inherit;font-size:18px;line-height:1.25}
+.vf-big-input::placeholder{color:rgba(255,255,255,.36)}
+body.light .vf-big-input{background:rgba(0,0,0,.06);color:#111}
+body.light .vf-big-input::placeholder{color:rgba(0,0,0,.35)}
+.vf-sheet-hint{display:none;color:var(--red);font-size:12.5px;padding:0 4px;margin-top:-4px}
+.vf-sheet-hint.on{display:block}
+.vf-sheet-row{display:flex;gap:8px;margin-top:2px}
+.vf-sheet-row .btn{flex:1}
+.vf-banner{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(255,69,58,.14);box-shadow:inset 0 0 0 1px rgba(255,69,58,.3);color:#ff6b61;font-size:12.5px;line-height:1.35}
+body.light .vf-banner{background:rgba(215,0,21,.1);color:#d70015;box-shadow:inset 0 0 0 1px rgba(215,0,21,.25)}
 #s-voledit .scroll{display:flex;flex-direction:column;height:100%;overflow:hidden;padding:58px 16px 12px !important}
 #s-voledit .navbar,#s-voledit .vf-path{flex:none}
 #s-voledit #veText{flex:none;height:auto;min-height:48px;max-height:calc(var(--sh,852px) - 170px);resize:none;overflow-y:auto;margin-bottom:0!important}
@@ -942,12 +983,6 @@ body.light .pbadge.ok{background:rgba(36,138,61,.14);color:#248a3d}
 body.light .pbadge.bad{background:rgba(215,0,21,.12);color:#d70015}
 .vf-dl{margin-left:auto;border:0;background:rgba(255,255,255,.12);color:inherit;border-radius:12px;padding:6px 10px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;flex:none}
 body.light .vf-dl{background:rgba(0,0,0,.07)}
-#vfPrompt{display:none;position:absolute;inset:0;z-index:78;background:rgba(0,0,0,.35);align-items:center;justify-content:center;padding:20px}
-#vfPrompt .vfcard{width:100%;background:rgba(38,38,42,.97);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
-#vfPrompt .vfcard input{background:rgba(255,255,255,.08);border:0;outline:0;border-radius:12px;padding:11px 12px;color:#fff;font-family:inherit;font-size:15px}
-#vfPrompt .vfcard .vfbrow{display:flex;gap:8px}
-body.light #vfPrompt .vfcard{background:rgba(255,255,255,.98)}
-body.light #vfPrompt .vfcard input{background:rgba(0,0,0,.06);color:#111}
 .selmode .bcell{position:relative}
 .selmode .bcell::after{content:'';position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.9);background:rgba(0,0,0,.35);z-index:14;pointer-events:none;box-sizing:border-box}
 .selmode .bcell.sel::after{content:'✓';background:var(--blue);border-color:#fff;color:#fff;font-size:14px;font-weight:700;display:grid;place-items:center;line-height:1}
@@ -3103,56 +3138,31 @@ CMD ["python3", "app.py"]</textarea>
               </header>
               <p class="caption-line" style="padding-top:8px">Свободно на iPhone: 1,8 ГБ · Журналы: 4,2 МБ</p>
               <div class="secl">Тома</div>
-              <div class="list" id="volList">
-                <div class="vol-item">
-                  <div class="row tiled tap vol-row">
-                    <span class="tile sm g-blue"><svg class="ic"><use href="#i-drive"/></svg></span>
-                    <div class="grow"><div class="t">web-data</div><div class="sub">340 МБ · «Веб-сервер»</div></div>
-                    <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
-                  </div>
-                  <div class="vol-detail" hidden>
-                    <div class="vfile"><span>index.html</span><span class="mono">12 КБ</span></div>
-                    <div class="vfile"><span>style.css</span><span class="mono">3 КБ</span></div>
-                    <div class="vfile"><span>img/logo.png</span><span class="mono">48 КБ</span></div>
-                    <button class="btn secondary small vol-del"><svg class="ic"><use href="#i-trash"/></svg>Удалить том</button>
-                  </div>
+              <div class="vol-grid" id="volList">
+                <div class="vol-tile" data-volume="web-data" role="button" tabindex="0">
+                  <div class="vol-sq"><svg class="ic"><use href="#i-drive"/></svg></div>
+                  <div class="vol-name">web-data</div>
+                  <div class="vol-sub">340 МБ · «Веб-сервер»</div>
                 </div>
-                <div class="vol-item">
-                  <div class="row tiled tap vol-row">
-                    <span class="tile sm g-green"><svg class="ic"><use href="#i-drive"/></svg></span>
-                    <div class="grow"><div class="t">pgdata</div><div class="sub">428 МБ · «База данных»</div></div>
-                    <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
-                  </div>
-                  <div class="vol-detail" hidden>
-                    <div class="vfile"><span>PG_VERSION</span><span class="mono">3 Б</span></div>
-                    <div class="vfile"><span>base/16384/</span><span class="mono">402 МБ</span></div>
-                    <div class="vfile"><span>pg_wal/</span><span class="mono">26 МБ</span></div>
-                    <button class="btn secondary small vol-del"><svg class="ic"><use href="#i-trash"/></svg>Удалить том</button>
-                  </div>
+                <div class="vol-tile" data-volume="pgdata" data-color="green" role="button" tabindex="0">
+                  <div class="vol-sq"><svg class="ic"><use href="#i-drive"/></svg></div>
+                  <div class="vol-name">pgdata</div>
+                  <div class="vol-sub">428 МБ · «База данных»</div>
                 </div>
-                <div class="vol-item">
-                  <div class="row tiled tap vol-row">
-                    <span class="tile sm g-gray"><svg class="ic"><use href="#i-drive"/></svg></span>
-                    <div class="grow"><div class="t" style="color:var(--label2)">pgdata-old</div><div class="sub">1,2 ГБ · <span style="color:var(--orange)">не используется</span></div></div>
-                    <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
-                  </div>
-                  <div class="vol-detail" hidden>
-                    <div class="vfile"><span>PG_VERSION</span><span class="mono">3 Б</span></div>
-                    <div class="vfile"><span>base/</span><span class="mono">1,1 ГБ</span></div>
-                    <button class="btn secondary small vol-del"><svg class="ic"><use href="#i-trash"/></svg>Удалить том</button>
-                  </div>
+                <div class="vol-tile" data-volume="pgdata-old" data-color="gray" role="button" tabindex="0">
+                  <div class="vol-sq"><svg class="ic"><use href="#i-drive"/></svg></div>
+                  <div class="vol-name">pgdata-old</div>
+                  <div class="vol-sub">1,2 ГБ · не используется</div>
                 </div>
-                <div class="vol-item">
-                  <div class="row tiled tap vol-row">
-                    <span class="tile sm g-gray"><svg class="ic"><use href="#i-drive"/></svg></span>
-                    <div class="grow"><div class="t" style="color:var(--label2)">build-cache</div><div class="sub">90 МБ · <span style="color:var(--orange)">не используется</span></div></div>
-                    <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
-                  </div>
-                  <div class="vol-detail" hidden>
-                    <div class="vfile"><span>cache/</span><span class="mono">90 МБ</span></div>
-                    <button class="btn secondary small vol-del"><svg class="ic"><use href="#i-trash"/></svg>Удалить том</button>
-                  </div>
+                <div class="vol-tile" data-volume="build-cache" data-color="gray" role="button" tabindex="0">
+                  <div class="vol-sq"><svg class="ic"><use href="#i-drive"/></svg></div>
+                  <div class="vol-name">build-cache</div>
+                  <div class="vol-sub">90 МБ · не используется</div>
                 </div>
+              </div>
+              <div class="vol-empty" id="volEmpty" hidden>
+                <div class="vol-empty-title">Томов нет</div>
+                <button class="btn primary" id="newVolEmptyBtn">Новый том</button>
               </div>
             </div>
             <nav class="tabbar"></nav>
@@ -3211,11 +3221,25 @@ CMD ["python3", "app.py"]</textarea>
             <div class="scroll">
               <div class="navbar">
                 <button class="back iconback" data-back title="Назад" aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button>
-                <span class="navtitle" id="vfTitle">web-data</span>
-                <button class="iconbtn accent" id="vfPlusBtn" title="Добавить"><svg class="ic"><use href="#i-plus"/></svg></button>
+                <span class="navtitle" id="vfTitle">Файлы</span>
+                <div class="vf-nactions">
+                  <button class="navdone on" id="vfSelectBtn">Выбрать</button>
+                  <button class="iconbtn accent" id="vfPlusBtn" title="Добавить"><svg class="ic"><use href="#i-plus"/></svg></button>
+                </div>
               </div>
-              <div class="vf-path" id="vfPath">/web-data</div>
+              <div class="vf-crumbs" id="vfPath">web-data</div>
+              <div class="vf-banner" id="vfBanner" hidden></div>
               <div class="vf-grid" id="vfList"></div>
+            </div>
+            <div class="vf-multibar" id="vfMultiBar">
+              <span class="vfm-count" id="vfSelCount">Выделено: 0</span>
+              <div class="vfm-row">
+                <button id="vfSelAll">Выделить все</button>
+                <button id="vfSelCopy">Копировать</button>
+                <button id="vfSelMove">Переместить</button>
+                <button id="vfSelDel" class="danger">Удалить</button>
+                <button id="vfSelCancel">Отмена</button>
+              </div>
             </div>
           </section>
 
@@ -3706,9 +3730,9 @@ CMD ["python3", "app.py"]</textarea>
     ai: ["", "ИИ-помощник", "Чат, через который помощник управляет приложением: поиск образов по описанию, создание приложений, сборка образов из Dockerfile и Compose. Подсказки-действия и кнопки подтверждения."],
     storage: ["", "Хранилище", "Окно управления памятью: сводка «Занято 2,4 ГБ из 4 ГБ, свободно 1,6 ГБ», подзаголовок «Образы и тома данных»; только два раздела — «Образы» и «Тома» (приложений нет). В навбаре «Выбрать» и «Готово». Режим выбора: отметка нажатием на строку (кружок-галочка), нижняя панель «Выделить все/Снять выбор», «Удалить (N)» и «Отмена»; удаление выбранного — через storageDelModal с перечислением выбранных, после подтверждения строки сразу скрываются, пустые состояния «Образов нет» / «Томов нет»."],
     settings: ["22", "Профиль", "Профиль владельца и настройки: ядро, карточка «Хранилище» (кликабельна — открывает окно s-storage без приложений: сводка «Занято … из …, свободно …», разделы «Образы» и «Тома», режим выбора с «Выбрать», «Готово», «Выделить все/Снять выбор», «Удалить (N)», удаление с подтверждением), строка «Реестры и входы» (отдельного экрана установленных образов нет — они живут в Библиотеке по тумблеру «Только установленные»), оформление. Между «Оформлением» и «О программе» — заметный отступ."],
-    volumes: ["23", "Тома", "Вкладка и корневой заголовок «Тома»; список томов данных: занятое место, к какому приложению подключён. Тап по тому открывает файлы тома. Долгое нажатие — выбрать несколько и удалить. «+» создаёт новый том. Карточка «Хранилище» в настройках остаётся."],
-    volfiles: ["", "Том · файлы", "Просмотр файлов тома: хождение по папкам, чтение и правка файлов, создание папок и текстовых файлов, загрузка из iPhone и скачивание."],
-    voledit: ["", "Том · файл", "Чтение и редактирование текстового файла с сохранением в том и кнопкой «Скачать в iPhone»."],
+    volumes: ["23", "Тома", "Квадратная сетка квадратных плиток томов (меньше карточек приложений): иконка, имя (до 2 строк), краткая занятость/размер. Тап открывает файлы тома. Долгое нажатие/контекстное меню — «Открыть», «Удалить» (подтверждение «Удалить том «имя»?»). «+» в шапке открывает лист создания тома: крупное поле «Имя тома», кнопки «Отмена»/«Создать»; имя любое непустое (кириллица, пробелы, регистр, эмодзи), пустое имя не создаётся — подсказка только при ошибке. Пустое состояние — «Томов нет» и кнопка «Новый том». Карточка «Хранилище» в настройках остаётся."],
+    volfiles: ["", "Том · файлы", "Файлы тома: квадратная сетка квадратных плиток папок и файлов (меньше блоков приложений), сверху заголовок-путь «том / папка / …», обновляется при входе; «Назад» — на уровень выше. «+» — «Новая папка», «Новый файл», «Импорт файла». Тап по папке открывает её, по файлу — редактор; долгое нажатие/контекстное меню: файл — «Открыть», «Копировать», «Переместить», «Переименовать», «Экспорт», «Удалить»; папка — без «Экспорт». «Выбрать» включает режим выделения: галочки на плитках, нижняя панель «Выделено: N», «Выделить все/Снять выбор», «Копировать», «Переместить», «Удалить» (с подтверждением), «Отмена». Копирование/перемещение — плашка «Копировать/Переместить „имя“» с «Вставить сюда»/«Переместить сюда» и «Отмена», остаётся при переходе по папкам; совпадение имени — суффикс « 2», « 3»; перемещение в ту же папку и папку внутрь себя запрещено с ошибкой-баннером. Перетаскивание после долгого нажатия: плитка едет за пальцем, папка/фон подсвечиваются; другим пальцем можно перейти в папку и отпустить туда. Листы «Новый файл»/«Новая папка»/«Переименовать» — с крупным полем ввода; ошибки — баннером."],
+    voledit: ["", "Том · файл", "Редактор текстового файла тома: «Назад», имя файла, «Сохранить», путь к файлу, моноширинное поле по содержимому; сохранение обновляет размер и возвращает к списку файлов."],
     image: ["", "Образ · описание", "Порядок сверху вниз: (1) родное имя образа с иконкой и бейджами, без размера рядом с именем; (2) редактируемое моноширинное поле тега #imgTagInput с кнопкой-шевроном #imgTagMenuBtn (список загруженных тегов; служебные *.sig/*.sbom/*.att/sha256-* скрыты; при загрузке — спиннер, при ошибке — «Повторить»; можно ввести любой тег, даже несуществующий); (3) рядом кнопки «Создать приложение» и «Удалить» (destructive, только для установленного образа, с подтверждением); (4) «О образе»: Размер, Слоёв, Digest, Издатель, Загрузок, Звёзд, Обновлён — значения зависят от выбранного тега; (5) «Описание»: отрендеренный markdown (заголовки, абзацы, списки, цитаты, блоки кода, inline-код, жирный/курсив, кликабельные ссылки), без сырых markdown-картинок/бейджей, []() и HTML; ссылка «Открыть в каталоге» сразу под блоком «О образе», перед «Описанием». Кнопка «Создать приложение» переносит введённый `repo:tag` в форму создания, не блокируется загрузкой/ошибкой тегов и не проверяет существование тега; окна «Тега нет в образе» нет. При открытии из строки «Образ» в обзоре приложения пара кнопок «Создать приложение» / «Удалить» скрыта (fromDetail)."],
     portbusy: ["", "Ошибка запуска · порт занят", "Ошибка запуска при занятом порте с кнопкой «Изменить порт»."],
     nospace: ["", "Недостаточно места", "Блокирующая ошибка до старта скачивания при нехватке места на iPhone, переход в «Тома»."],
@@ -5951,6 +5975,7 @@ CMD ["python3", "app.py"]</textarea>
   var storagePendingVol = null;
   var storagePendingVols = [];
   var storagePendingFile = null;
+  var storagePendingVf = null;
   var storageSingleToast = '';
   var storageDelConfirmBtn = document.getElementById('storageDelConfirm');
   if (storageDelConfirmBtn) storageDelConfirmBtn.addEventListener('click', function(){
@@ -5959,11 +5984,26 @@ CMD ["python3", "app.py"]</textarea>
       var vols = storagePendingVols.slice();
       if (storagePendingVol) vols.push(storagePendingVol);
       storagePendingVol = null; storagePendingVols = [];
-      vols.forEach(function(v){ if (v && v.parentNode) v.remove(); });
+      vols.forEach(function(v){
+        if (!v || !v.parentNode) return;
+        var vnm = v.getAttribute && v.getAttribute('data-volume');
+        if (vnm && typeof VOL_FS !== 'undefined' && VOL_FS) delete VOL_FS[vnm];
+        v.remove();
+      });
+      if (typeof syncVolEmpty === 'function') syncVolEmpty();
       showToast(vols.length > 1 ? 'Удалено: ' + vols.length : 'Том удалён');
       if (typeof multi !== 'undefined' && multi.screen && multi.screen.id === 's-volumes'){
         if (!multiItems().length) endMulti(); else multiSync();
       }
+      return;
+    }
+    if (storagePendingVf){
+      var pv = storagePendingVf; storagePendingVf = null;
+      var pnode = pv.parent;
+      if (pnode && pnode.children){ pv.names.forEach(function(nm){ delete pnode.children[nm]; }); }
+      if (typeof vfExitSelect === 'function') vfExitSelect();
+      if (typeof vfRender === 'function') vfRender();
+      showToast(pv.names.length > 1 ? 'Удалено: ' + pv.names.length : 'Удалено');
       return;
     }
     if (storagePendingFile){
@@ -6691,51 +6731,147 @@ CMD ["python3", "app.py"]</textarea>
     }, true);
   })();
 
+  function vfEscape(v){
+    return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
   var volList = document.getElementById('volList');
-  if (volList){
-    volList.addEventListener('click', function(e){
-      var del = e.target.closest && e.target.closest('.vol-del');
-      if (del){
-        var it = del.closest('.vol-item');
-        if (!it) return;
-        var vnmEl = it.querySelector('.t');
-        var vnm = vnmEl ? vnmEl.textContent.trim() : 'том';
-        storagePendingVol = null; storagePendingVols = [it]; storagePendingRows = []; storagePendingFile = null; storageSingleToast = '';
-        setText('storageDelTitle', 'Удалить том «' + vnm + '»?');
-        setText('storageDelText', 'Том и файлы в нём будут удалены.');
-        var vm = document.getElementById('storageDelModal'); if (vm) vm.style.display = 'flex';
-        return;
-      }
-      var row = e.target.closest && e.target.closest('.vol-row');
-      if (!row) return;
-      var item = row.closest('.vol-item');
-      var nmEl = item && item.querySelector('.t');
-      openVolumeFileBrowser(nmEl ? nmEl.textContent.trim() : 'web-data');
+  var volMenuTile = null;
+  var volSheetBuilt = false;
+  function volTiles(){ return volList ? Array.prototype.slice.call(volList.querySelectorAll('.vol-tile')) : []; }
+  function syncVolEmpty(){
+    var em = document.getElementById('volEmpty');
+    if (em) em.hidden = volTiles().length > 0;
+  }
+  function volSetPendingDelete(tile){
+    if (!tile) return;
+    var nm = tile.getAttribute('data-volume') || 'том';
+    storagePendingVol = null; storagePendingVols = [tile]; storagePendingRows = []; storagePendingFile = null; storagePendingVf = null; storageSingleToast = '';
+    setText('storageDelTitle', 'Удалить том «' + nm + '»?');
+    setText('storageDelText', 'Том и файлы в нём будут удалены.');
+    var vm = document.getElementById('storageDelModal'); if (vm) vm.style.display = 'flex';
+  }
+  function showVolMenu(tile){
+    if (!tile) return;
+    var scr = document.getElementById('s-volumes');
+    if (!scr) return;
+    volMenuTile = tile;
+    var html = '<button data-vol-act="open">Открыть <svg class="ic"><use href="#i-folder"/></svg></button>' +
+      '<button class="red" data-vol-act="delete">Удалить <svg class="ic"><use href="#i-trash"/></svg></button>';
+    showCtxMenu(tile.querySelector('.vol-sq') || tile, html, scr);
+  }
+  function buildVolSheet(){
+    if (volSheetBuilt || !swrap) return;
+    var pop = document.createElement('div');
+    pop.id = 'volPop';
+    pop.innerHTML = '<div class="vf-sheet-card"><div class="vf-sheet-title">Новый том</div>' +
+      '<input id="newVolName" class="vf-big-input" placeholder="Имя тома" aria-label="Имя тома" autocomplete="off">' +
+      '<div class="vf-sheet-hint" id="newVolHint">Введите имя тома</div>' +
+      '<div class="vf-sheet-row"><button class="btn secondary" data-vol-close>Отмена</button><button class="btn primary" data-vol-create>Создать</button></div></div>';
+    swrap.appendChild(pop);
+    pop.addEventListener('click', function(e){
+      if (e.target === pop || (e.target.closest && e.target.closest('[data-vol-close]'))){ pop.style.display = 'none'; return; }
+      if (e.target.closest && e.target.closest('[data-vol-create]')) createVolFromSheet();
     });
-    var newVolBtn = document.getElementById('newVolBtn');
-    if (newVolBtn && swrap){
-      var volPop = document.createElement('div');
-      volPop.id = 'volPop';
-      volPop.style.cssText = 'display:none;position:absolute;inset:0;z-index:77;background:rgba(0,0,0,.35);align-items:flex-end;justify-content:center;padding:12px';
-      volPop.innerHTML = '<div class="aspanel" style="width:100%;background:rgba(38,38,42,.97);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px"><div style="font-size:16px;font-weight:600;text-align:center">Новый том</div><input id="newVolName" placeholder="Имя тома, например app-data" style="background:rgba(255,255,255,.08);border:0;outline:0;border-radius:12px;padding:11px 12px;color:#fff;font-family:inherit;font-size:15px"><div style="display:flex;gap:8px"><button class="btn secondary" data-vol-close style="flex:1">Отмена</button><button class="btn primary" data-vol-create style="flex:1">Создать</button></div></div>';
-      swrap.appendChild(volPop);
-      var vInput = byId('newVolName');
-      newVolBtn.addEventListener('click', function(){ volPop.style.display = 'flex'; if (vInput){ vInput.value = ''; setTimeout(function(){ vInput.focus(); }, 80); } });
-      volPop.addEventListener('click', function(e){
-        if (e.target === volPop || (e.target.closest && e.target.closest('[data-vol-close]'))){ volPop.style.display = 'none'; return; }
-        if (e.target.closest && e.target.closest('[data-vol-create]')){
-          var nm = ((vInput && vInput.value) || '').trim() || 'new-data';
-          var item = document.createElement('div');
-          item.className = 'vol-item open';
-          var safe = nm.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-          item.innerHTML = '<div class="row tiled tap vol-row"><span class="tile sm g-blue"><svg class="ic"><use href="#i-drive"/></svg></span><div class="grow"><div class="t">' + safe + '</div><div class="sub">0 Б · пустой</div></div><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></div><div class="vol-detail"><div class="vfile"><span>Том пуст</span><span class="mono">0 Б</span></div><button class="btn secondary small vol-del"><svg class="ic"><use href="#i-trash"/></svg>Удалить том</button></div>';
-          volList.appendChild(item);
-          if (typeof VOL_FS !== 'undefined' && VOL_FS) VOL_FS[nm] = { type: 'dir', children: {} };
-          volPop.style.display = 'none';
-          showToast('Том «' + nm + '» создан');
-        }
-      });
+    var inp = byId('newVolName');
+    if (inp){
+      inp.addEventListener('input', function(){ var h = byId('newVolHint'); if (h) h.classList.remove('on'); });
+      inp.addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); createVolFromSheet(); } });
     }
+    volSheetBuilt = true;
+  }
+  function openVolSheet(){
+    buildVolSheet();
+    var pop = byId('volPop'), inp = byId('newVolName'), hint = byId('newVolHint');
+    if (inp) inp.value = '';
+    if (hint){ hint.textContent = 'Введите имя тома'; hint.classList.remove('on'); }
+    if (!pop) return;
+    pop.style.display = 'flex';
+    if (inp) setTimeout(function(){ inp.focus(); }, 80);
+  }
+  function createVolFromSheet(){
+    var inp = byId('newVolName'), hint = byId('newVolHint');
+    var nm = ((inp && inp.value) || '').trim();
+    if (!nm){
+      if (hint){ hint.textContent = 'Введите имя тома'; hint.classList.add('on'); }
+      if (inp) inp.focus();
+      return;
+    }
+    var dup = volTiles().some(function(t){ return t.getAttribute('data-volume') === nm; });
+    if (dup){
+      if (hint){ hint.textContent = 'Том с таким именем уже есть'; hint.classList.add('on'); }
+      if (inp) inp.focus();
+      return;
+    }
+    var tile = document.createElement('div');
+    tile.className = 'vol-tile';
+    tile.setAttribute('data-volume', nm);
+    tile.setAttribute('role', 'button');
+    tile.setAttribute('tabindex', '0');
+    tile.innerHTML = '<div class="vol-sq"><svg class="ic"><use href="#i-drive"/></svg></div>' +
+      '<div class="vol-name">' + vfEscape(nm) + '</div><div class="vol-sub">0 Б · пустой</div>';
+    volList.appendChild(tile);
+    if (typeof VOL_FS !== 'undefined' && VOL_FS && !VOL_FS[nm]) VOL_FS[nm] = { type: 'dir', children: {} };
+    syncVolEmpty();
+    var pop = byId('volPop'); if (pop) pop.style.display = 'none';
+    showToast('Том «' + nm + '» создан');
+  }
+  if (volList){
+    syncVolEmpty();
+    var volSuppressClickUntil = 0;
+    var volPress = null;
+    function clearVolPress(){ if (volPress && volPress.timer) clearTimeout(volPress.timer); volPress = null; }
+    volList.addEventListener('click', function(e){
+      var tile = e.target.closest && e.target.closest('.vol-tile');
+      if (!tile || Date.now() < volSuppressClickUntil) return;
+      var nm = tile.getAttribute('data-volume');
+      if (nm) openVolumeFileBrowser(nm);
+    });
+    volList.addEventListener('contextmenu', function(e){
+      var tile = e.target.closest && e.target.closest('.vol-tile');
+      if (!tile) return;
+      e.preventDefault();
+      volSuppressClickUntil = Date.now() + 450;
+      clearVolPress();
+      showVolMenu(tile);
+    });
+    volList.addEventListener('pointerdown', function(e){
+      if (e.button !== undefined && e.button !== 0) return;
+      var tile = e.target.closest && e.target.closest('.vol-tile');
+      if (!tile || Date.now() < volSuppressClickUntil) return;
+      clearVolPress();
+      volPress = { tile: tile, x: e.clientX, y: e.clientY, timer: null };
+      volPress.timer = setTimeout(function(){
+        if (!volPress) return;
+        volSuppressClickUntil = Date.now() + 450;
+        showVolMenu(volPress.tile);
+        volPress = null;
+      }, 520);
+    });
+    volList.addEventListener('pointermove', function(e){
+      if (!volPress) return;
+      if (Math.abs(e.clientX - volPress.x) > 8 || Math.abs(e.clientY - volPress.y) > 8) clearVolPress();
+    });
+    window.addEventListener('pointerup', function(){ clearVolPress(); });
+    window.addEventListener('pointercancel', function(){ clearVolPress(); });
+    var newVolBtn = document.getElementById('newVolBtn');
+    if (newVolBtn) newVolBtn.addEventListener('click', openVolSheet);
+    var newVolEmptyBtn = document.getElementById('newVolEmptyBtn');
+    if (newVolEmptyBtn) newVolEmptyBtn.addEventListener('click', openVolSheet);
+    document.addEventListener('click', function(e){
+      var a = e.target.closest && e.target.closest('[data-vol-act]');
+      if (!a) return;
+      var act = a.getAttribute('data-vol-act');
+      var tile = volMenuTile;
+      closeQuick();
+      volSuppressClickUntil = 0;
+      if (!tile || !document.body.contains(tile)) return;
+      if (act === 'open'){
+        var nm = tile.getAttribute('data-volume');
+        if (nm) openVolumeFileBrowser(nm);
+      } else if (act === 'delete'){
+        volSetPendingDelete(tile);
+      }
+    });
   }
 
   var VOL_FS = {
@@ -6760,21 +6896,40 @@ CMD ["python3", "app.py"]</textarea>
     'build-cache': { type: 'dir', children: { 'cache': { type: 'dir', children: {} } } }
   };
   var vfVol = 'web-data', vfPath = [], vfFileName = '';
+  var vfSuppressClickUntil = 0;
+  var vfSelMode = false, vfSelNames = {};
+  var vfPending = null;
+  var vfDrag = null;
+  var vfCtxName = '', vfCtxIsDir = false;
+  var vfScreenEl = document.getElementById('s-volfiles');
+  var vfList = document.getElementById('vfList');
+  var vfBannerTimer = null;
   function vfNode(){
     var n = VOL_FS[vfVol] || (VOL_FS[vfVol] = { type: 'dir', children: {} });
     vfPath.forEach(function(p){ if (n.children && n.children[p]) n = n.children[p]; });
     return n;
   }
+  function vfShowError(msg){
+    var banner = byId('vfBanner');
+    if (!banner){ showToast(msg); return; }
+    banner.textContent = msg;
+    banner.hidden = false;
+    if (vfBannerTimer) clearTimeout(vfBannerTimer);
+    vfBannerTimer = setTimeout(function(){ banner.hidden = true; }, 3200);
+  }
   function vfRender(){
     var node = vfNode();
-    var list = document.getElementById('vfList');
+    var list = vfList || document.getElementById('vfList');
     var pt = document.getElementById('vfPath');
     var tt = document.getElementById('vfTitle');
-    if (tt) tt.textContent = vfVol;
-    if (pt) pt.textContent = '/' + [vfVol].concat(vfPath).join('/');
+    if (tt) tt.textContent = 'Файлы';
+    if (pt) pt.textContent = [vfVol].concat(vfPath).join(' / ');
     if (!list) return;
     list.innerHTML = '';
     var keys = Object.keys(node.children || {});
+    if (vfSelMode){
+      Object.keys(vfSelNames).forEach(function(k){ if (!node.children || !node.children[k]) delete vfSelNames[k]; });
+    }
     keys.sort(function(a, b){
       var da = node.children[a].type === 'dir', db = node.children[b].type === 'dir';
       if (da !== db) return da ? -1 : 1;
@@ -6782,30 +6937,62 @@ CMD ["python3", "app.py"]</textarea>
     });
     if (!keys.length){
       list.innerHTML = '<p class="hintline" style="text-align:center;margin:18px 0;grid-column:1/-1">Папка пуста</p>';
+      if (vfSelMode) vfSyncSel();
       return;
     }
     keys.forEach(function(k){
       var e = node.children[k], isDir = e.type === 'dir';
       var div = document.createElement('div');
       div.className = 'vf-bcell';
+      if (vfSelMode && vfSelNames[k]) div.classList.add('sel');
       div.setAttribute(isDir ? 'data-vf-dir' : 'data-vf-file', k);
-      var safe = k.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      var safe = vfEscape(k);
       div.innerHTML = '<div class="vf-square"><svg class="ic"><use href="#' + (isDir ? 'i-folder' : 'i-doc') + '"/></svg></div>' +
         '<div class="vf-name">' + safe + '</div>' +
         (isDir ? '' : '<div class="vf-size">' + (e.size || '—') + '</div>');
       if (!isDir && e.binary) div.setAttribute('data-vf-binary', '1');
       list.appendChild(div);
     });
+    if (vfSelMode) vfSyncSel();
+  }
+  function vfSyncSel(){
+    if (!vfList) return;
+    var tiles = Array.prototype.slice.call(vfList.querySelectorAll('.vf-bcell'));
+    var sel = tiles.filter(function(t){ return t.classList.contains('sel'); });
+    var cnt = byId('vfSelCount'); if (cnt) cnt.textContent = 'Выделено: ' + sel.length;
+    ['vfSelCopy','vfSelMove','vfSelDel'].forEach(function(id){ var b = byId(id); if (b) b.disabled = !sel.length; });
+    var allBtn = byId('vfSelAll');
+    if (allBtn) allBtn.textContent = (tiles.length && sel.length === tiles.length) ? 'Снять выбор' : 'Выделить все';
+  }
+  function vfEnterSelect(){
+    if (vfSelMode) return;
+    vfSelMode = true; vfSelNames = {};
+    if (vfScreenEl) vfScreenEl.classList.add('selmode');
+    var bar = byId('vfMultiBar'); if (bar) bar.style.display = 'flex';
+    vfRender();
+  }
+  function vfExitSelect(){
+    if (!vfSelMode){
+      var bar0 = byId('vfMultiBar'); if (bar0) bar0.style.display = 'none';
+      return;
+    }
+    vfSelMode = false; vfSelNames = {};
+    if (vfScreenEl) vfScreenEl.classList.remove('selmode');
+    var bar = byId('vfMultiBar'); if (bar) bar.style.display = 'none';
+    if (vfList) Array.prototype.slice.call(vfList.querySelectorAll('.vf-bcell.sel')).forEach(function(t){ t.classList.remove('sel'); });
+    vfSyncSel();
   }
   function openVolumeFileBrowser(name){
     vfVol = name; vfPath = []; vfFileName = '';
+    vfExitSelect();
     if (!VOL_FS[name]) VOL_FS[name] = { type: 'dir', children: {} };
+    var banner = byId('vfBanner'); if (banner) banner.hidden = true;
     vfRender();
     go('volfiles');
   }
   function openVolumeFile(name){
     var node = vfNode().children[name];
-    if (!node || node.type !== 'file' || node.binary) return;
+    if (!node || node.type !== 'file' || node.binary || node.special) return;
     vfFileName = name;
     setText('veTitle', name);
     setText('vePath', '/' + [vfVol].concat(vfPath, [name]).join('/'));
@@ -6821,142 +7008,405 @@ CMD ["python3", "app.py"]</textarea>
       if (tv){ tv.style.height = 'auto'; tv.style.height = Math.max(tv.scrollHeight, 48) + 'px'; }
     }, 0);
   }
-  var vfList = document.getElementById('vfList');
+  function vfOpenEntry(name, isDir){
+    if (isDir){
+      vfExitSelect();
+      vfPath.push(name);
+      vfRender();
+      return;
+    }
+    var nd = vfNode().children[name];
+    if (nd && (nd.binary || nd.special)){ showToast('Этот файл нельзя открыть'); return; }
+    openVolumeFile(name);
+  }
   if (vfList){
     vfList.addEventListener('click', function(e){
       var row = e.target.closest && e.target.closest('.vf-bcell');
       if (!row) return;
-      var dir = row.getAttribute('data-vf-dir');
-      if (dir){ vfPath.push(dir); vfRender(); return; }
-      var file = row.getAttribute('data-vf-file');
-      if (file){
-        var nd = vfNode().children[file];
-        if (nd && (nd.binary || nd.special)){ showToast('Этот файл нельзя открыть'); return; }
-        openVolumeFile(file);
+      var dir = row.getAttribute('data-vf-dir'), file = row.getAttribute('data-vf-file');
+      var name = dir || file || '';
+      if (vfSelMode){
+        e.preventDefault(); e.stopPropagation();
+        var on = row.classList.toggle('sel');
+        if (on) vfSelNames[name] = true; else delete vfSelNames[name];
+        vfSyncSel();
+        return;
       }
+      if (!vfDrag && Date.now() < vfSuppressClickUntil){ e.preventDefault(); e.stopPropagation(); return; }
+      if (dir){ vfOpenEntry(dir, true); return; }
+      if (file) vfOpenEntry(file, false);
     });
   }
   document.addEventListener('click', function(e){
     var b = e.target.closest && e.target.closest('#s-volfiles .navbar .back');
-    if (b && vfPath.length){
+    if (!b) return;
+    if (vfSelMode){
+      e.preventDefault(); e.stopPropagation();
+      vfExitSelect();
+      return;
+    }
+    if (vfPath.length){
       e.preventDefault(); e.stopPropagation();
       vfPath.pop(); vfRender();
     }
   }, true);
   var vfPrompt = null, vfPromptCb = null;
-  function askVfName(title, placeholder, cb, initial){
-    if (!vfPrompt){
-      vfPrompt = document.createElement('div');
-      vfPrompt.id = 'vfPrompt';
-      vfPrompt.innerHTML = '<div class="vfcard"><div style="font-size:16px;font-weight:600;text-align:center" id="vfPromptTitle"></div><input id="vfPromptInput" autocomplete="off"><div class="vfbrow"><button class="btn secondary" data-vf-cancel style="flex:1">Отмена</button><button class="btn primary" data-vf-ok style="flex:1">Создать</button></div></div>';
-      swrap.appendChild(vfPrompt);
-      vfPrompt.addEventListener('click', function(e){
-        if (e.target === vfPrompt || (e.target.closest && e.target.closest('[data-vf-cancel]'))){ vfPrompt.style.display = 'none'; return; }
-        if (e.target.closest && e.target.closest('[data-vf-ok]')){
-          var inp = byId('vfPromptInput');
-          var val = (inp && inp.value || '').trim();
-          vfPrompt.style.display = 'none';
-          if (val && vfPromptCb) vfPromptCb(val);
+  function buildVfPrompt(){
+    if (vfPrompt || !swrap) return;
+    vfPrompt = document.createElement('div');
+    vfPrompt.id = 'vfPrompt';
+    vfPrompt.innerHTML = '<div class="vf-sheet-card"><div class="vf-sheet-title" id="vfPromptTitle"></div>' +
+      '<input id="vfPromptInput" class="vf-big-input" autocomplete="off">' +
+      '<div class="vf-sheet-hint" id="vfPromptHint">Введите имя</div>' +
+      '<div class="vf-sheet-row"><button class="btn secondary" data-vf-cancel>Отмена</button><button class="btn primary" id="vfPromptOk" data-vf-ok>Создать</button></div></div>';
+    swrap.appendChild(vfPrompt);
+    vfPrompt.addEventListener('click', function(e){
+      if (e.target === vfPrompt || (e.target.closest && e.target.closest('[data-vf-cancel]'))){ vfPrompt.style.display = 'none'; return; }
+      if (e.target.closest && e.target.closest('[data-vf-ok]')){
+        var inp = byId('vfPromptInput');
+        var val = ((inp && inp.value) || '').trim();
+        if (!val){
+          var hint = byId('vfPromptHint'); if (hint){ hint.textContent = 'Введите имя'; hint.classList.add('on'); }
+          if (inp) inp.focus();
+          return;
         }
-      });
-      var pinp = byId('vfPromptInput');
-      if (pinp) pinp.addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); var ok = vfPrompt.querySelector('[data-vf-ok]'); if (ok) ok.click(); } });
+        vfPrompt.style.display = 'none';
+        var cb = vfPromptCb; vfPromptCb = null;
+        if (cb) cb(val);
+      }
+    });
+    var pinp = byId('vfPromptInput');
+    if (pinp){
+      pinp.addEventListener('input', function(){ var h = byId('vfPromptHint'); if (h) h.classList.remove('on'); });
+      pinp.addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); var ok = vfPrompt.querySelector('[data-vf-ok]'); if (ok) ok.click(); } });
     }
+  }
+  function askVfName(title, placeholder, cb, initial, okLabel){
+    buildVfPrompt();
     vfPromptCb = cb;
     var vfTtl = byId('vfPromptTitle'); if (vfTtl) vfTtl.textContent = title;
     var inp = byId('vfPromptInput');
     if (inp){ inp.value = initial || ''; inp.placeholder = placeholder || ''; }
-    vfPrompt.style.display = 'flex';
+    var hint = byId('vfPromptHint'); if (hint) hint.classList.remove('on');
+    var ok = byId('vfPromptOk'); if (ok) ok.textContent = okLabel || 'Создать';
+    if (vfPrompt) vfPrompt.style.display = 'flex';
     if (inp) setTimeout(function(){ inp.focus(); }, 80);
   }
-  var vfCtxName = '', vfCtxIsDir = false, vfPending = null;
-  var vfScreenEl = document.getElementById('s-volfiles');
   var vfPasteBar = document.createElement('div');
   vfPasteBar.id = 'vfPasteBar';
   vfPasteBar.className = 'vf-pastebar';
   vfPasteBar.innerHTML = '<span class="vf-pbtext" id="vfPasteText" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button id="vfPasteGo" style="border:0;background:var(--blue);color:#fff;border-radius:14px;padding:8px 12px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;flex:none">Вставить сюда</button><button id="vfPasteCancel" style="border:0;background:rgba(255,255,255,.14);color:#fff;border-radius:14px;padding:8px 12px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;flex:none">Отмена</button>';
   if (vfScreenEl) vfScreenEl.appendChild(vfPasteBar);
-  function vfClearPending(){ vfPending = null; vfPasteBar.style.display = 'none'; }
-  function vfSetPending(action, name, node){
-    vfPending = { action: action, name: name, node: action === 'copy' ? JSON.parse(JSON.stringify(node)) : node, srcParent: vfNode() };
-    vfPasteBar.style.display = 'flex';
-    var vfTxt = byId('vfPasteText'); if (vfTxt) vfTxt.textContent = (action === 'move' ? 'Переместить «' : 'Копировать «') + name + '»';
+  function vfClearPending(){
+    vfPending = null;
+    if (vfPasteBar) vfPasteBar.style.display = 'none';
+  }
+  function vfSetPending(action, names){
+    var parent = vfNode();
+    var items = [];
+    (names || []).forEach(function(nm){
+      var nd = parent.children && parent.children[nm];
+      if (!nd) return;
+      items.push({ name: nm, node: action === 'copy' ? JSON.parse(JSON.stringify(nd)) : nd });
+    });
+    if (!items.length) return;
+    vfPending = { action: action, items: items, srcParent: parent };
+    if (vfPasteBar) vfPasteBar.style.display = 'flex';
+    var vfTxt = byId('vfPasteText');
+    if (vfTxt) vfTxt.textContent = (action === 'move' ? 'Переместить ' : 'Копировать ') + (items.length === 1 ? '„' + items[0].name + '“' : '(' + items.length + ')');
     var btn = byId('vfPasteGo');
     if (btn) btn.textContent = action === 'move' ? 'Переместить сюда' : 'Вставить сюда';
+  }
+  function vfContains(nd, target){
+    if (!nd || !target) return false;
+    if (nd === target) return true;
+    if (nd.children){
+      for (var k in nd.children){
+        if (Object.prototype.hasOwnProperty.call(nd.children, k) && vfContains(nd.children[k], target)) return true;
+      }
+    }
+    return false;
+  }
+  function vfUniqueName(children, nm, isDir){
+    if (!Object.prototype.hasOwnProperty.call(children, nm)) return nm;
+    var dot = isDir ? -1 : nm.lastIndexOf('.');
+    var base = dot > 0 ? nm.slice(0, dot) : nm;
+    var ext = dot > 0 ? nm.slice(dot) : '';
+    var i = 2;
+    while (Object.prototype.hasOwnProperty.call(children, base + ' ' + i + ext)) i++;
+    return base + ' ' + i + ext;
+  }
+  function vfCommitTransfer(pending, dest){
+    if (!pending || !dest) return false;
+    dest.children = dest.children || {};
+    var action = pending.action, src = pending.srcParent;
+    if (action === 'move' && src === dest){ vfShowError('Нельзя переместить в ту же папку'); return false; }
+    var items = pending.items.filter(function(it){
+      var node = action === 'move' ? (src && src.children ? src.children[it.name] : null) : it.node;
+      return !!node;
+    });
+    if (!items.length) return false;
+    for (var i = 0; i < items.length; i++){
+      var it = items[i];
+      var node = action === 'move' ? (src.children ? src.children[it.name] : null) : it.node;
+      if (!node) continue;
+      if (node.type === 'dir' && vfContains(node, dest)){
+        vfShowError(action === 'move' ? 'Нельзя переместить папку внутрь себя' : 'Нельзя скопировать папку внутрь себя');
+        return false;
+      }
+    }
+    items.forEach(function(it){
+      var node = action === 'move' ? (src && src.children ? src.children[it.name] : null) : it.node;
+      if (!node) return;
+      if (action === 'move' && src && src.children) delete src.children[it.name];
+      var outName = vfUniqueName(dest.children, it.name, node.type === 'dir');
+      dest.children[outName] = action === 'copy' ? JSON.parse(JSON.stringify(it.node)) : node;
+    });
+    vfClearPending();
+    vfRender();
+    showToast(action === 'move' ? 'Перемещено' : 'Вставлено');
+    return true;
   }
   var vfPasteGo = byId('vfPasteGo');
   if (vfPasteGo) vfPasteGo.addEventListener('click', function(){
     if (!vfPending) return;
-    var dest = vfNode(); dest.children = dest.children || {};
-    if (vfPending.action === 'move' && vfPending.srcParent === dest){
-      vfClearPending(); showToast('Уже в этой папке'); return;
-    }
-    var nm = vfPending.name;
-    if (vfPending.action === 'move' && vfPending.srcParent && vfPending.srcParent.children){
-      delete vfPending.srcParent.children[vfPending.name];
-    }
-    if (dest.children[nm]){
-      var dot = nm.lastIndexOf('.');
-      var base = dot > 0 ? nm.slice(0, dot) : nm, ext = dot > 0 ? nm.slice(dot) : '';
-      var i = 2; while (dest.children[base + ' ' + i + ext]) i++;
-      nm = base + ' ' + i + ext;
-    }
-    dest.children[nm] = vfPending.action === 'copy' ? JSON.parse(JSON.stringify(vfPending.node)) : vfPending.node;
-    var act = vfPending.action;
-    vfClearPending();
-    vfRender();
-    showToast(act === 'move' ? 'Перемещено' : 'Вставлено');
+    vfCommitTransfer(vfPending, vfNode());
   });
   var vfPasteCancel = byId('vfPasteCancel');
   if (vfPasteCancel) vfPasteCancel.addEventListener('click', vfClearPending);
-  document.addEventListener('contextmenu', function(e){
-    var cell = e.target.closest && e.target.closest('#s-volfiles .vf-bcell');
-    if (!cell) return;
-    e.preventDefault();
-    var scr = document.getElementById('s-volfiles');
+  // ---- files selection bar ----
+  var vfSelectBtn = byId('vfSelectBtn');
+  if (vfSelectBtn) vfSelectBtn.addEventListener('click', vfEnterSelect);
+  var vfSelCancelBtn = byId('vfSelCancel');
+  if (vfSelCancelBtn) vfSelCancelBtn.addEventListener('click', vfExitSelect);
+  var vfSelAllBtn = byId('vfSelAll');
+  if (vfSelAllBtn) vfSelAllBtn.addEventListener('click', function(){
+    if (!vfList) return;
+    var tiles = Array.prototype.slice.call(vfList.querySelectorAll('.vf-bcell'));
+    var all = tiles.length && tiles.every(function(t){ return t.classList.contains('sel'); });
+    vfSelNames = {};
+    tiles.forEach(function(t){
+      t.classList.toggle('sel', !all);
+      if (!all){
+        var nm = t.getAttribute('data-vf-dir') || t.getAttribute('data-vf-file') || '';
+        if (nm) vfSelNames[nm] = true;
+      }
+    });
+    vfSyncSel();
+  });
+  function vfSelectedNames(){
+    if (!vfList) return [];
+    return Array.prototype.slice.call(vfList.querySelectorAll('.vf-bcell.sel')).map(function(t){
+      return t.getAttribute('data-vf-dir') || t.getAttribute('data-vf-file') || '';
+    }).filter(Boolean);
+  }
+  var vfSelCopyBtn = byId('vfSelCopy');
+  if (vfSelCopyBtn) vfSelCopyBtn.addEventListener('click', function(){
+    var names = vfSelectedNames(); if (!names.length) return;
+    vfSetPending('copy', names);
+    vfExitSelect();
+  });
+  var vfSelMoveBtn = byId('vfSelMove');
+  if (vfSelMoveBtn) vfSelMoveBtn.addEventListener('click', function(){
+    var names = vfSelectedNames(); if (!names.length) return;
+    vfSetPending('move', names);
+    vfExitSelect();
+  });
+  var vfSelDelBtn = byId('vfSelDel');
+  if (vfSelDelBtn) vfSelDelBtn.addEventListener('click', function(){
+    var names = vfSelectedNames(); if (!names.length) return;
+    var node = vfNode();
+    storagePendingVf = { parent: node, names: names.slice() };
+    storagePendingVol = null; storagePendingVols = []; storagePendingRows = []; storagePendingFile = null; storageSingleToast = '';
+    var dirs = names.filter(function(nm){ return node.children && node.children[nm] && node.children[nm].type === 'dir'; }).length;
+    setText('storageDelTitle', names.length === 1 ? ((dirs ? 'Удалить папку «' : 'Удалить файл «') + names[0] + '»?') : ('Удалить выбранное (' + names.length + ')?'));
+    setText('storageDelText', dirs ? 'Выбранные файлы и папки будут удалены из тома.' : 'Выбранные файлы будут удалены из тома.');
+    var vm = document.getElementById('storageDelModal'); if (vm) vm.style.display = 'flex';
+  });
+  // ---- context menu & long press / drag ----
+  function vfOpenContext(cell){
+    if (!cell || !vfScreenEl) return;
     vfCtxName = cell.getAttribute('data-vf-dir') || cell.getAttribute('data-vf-file') || '';
     vfCtxIsDir = !!cell.getAttribute('data-vf-dir');
-    var html = (vfCtxIsDir ? '' : '<button data-vf-act="export">Экспорт <svg class="ic"><use href="#i-share"/></svg></button>') +
+    var html = '<button data-vf-act="open">Открыть <svg class="ic"><use href="#i-folder"/></svg></button>' +
       '<button data-vf-act="copy">Копировать <svg class="ic"><use href="#i-copy"/></svg></button>' +
       '<button data-vf-act="move">Переместить <svg class="ic"><use href="#i-arrow-ne"/></svg></button>' +
       '<button data-vf-act="rename">Переименовать <svg class="ic"><use href="#i-pencil"/></svg></button>' +
+      (vfCtxIsDir ? '' : '<button data-vf-act="export">Экспорт <svg class="ic"><use href="#i-share"/></svg></button>') +
       '<button class="red" data-vf-act="delete">Удалить <svg class="ic"><use href="#i-trash"/></svg></button>';
-    showCtxMenu(cell.querySelector('.vf-square'), html, scr);
+    showCtxMenu(cell.querySelector('.vf-square'), html, vfScreenEl);
+  }
+  if (vfList){
+    vfList.addEventListener('contextmenu', function(e){
+      var cell = e.target.closest && e.target.closest('.vf-bcell');
+      if (!cell) return;
+      e.preventDefault();
+      if (vfSelMode) return;
+      vfSuppressClickUntil = Date.now() + 450;
+      vfOpenContext(cell);
+    });
+  }
+  var vfPress = null;
+  function vfClearPress(){
+    if (vfPress && vfPress.timer) clearTimeout(vfPress.timer);
+    vfPress = null;
+  }
+  function vfClearDropHover(){
+    if (!vfList) return;
+    vfList.classList.remove('drop-hover');
+    Array.prototype.slice.call(vfList.querySelectorAll('.drop-hover')).forEach(function(el){ el.classList.remove('drop-hover'); });
+  }
+  function vfMoveGhost(x, y){
+    if (vfDrag && vfDrag.ghost){ vfDrag.ghost.style.left = x + 'px'; vfDrag.ghost.style.top = y + 'px'; }
+  }
+  function vfUpdateDropHover(x, y){
+    vfClearDropHover();
+    if (!vfDrag) return;
+    var el = document.elementFromPoint(x, y);
+    if (!el) return;
+    var folder = el.closest && el.closest('#s-volfiles .vf-bcell[data-vf-dir]');
+    if (folder && vfList && vfList.contains(folder)){ folder.classList.add('drop-hover'); return; }
+    if (el.closest && el.closest('#s-volfiles .scroll')) vfList.classList.add('drop-hover');
+  }
+  function vfStartDrag(cell, e){
+    if (!cell || vfSelMode || vfDrag || !vfList) return;
+    var dir = cell.getAttribute('data-vf-dir'), file = cell.getAttribute('data-vf-file');
+    var nm = dir || file || '';
+    if (!nm) return;
+    closeQuick();
+    vfDrag = { names: [nm], srcParent: vfNode(), isDir: !!dir, pointerId: e.pointerId, ghost: null };
+    var g = document.createElement('div');
+    g.className = 'vf-drag-ghost' + (dir ? '' : ' is-file');
+    g.innerHTML = '<svg class="ic"><use href="#' + (dir ? 'i-folder' : 'i-doc') + '"/></svg>';
+    document.body.appendChild(g);
+    vfDrag.ghost = g;
+    if (vfScreenEl) vfScreenEl.classList.add('dragging');
+    vfMoveGhost(e.clientX, e.clientY);
+    vfUpdateDropHover(e.clientX, e.clientY);
+  }
+  function vfFinishDrag(e){
+    if (!vfDrag) return;
+    var drag = vfDrag;
+    var x = e ? e.clientX : 0, y = e ? e.clientY : 0;
+    var el = e ? document.elementFromPoint(x, y) : null;
+    var folder = el && el.closest ? el.closest('#s-volfiles .vf-bcell[data-vf-dir]') : null;
+    vfClearDropHover();
+    if (drag.ghost && drag.ghost.parentNode) drag.ghost.parentNode.removeChild(drag.ghost);
+    if (vfScreenEl) vfScreenEl.classList.remove('dragging');
+    vfDrag = null;
+    vfSuppressClickUntil = Date.now() + 500;
+    var dest = null;
+    if (folder && vfList && vfList.contains(folder)){
+      var fname = folder.getAttribute('data-vf-dir');
+      dest = vfNode().children && vfNode().children[fname];
+    } else if (el && el.closest && el.closest('#s-volfiles')){
+      dest = vfNode();
+    }
+    if (!dest){ vfRender(); return; }
+    var items = drag.names.map(function(nm){
+      var nd = drag.srcParent && drag.srcParent.children ? drag.srcParent.children[nm] : null;
+      return nd ? { name: nm, node: nd } : null;
+    }).filter(Boolean);
+    if (!items.length){ vfRender(); return; }
+    vfCommitTransfer({ action: 'move', items: items, srcParent: drag.srcParent }, dest);
+  }
+  if (vfList){
+    vfList.addEventListener('pointerdown', function(e){
+      if (e.button !== undefined && e.button !== 0) return;
+      if (vfSelMode || vfDrag || Date.now() < vfSuppressClickUntil) return;
+      var cell = e.target.closest && e.target.closest('.vf-bcell');
+      if (!cell) return;
+      vfClearPress();
+      vfPress = { cell: cell, x: e.clientX, y: e.clientY, pointerId: e.pointerId, timer: null, held: false };
+      vfPress.timer = setTimeout(function(){
+        if (!vfPress) return;
+        vfPress.held = true;
+        vfSuppressClickUntil = Date.now() + 450;
+        vfOpenContext(vfPress.cell);
+      }, 520);
+    });
+  }
+  window.addEventListener('pointermove', function(e){
+    if (vfDrag){
+      if (e.pointerId !== vfDrag.pointerId) return;
+      vfMoveGhost(e.clientX, e.clientY);
+      vfUpdateDropHover(e.clientX, e.clientY);
+      return;
+    }
+    if (!vfPress || e.pointerId !== vfPress.pointerId) return;
+    var dx = e.clientX - vfPress.x, dy = e.clientY - vfPress.y;
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (!vfPress.held){
+      if (d > 8){ vfClearPress(); }
+    } else if (d > 8){
+      var cell = vfPress.cell;
+      var pid = vfPress.pointerId;
+      vfClearPress();
+      closeQuick();
+      vfStartDrag(cell, { clientX: e.clientX, clientY: e.clientY, pointerId: pid });
+    }
+  });
+  window.addEventListener('pointerup', function(e){
+    if (vfDrag && e.pointerId === vfDrag.pointerId){
+      vfFinishDrag(e);
+    }
+    if (vfPress && e.pointerId === vfPress.pointerId){
+      var held = vfPress.held;
+      vfClearPress();
+      if (held) vfSuppressClickUntil = Date.now() + 700;
+    }
+  });
+  window.addEventListener('pointercancel', function(e){
+    if (vfPress && e.pointerId === vfPress.pointerId) vfClearPress();
+    if (vfDrag && e.pointerId === vfDrag.pointerId){
+      if (vfDrag.ghost && vfDrag.ghost.parentNode) vfDrag.ghost.parentNode.removeChild(vfDrag.ghost);
+      vfClearDropHover();
+      if (vfScreenEl) vfScreenEl.classList.remove('dragging');
+      vfDrag = null;
+    }
   });
   document.addEventListener('click', function(e){
     var a = e.target.closest && e.target.closest('[data-vf-act]');
     if (!a) return;
     var act = a.getAttribute('data-vf-act');
     closeQuick();
+    vfSuppressClickUntil = 0;
     if (act === 'export'){ showToast('Файл экспортирован в «Файлы»'); return; }
+    if (act === 'open'){ vfOpenEntry(vfCtxName, vfCtxIsDir); return; }
     if (act === 'copy' || act === 'move'){
-      var nd = vfNode().children[vfCtxName];
-      if (nd) vfSetPending(act, vfCtxName, nd);
+      if (vfCtxName) vfSetPending(act, [vfCtxName]);
       return;
     }
     if (act === 'delete'){
       var vname = vfCtxName;
-      storagePendingFile = { name: vname }; storagePendingRows = []; storagePendingVol = null; storageSingleToast = '';
+      if (!vname) return;
+      var node = vfNode();
+      storagePendingVf = { parent: node, names: [vname] };
+      storagePendingRows = []; storagePendingVol = null; storagePendingVols = []; storagePendingFile = null; storageSingleToast = '';
       setText('storageDelTitle', (vfCtxIsDir ? 'Удалить папку «' : 'Удалить файл «') + vname + '»?');
       setText('storageDelText', vfCtxIsDir ? 'Папка и всё её содержимое будут удалены.' : 'Файл будет удалён из тома.');
       var fvm = document.getElementById('storageDelModal'); if (fvm) fvm.style.display = 'flex';
       return;
     }
     if (act === 'rename'){
-      askVfName('Переименовать', 'новое имя', function(nm){
-        var n2 = vfNode(); if (!n2.children || !n2.children[vfCtxName]) return;
-        var old = vfCtxName;
-        var obj = n2.children[old]; delete n2.children[old]; n2.children[nm] = obj;
-        vfCtxName = nm; vfRender(); showToast('Переименовано');
-      }, vfCtxName);
+      var old = vfCtxName;
+      if (!old) return;
+      askVfName('Переименовать', 'Новое имя', function(nm){
+        var n2 = vfNode(); if (!n2.children || !n2.children[old]) return;
+        var obj = n2.children[old]; delete n2.children[old];
+        var out = vfUniqueName(n2.children, nm, obj.type === 'dir');
+        n2.children[out] = obj;
+        vfCtxName = out; vfRender(); showToast('Переименовано');
+      }, old, 'Переименовать');
     }
   });
   var vfPlusHtml = '<button data-vf-new="folder">Новая папка <svg class="ic"><use href="#i-folder"/></svg></button>' +
     '<button data-vf-new="file">Новый файл <svg class="ic"><use href="#i-doc"/></svg></button>' +
-    '<button data-vf-new="upload">Импорт <svg class="ic"><use href="#i-arrow-ne"/></svg></button>';
+    '<button data-vf-new="upload">Импорт файла <svg class="ic"><use href="#i-arrow-ne"/></svg></button>';
   var vfPlusBtn = document.getElementById('vfPlusBtn');
   if (vfPlusBtn) vfPlusBtn.addEventListener('click', function(e){
     e.stopPropagation();
+    if (vfSelMode) return;
     var scr = document.getElementById('s-volfiles');
     showCtxMenu(vfPlusBtn, vfPlusHtml, scr);
   });
@@ -6966,17 +7416,20 @@ CMD ["python3", "app.py"]</textarea>
     var kind = nb.getAttribute('data-vf-new');
     closeQuick();
     if (kind === 'folder'){
-      askVfName('Новая папка', 'имя папки', function(nm){
+      askVfName('Новая папка', 'Имя папки', function(nm){
         var n = vfNode(); n.children = n.children || {};
-        n.children[nm] = { type: 'dir', children: {} };
-        vfRender(); showToast('Папка «' + nm + '» создана');
-      });
+        var out = vfUniqueName(n.children, nm, true);
+        n.children[out] = { type: 'dir', children: {} };
+        vfRender(); showToast('Папка «' + out + '» создана');
+      }, '', 'Создать');
     } else if (kind === 'file'){
-      askVfName('Новый файл', 'имя.txt', function(nm){
+      askVfName('Новый файл', 'Имя файла', function(nm){
         var n = vfNode(); n.children = n.children || {};
-        n.children[nm] = { type: 'file', size: '0 Б', text: '' };
-        vfRender(); showToast('Файл «' + nm + '» создан');
-      });
+        var out = vfUniqueName(n.children, nm, false);
+        n.children[out] = { type: 'file', size: '0 Б', text: '' };
+        vfRender(); showToast('Файл «' + out + '» создан');
+        openVolumeFile(out);
+      }, '', 'Создать');
     } else if (kind === 'upload'){
       vfFileInput.click();
     }
@@ -6993,8 +7446,9 @@ CMD ["python3", "app.py"]</textarea>
     var TEXT_RE = /\.(txt|md|json|html?|css|js|mjs|ts|yml|yaml|xml|csv|log|conf|ini|sh|py|env|sql)$/i;
     files.forEach(function(f){
       var kb = Math.max(1, Math.round(f.size / 1024));
-      if (TEXT_RE.test(f.name)) n.children[f.name] = { type: 'file', size: kb + ' КБ', text: '(файл добавлен из iPhone: ' + f.name + ')' };
-      else n.children[f.name] = { type: 'file', size: kb + ' КБ', binary: true };
+      var out = vfUniqueName(n.children, f.name, false);
+      if (TEXT_RE.test(f.name)) n.children[out] = { type: 'file', size: kb + ' КБ', text: '(файл добавлен из iPhone: ' + f.name + ')' };
+      else n.children[out] = { type: 'file', size: kb + ' КБ', binary: true };
     });
     vfRender();
     showToast(files.length === 1 ? 'Файл добавлен в том' : 'Добавлено файлов: ' + files.length);
@@ -7120,18 +7574,6 @@ CMD ["python3", "app.py"]</textarea>
     var mh = m.offsetHeight;
     if (top + mh > sr.height - 12){ m.style.top = Math.max(12, r.top - sr.top - mh - 8) + 'px'; m.style.transformOrigin = 'bottom center'; } else m.style.transformOrigin = 'top center';
   }
-  var CTX_ITEMS = '<button data-qact="multi">Выбрать несколько <svg class="ic"><use href="#i-check"/></svg></button>' +
-    '<button class="red" data-qact="delete">Удалить <svg class="ic"><use href="#i-trash"/></svg></button>';
-  document.addEventListener('contextmenu', function(e){
-    var vr = e.target.closest && e.target.closest('#s-volumes .vol-row');
-    if (vr){
-      e.preventDefault();
-      var scr = document.getElementById('s-volumes');
-      quickTarget = vr.closest('.vol-item'); ctxScreen = scr; ctxSelector = '.vol-item';
-      showCtxMenu(vr, CTX_ITEMS, scr);
-      return;
-    }
-  });
 
   var IMG_INFO = {
     nextcloud: { head: 'Nextcloud', defTag: '29', tags: ['29', '28', 'latest'], size: '1,18 ГБ', layers: '12', pulls: '1,2 млрд', stars: '8,1 тыс.', updated: '5 дней назад', docs: 'https://catalog.stead.app/_/nextcloud',
