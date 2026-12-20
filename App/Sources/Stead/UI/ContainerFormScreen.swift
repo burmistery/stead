@@ -1795,7 +1795,7 @@ struct HelpBadge: View {
     private var text: String {
         switch help {
         case "image":
-            return "Образ — из чего создаётся приложение, например nextcloud:29 или nginx:1.27. При первом запуске скачивается из каталога."
+            return "Образ — из чего создаётся приложение, например nextcloud:29 или nginx:1.27. При первом запуске скачивается из Docker Hub."
         case "name":
             return "Имя приложения: латинские буквы, цифры, «_», «.» и «-»."
         case "port":
@@ -1871,7 +1871,7 @@ struct HelpBadge: View {
         case "expose":
             return "Открыть порт внутри сети приложений без проброса на телефон: 80 или 53/udp."
         case "registry-token":
-            return "Токен каталога: Account settings → Security → New access token. Вход поднимает лимит бесплатных скачиваний. Для своего реестра — пароль или токен доступа. Токен хранится в связке ключей и больше не показывается."
+            return "Токен Docker Hub: Account settings → Security → New access token. Вход поднимает лимит бесплатных скачиваний. Для своего реестра — пароль или токен доступа. Токен хранится в связке ключей и больше не показывается."
         default:
             return ""
         }

@@ -32,7 +32,7 @@ enum SteadVocabulary {
         case "порты":
             return "порты"
         case "реестры":
-            return "каталог"
+            return "Docker Hub"
         case "диск":
             return "диск"
         case "рецепт":
@@ -52,9 +52,11 @@ enum SteadVocabulary {
                         "qcow", "guest", "вм"]
         guard triggers.contains(where: { lower.contains($0) }) else { return text }
         var s = text
+        let hubMarker = "\u{0001}DOCKER_HUB\u{0001}"
         let replacements: [(String, String)] = [
-            ("Docker Hub", "каталог"),
-            ("docker.io", "каталог"),
+            ("Docker Hub", hubMarker),
+            ("docker hub", hubMarker),
+            ("docker.io", hubMarker),
             ("Docker Engine", "ядро"),
             ("Alpine Linux", "система"),
             ("виртуальная машина", "ядро"),
@@ -111,6 +113,7 @@ enum SteadVocabulary {
                 in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "ядро"
             )
         }
+        s = s.replacingOccurrences(of: hubMarker, with: "Docker Hub")
         return s
     }
 }

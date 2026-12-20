@@ -86,7 +86,6 @@
 "Журналы" = "Logs";
 "Журналы очищены" = "Logs cleared";
 "Журналы приложений" = "App logs";
-"Загружаю каталог…" = "Loading catalog…";
 "Загружаю ещё…" = "Loading more…";
 "Загружаю популярные образы…" = "Loading popular images…";
 "Не удалось загрузить ещё" = "Could not load more";
@@ -121,8 +120,6 @@
 "Как в системе" = "System default";
 "Как запущено" = "How it runs";
 "Камера недоступна. Вставьте текст рецепта вручную." = "Camera unavailable. Paste the recipe text manually.";
-"Каталог образов недоступен. Ваши приложения работают." = "Image catalog unavailable. Your apps keep working.";
-"Каталог пуст" = "Catalog is empty";
 "Категория" = "Category";
 "Клонировать" = "Clone";
 "Клонировать группу" = "Clone group";
@@ -566,7 +563,6 @@
 "Не удалось разобрать команду запуска" = "Could not parse the run command";
 "том указывается как имя:/путь[:ro], путь должен начинаться с /" = "volume format: name:/path[:ro], the path must start with /";
 "Журнал приложения" = "App log";
-"Образ — из чего создаётся приложение, например nextcloud:29 или nginx:1.27. При первом запуске скачивается из каталога." = "Image the app is created from, e.g. nextcloud:29 or nginx:1.27. Downloaded from the catalog on first start.";
 "Имя приложения: латинские буквы, цифры, «_», «.» и «-»." = "App name: Latin letters, digits, \"_\", \".\" and \"-\".";
 "Проброс порта: порт на телефоне открывает порт внутри приложения. Слева — порт телефона (localhost:8080), справа — порт приложения (80)." = "Port mapping: a phone port opens a port inside the app. Left — phone port (localhost:8080), right — app port (80).";
 "Переменные окружения передаются приложению при запуске в виде KEY=value, по одной в строке." = "Environment variables passed to the app at start as KEY=value, one per line.";
@@ -602,17 +598,8 @@
 "Проверка состояния приложения: команда оболочки (CMD-SHELL) или CMD ...; NONE отключает проверку образа. Интервал, таймаут и старт — в секундах." = "App healthcheck: shell command (CMD-SHELL) or CMD ...; NONE disables the image check. Interval, timeout and start period are in seconds.";
 "Запустить процесс-инициализатор PID1: убирает зомби-процессы и передаёт сигналы дочерним процессам." = "Run a PID1 init process: reaps zombie processes and forwards signals to child processes.";
 "Открыть порт внутри сети приложений без проброса на телефон: 80 или 53/udp." = "Expose a port inside the app network without publishing to the phone: 80 or 53/udp.";
-"Токен каталога: Account settings → Security → New access token. Вход поднимает лимит бесплатных скачиваний. Для своего реестра — пароль или токен доступа. Токен хранится в связке ключей и больше не показывается." = "Catalog token: Account settings → Security → New access token. Signing in raises the free download limit. For a custom registry — password or access token. The token is stored in the keychain and never shown again.";
-"Открыть в каталоге" = "Open in catalog";
-"Ищу в каталоге…" = "Searching catalog…";
-"Каталог временно ограничил запросы. Попробуйте позже." = "The catalog temporarily limited requests. Try again later.";
-"Каталог не ответил вовремя. Попробуйте ещё раз." = "The catalog did not respond in time. Try again.";
-"Каталог образов" = "Image catalog";
 "%@ · токен %@" = "%@ · token %@";
 "Не выполнен вход" = "Not signed in";
-"Войти в каталог образов" = "Sign in to image catalog";
-"Каталог образов · %@ и ещё %lld" = "Image catalog · %@ and %lld more";
-"Каталог образов и свои реестры" = "Image catalog and custom registries";
 "Образ будет удалён с устройства. Запущенные из него приложения не удалятся." = "The image will be removed from the device. Apps running from it will not be deleted.";
 "Ядро не ответило" = "The core did not respond";
 "Ядро ещё работает — выключите и включите его снова" = "The core is still running — turn it off and on again";
@@ -754,3 +741,16 @@
 "Очистить данные приложения?" = "Clear app data?";
 
 "Очищаю данные…" = "Clearing data…";
+"Открыть в Docker Hub" = "Open in Docker Hub";
+"Docker Hub · %@ и ещё %lld" = "Docker Hub · %@ and %lld more";
+"Docker Hub и свои реестры" = "Docker Hub and custom registries";
+"Загружаю Docker Hub…" = "Loading Docker Hub…";
+"Ищу на Docker Hub…" = "Searching Docker Hub…";
+"На Docker Hub пусто" = "Docker Hub is empty";
+"Docker Hub временно ограничил запросы. Попробуйте позже." = "Docker Hub temporarily limited requests. Try again later.";
+"Docker Hub не ответил вовремя. Попробуйте ещё раз." = "Docker Hub did not respond in time. Try again.";
+"Docker Hub недоступен. Ваши приложения работают." = "Docker Hub is unavailable. Your apps keep working.";
+"Docker Hub" = "Docker Hub";
+"Войти в Docker Hub" = "Sign in to Docker Hub";
+"Образ — из чего создаётся приложение, например nextcloud:29 или nginx:1.27. При первом запуске скачивается из Docker Hub." = "Image — what the app is created from, e.g. nextcloud:29 or nginx:1.27. It is downloaded from Docker Hub on first launch.";
+"Токен Docker Hub: Account settings → Security → New access token. Вход поднимает лимит бесплатных скачиваний. Для своего реестра — пароль или токен доступа. Токен хранится в связке ключей и больше не показывается." = "Docker Hub token: Account settings → Security → New access token. Signing in raises the free pull limit. For a custom registry use a password or access token. The token is stored in the keychain and never shown again.";

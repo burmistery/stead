@@ -729,15 +729,15 @@ struct LibraryScreen: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(needle.isEmpty
-                         ? (isSearchMode ? loc("Загружаю популярные образы…") : loc("Загружаю каталог…"))
-                         : loc("Ищу в каталоге…"))
+                         ? (isSearchMode ? loc("Загружаю популярные образы…") : loc("Загружаю Docker Hub…"))
+                         : loc("Ищу на Docker Hub…"))
                         .font(SteadFont.sub)
                         .foregroundStyle(SteadColors.label2)
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 26)
             } else if !installedOnly, hub.isEmpty && !showDownloaded && needle.isEmpty && !isSearchMode {
-                Text("Каталог пуст")
+                Text("На Docker Hub пусто")
                     .font(SteadFont.sub)
                     .foregroundStyle(SteadColors.label2)
                     .frame(maxWidth: .infinity)
@@ -899,10 +899,10 @@ struct LibraryScreen: View {
     private func searchErrorSubtitle(_ error: String) -> String {
         let lower = error.lowercased()
         if lower.contains("429") || lower.contains("too many") {
-            return loc("Каталог временно ограничил запросы. Попробуйте позже.")
+            return loc("Docker Hub временно ограничил запросы. Попробуйте позже.")
         }
         if lower.contains("timeout") || lower.contains("timed out") || lower.contains("время") {
-            return loc("Каталог не ответил вовремя. Попробуйте ещё раз.")
+            return loc("Docker Hub не ответил вовремя. Попробуйте ещё раз.")
         }
         return loc("Проверьте подключение к интернету и попробуйте ещё раз.")
     }
@@ -918,7 +918,7 @@ struct LibraryScreen: View {
                     Text("Нет подключения к интернету")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(SteadColors.label)
-                    Text("Каталог образов недоступен. Ваши приложения работают.")
+                    Text("Docker Hub недоступен. Ваши приложения работают.")
                         .font(.system(size: 13))
                         .foregroundStyle(SteadColors.label2)
                 }

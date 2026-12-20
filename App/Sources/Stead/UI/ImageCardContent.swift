@@ -245,7 +245,7 @@ struct ImageInfoCardContent: View {
                     HStack(spacing: 6) {
                         Image(systemName: Glyph.arrowNE.systemName)
                             .font(.system(size: 13, weight: .semibold))
-                        Text("Открыть в каталоге")
+                        Text("Открыть в Docker Hub")
                             .font(.system(size: 15, weight: .semibold))
                     }
                     .frame(maxWidth: .infinity)
