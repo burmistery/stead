@@ -360,7 +360,9 @@ enum EngineRunner {
         log.info("engine", golden ? "движок запущен из снапшота" : "движок запущен холодно")
 
         status.phase = golden ? .restoring : .booting
-        status.detail = golden ? "продолжаю с сохранённого состояния" : "загружаю гостя"
+        status.detail = golden
+            ? "продолжаю с сохранённого состояния"
+            : "первичная настройка: готовлю систему к быстрому запуску, ядро ещё не запущено"
         await report(status)
 
         if golden {
@@ -372,7 +374,9 @@ enum EngineRunner {
         // Ранний шлагбаум гостя: сервис `stead-control` до монтирования
         // рабочих дисков и запуска Docker. На холодной загрузке здесь снимаем
         // золотой снапшот (только память QEMU, диски в него не входят).
-        status.detail = golden ? "запускаю систему" : "запускаю систему"
+        status.detail = golden
+            ? "запускаю систему"
+            : "первичная настройка: готовлю системный снимок, ядро не запустится автоматически"
         await report(status)
         switch await waitForEarlyHandoff(
             instance: instance,
@@ -389,7 +393,7 @@ enum EngineRunner {
 
         if !golden {
             status.phase = .savingGolden
-            status.detail = "готовлю быстрый запуск"
+            status.detail = "сохраняю системный снимок"
             await report(status)
             let base = EngineStatus(
                 phase: .savingGolden,
@@ -405,7 +409,7 @@ enum EngineRunner {
                 plan: plan,
                 progress: { stage in
                     var next = base
-                    next.detail = "готовлю быстрый запуск: \(stage)"
+                    next.detail = "сохраняю системный снимок: \(stage)"
                     await report(next)
                 }
             ) {
@@ -426,7 +430,7 @@ enum EngineRunner {
             }
             status.phase = .idle
             status.source = nil
-            status.detail = "быстрый запуск готов — нажмите «Включить ядро»"
+            status.detail = "система подготовлена — ядро не запущено; нажмите «Включить ядро»"
             await report(status)
             log.info("engine", "золотой снапшот снят, ВМ выключена; диски не монтировались, контейнеры не запускались")
             return EngineRunResult(status: status, readySeconds: elapsed)
@@ -1146,6 +1150,11 @@ final class EngineController: ObservableObject {
     @Published var recipeError: String?
     /// Диск данных: размер, операция расширения и сброса движка.
     @Published var dataDiskSizeBytes: Int64 = 0
+    /// Занятое и свободное место файловых систем `data.img`/`images.img`,
+    /// прочитанное с iPhone при выключенном ядре (без Docker).
+    @Published var dataDiskSpace: DiskSpaceInfo?
+    @Published var imagesDiskSpace: DiskSpaceInfo?
+    @Published var diskSpaceError: String?
     @Published var dataDiskResizeActive = false
     @Published var dataDiskResizeError: String?
     @Published var engineResetActive = false
@@ -1554,23 +1563,35 @@ final class EngineController: ObservableObject {
         )
     }
 
-    /// Занятый журналами объём и настройки автоочистки.
+    /// Занятый журналами объём и настройки автоочистки. При выключенном
+    /// ядре читается прямо с `data.img` силами iPhone.
     func logStorage() async throws -> DockerLogStorage {
-        try await dockerClient.logStorage()
+        if status.isReady && handle.current != nil {
+            return try await dockerClient.logStorage()
+        }
+        return try await offlineLogWork { try $0.storage() }
     }
 
     /// Сменить срок хранения и общий лимит журналов (0 — без ограничения);
-    /// агент сразу применяет очистку.
+    /// агент сразу применяет очистку, а при выключенном ядре — iPhone сам.
     func updateLogRetention(retentionDays: Int, maxTotalBytes: Int64) async throws -> DockerLogStorage {
-        try await dockerClient.updateLogSettings(
-            retentionDays: retentionDays,
-            maxTotalBytes: maxTotalBytes
-        )
+        if status.isReady && handle.current != nil {
+            return try await dockerClient.updateLogSettings(
+                retentionDays: retentionDays,
+                maxTotalBytes: maxTotalBytes
+            )
+        }
+        return try await offlineLogWork {
+            try $0.updateSettings(retentionDays: retentionDays, maxTotalBytes: maxTotalBytes)
+        }
     }
 
-    /// Принудительная очистка по текущим настройкам.
+    /// Принудительная очистка по текущим настройкам; работает и без ядра.
     func pruneLogsNow() async throws -> DockerLogStorage {
-        try await dockerClient.pruneLogs()
+        if status.isReady && handle.current != nil {
+            return try await dockerClient.pruneLogs()
+        }
+        return try await offlineLogWork { try $0.prune() }
     }
 
     // MARK: - Тома и файлы томов
@@ -1614,6 +1635,19 @@ final class EngineController: ObservableObject {
         let disk = paths.dataDisk
         return try await Task.detached(priority: .userInitiated) {
             try operation(LocalVolumeStore(disk: disk))
+        }.value
+    }
+
+    /// Операция с журналами на `data.img` без Docker.
+    private func offlineLogWork<T: Sendable>(
+        _ operation: @escaping @Sendable (LocalLogStore) throws -> T
+    ) async throws -> T {
+        guard localVolumeDiskAvailable else {
+            throw LocalLogError.unavailable("Журналы доступны после выключения ядра")
+        }
+        let disk = paths.dataDisk
+        return try await Task.detached(priority: .userInitiated) {
+            try operation(LocalLogStore(disk: disk))
         }.value
     }
 
@@ -8584,7 +8618,9 @@ extension EngineController {
 
     func loadSystemInfo() async {
         guard status.isReady, handle.current != nil else {
+            systemInfo = localSystemInfo()
             systemInfoError = nil
+            systemInfoLoading = false
             return
         }
         systemInfoLoading = true
@@ -8593,8 +8629,29 @@ extension EngineController {
             systemInfo = try await dockerClient.systemInfo()
             systemInfoError = nil
         } catch {
-            systemInfoError = String(describing: error)
+            systemInfo = localSystemInfo()
+            systemInfoError = nil
         }
+    }
+
+    /// Сводка для экрана «Система» без запущенного ядра: ресурсы из плана,
+    /// приложения и образы — из локального хранилища iPhone.
+    private func localSystemInfo() -> DockerSystemInfo {
+        let memoryMB = plannedMemoryMB > 0 ? plannedMemoryMB : SteadConfig.VM.memoryMB
+        let cpus = plannedCPUs > 0 ? plannedCPUs : SteadConfig.VM.cpus
+        let running = localContainers.filter { $0.state == .running }.count
+        let total = localContainers.count
+        return DockerSystemInfo(
+            id: "stead-local",
+            name: "stead",
+            ncpu: cpus,
+            memTotal: Int64(memoryMB) * 1024 * 1024,
+            containers: total,
+            containersRunning: running,
+            containersPaused: 0,
+            containersStopped: max(0, total - running),
+            images: localImages.count
+        )
     }
 
     func refreshDiskUsage() {
@@ -8603,7 +8660,10 @@ extension EngineController {
 
     func loadDiskUsage() async {
         guard status.isReady, handle.current != nil else {
+            diskUsage = nil
             diskUsageError = nil
+            diskUsageLoading = false
+            refreshDiskSpace()
             return
         }
         diskUsageLoading = true
@@ -9034,9 +9094,38 @@ extension EngineController {
 
     // MARK: Диск данных, golden и сброс движка
 
-    /// Перечитать размер `data.img` с диска.
+    /// Перечитать размер `data.img` с диска и статистику файловых систем.
     func refreshDataDiskSize() {
         dataDiskSizeBytes = GuestAssets.fileSize(paths.dataDisk)
+        refreshDiskSpace()
+    }
+
+    /// Прочитать занятое/свободное место в `data.img` и `images.img` без ВМ.
+    func refreshDiskSpace() {
+        guard localVolumeDiskAvailable else { return }
+        let dataDisk = paths.dataDisk
+        let imagesDisk = paths.imagesDisk
+        Task { [weak self] in
+            typealias Result = (
+                data: DiskSpaceInfo?,
+                images: DiskSpaceInfo?,
+                error: String?
+            )
+            let value = await Task.detached(priority: .utility) { () -> Result in
+                var error: String?
+                let data = try? LocalDiskSpace.read(image: dataDisk)
+                if data == nil {
+                    error = "Не удалось прочитать статистику диска данных"
+                }
+                let images = try? LocalDiskSpace.read(image: imagesDisk)
+                return (data, images, error)
+            }.value
+            guard let self else { return }
+            self.dataDiskSpace = value.data
+            self.imagesDiskSpace = value.images
+            self.diskSpaceError = value.error
+            if let data = value.data { self.dataDiskSizeBytes = data.capacityBytes }
+        }
     }
 
     /// Остановить QEMU и сбросить состояние приложения для пересоздания

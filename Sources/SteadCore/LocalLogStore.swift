@@ -250,4 +250,221 @@ public final class LocalLogStore: @unchecked Sendable {
         if name == base { return 0 }
         return Int(name.dropFirst(base.count + 1)) ?? Int.max
     }
+
+    // MARK: - Настройки и очистка журналов без ВМ
+
+    public static let settingsPath = stateRoot + "/log-settings.json"
+
+    private struct SettingsFile: Codable {
+        var retentionDays: Int
+        var maxTotalBytes: Int64
+    }
+
+    private struct Candidate {
+        var containerDir: String
+        var sessionID: Int
+        var endedAt: Date?
+        var bytes: Int64
+        var files: [String]
+    }
+
+    private static func defaultSettings() -> SettingsFile {
+        SettingsFile(
+            retentionDays: SteadConfig.Logs.retentionDays,
+            maxTotalBytes: Int64(SteadConfig.Logs.maxTotalMB) * 1024 * 1024
+        )
+    }
+
+    private func loadSettings(volume: Ext4Volume) -> SettingsFile {
+        let defaults = Self.defaultSettings()
+        guard let data = try? volume.readFile(Self.settingsPath),
+              let decoded = try? JSONDecoder().decode(SettingsFile.self, from: data),
+              decoded.retentionDays >= 0, decoded.retentionDays <= 3650,
+              decoded.maxTotalBytes >= 0, decoded.maxTotalBytes <= 1 << 40 else {
+            return defaults
+        }
+        return decoded
+    }
+
+    private func saveSettings(volume: Ext4Volume, settings: SettingsFile) throws {
+        guard settings.retentionDays >= 0, settings.retentionDays <= 3650 else {
+            throw LocalLogError.io("retentionDays должно быть от 0 до 3650")
+        }
+        guard settings.maxTotalBytes >= 0, settings.maxTotalBytes <= 1 << 40 else {
+            throw LocalLogError.io("maxTotalBytes должно быть от 0 до 1 ТБ")
+        }
+        let data = try JSONEncoder().encode(settings) + Data("\n".utf8)
+        try volume.ensureDirectory(Self.stateRoot)
+        try volume.writeFile(Self.settingsPath, data: data)
+    }
+
+    /// Занятый журналами объём и настройки хранения, прочитанные с `data.img`.
+    public func storage() throws -> DockerLogStorage {
+        let volume = try open()
+        defer { try? volume.unmount() }
+        let settings = loadSettings(volume: volume)
+        let report = try report(volume: volume, settings: settings)
+        return DockerLogStorage(
+            totalBytes: report.totalBytes,
+            sessionCount: report.sessionCount,
+            containerCount: report.containerCount,
+            retentionDays: settings.retentionDays,
+            maxTotalBytes: settings.maxTotalBytes
+        )
+    }
+
+    /// Изменить настройки хранения и сразу применить очистку без запуска ВМ.
+    public func updateSettings(retentionDays: Int, maxTotalBytes: Int64) throws -> DockerLogStorage {
+        guard retentionDays >= 0, retentionDays <= 3650 else {
+            throw LocalLogError.io("retentionDays должно быть от 0 до 3650")
+        }
+        guard maxTotalBytes >= 0, maxTotalBytes <= 1 << 40 else {
+            throw LocalLogError.io("maxTotalBytes должно быть от 0 до 1 ТБ")
+        }
+        let volume = try open()
+        defer { try? volume.unmount() }
+        let settings = SettingsFile(retentionDays: retentionDays, maxTotalBytes: maxTotalBytes)
+        try saveSettings(volume: volume, settings: settings)
+        return try prune(volume: volume, settings: settings)
+    }
+
+    /// Очистить журналы по сохранённым настройкам без запуска ВМ.
+    public func prune() throws -> DockerLogStorage {
+        let volume = try open()
+        defer { try? volume.unmount() }
+        let settings = loadSettings(volume: volume)
+        return try prune(volume: volume, settings: settings)
+    }
+
+    private struct LogReport {
+        var totalBytes: Int64 = 0
+        var sessionCount: Int = 0
+        var containerCount: Int = 0
+    }
+
+    private func containerDirectories(volume: Ext4Volume) -> [String] {
+        guard volume.exists(Self.containersRoot), volume.isDirectory(Self.containersRoot) else {
+            return []
+        }
+        return ((try? volume.listDirectory(Self.containersRoot)) ?? [])
+            .filter { $0.isDirectory && !$0.name.hasPrefix(".") }
+            .map { Self.containersRoot + "/" + $0.name }
+    }
+
+    private func report(volume: Ext4Volume, settings: SettingsFile) throws -> LogReport {
+        var result = LogReport()
+        for dir in containerDirectories(volume: volume) {
+            let sessionsDir = dir + "/sessions"
+            var hasLogs = false
+            if let entries = try? volume.listDirectory(sessionsDir) {
+                for entry in entries where !entry.isDirectory {
+                    let path = sessionsDir + "/" + entry.name
+                    if entry.name.hasSuffix(".json") {
+                        result.sessionCount += 1
+                    } else if entry.name.contains(".log") {
+                        if let stat = try? volume.stat(path), stat.isRegular {
+                            result.totalBytes += Int64(stat.size)
+                            hasLogs = true
+                        }
+                    }
+                }
+            }
+            if let stat = try? volume.stat(dir + "/log"), stat.isRegular {
+                result.totalBytes += Int64(stat.size)
+                hasLogs = true
+            }
+            if hasLogs { result.containerCount += 1 }
+        }
+        return result
+    }
+
+    private func parseDate(_ raw: String?) -> Date? {
+        guard let raw, !raw.isEmpty else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: raw) { return date }
+        return ISO8601DateFormatter().date(from: raw)
+    }
+
+    private func prune(volume: Ext4Volume, settings: SettingsFile) throws -> DockerLogStorage {
+        var candidates: [Candidate] = []
+        var total: Int64 = 0
+        for dir in containerDirectories(volume: volume) {
+            let sessionsDir = dir + "/sessions"
+            guard let entries = try? volume.listDirectory(sessionsDir) else { continue }
+            for entry in entries where !entry.isDirectory && entry.name.hasSuffix(".json") {
+                let jsonPath = sessionsDir + "/" + entry.name
+                let rawID = String(entry.name.dropLast(5))
+                guard let fileID = Int(rawID), fileID > 0,
+                      let data = try? volume.readFile(jsonPath),
+                      let meta = try? JSONDecoder().decode(SessionMeta.self, from: data) else {
+                    continue
+                }
+                let id = meta.id ?? fileID
+                var files = [jsonPath]
+                var bytes: Int64 = 0
+                for name in segmentNames(volume: volume, dir: sessionsDir, id: id) {
+                    let path = sessionsDir + "/" + name
+                    if let stat = try? volume.stat(path), stat.isRegular {
+                        bytes += Int64(stat.size)
+                        files.append(path)
+                    }
+                }
+                total += bytes
+                candidates.append(Candidate(
+                    containerDir: dir,
+                    sessionID: id,
+                    endedAt: parseDate(meta.endedAt) ?? parseDate(meta.startedAt),
+                    bytes: bytes,
+                    files: files
+                ))
+            }
+            if let stat = try? volume.stat(dir + "/log"), stat.isRegular {
+                total += Int64(stat.size)
+            }
+        }
+
+        var freed: Int64 = 0
+        var deleted = 0
+        func remove(_ candidate: Candidate) {
+            for path in candidate.files {
+                try? volume.remove(path)
+            }
+            freed += candidate.bytes
+            total -= candidate.bytes
+            deleted += 1
+        }
+
+        var remaining = candidates
+        if settings.retentionDays > 0 {
+            let cutoff = Date().addingTimeInterval(-Double(settings.retentionDays) * 24 * 3600)
+            var kept: [Candidate] = []
+            for candidate in remaining {
+                if let endedAt = candidate.endedAt, endedAt < cutoff {
+                    remove(candidate)
+                } else {
+                    kept.append(candidate)
+                }
+            }
+            remaining = kept
+        }
+        if settings.maxTotalBytes > 0 && total > settings.maxTotalBytes {
+            remaining.sort { ($0.endedAt ?? .distantPast) < ($1.endedAt ?? .distantPast) }
+            for candidate in remaining {
+                if total <= settings.maxTotalBytes { break }
+                remove(candidate)
+            }
+        }
+
+        let finalReport = try report(volume: volume, settings: settings)
+        return DockerLogStorage(
+            totalBytes: finalReport.totalBytes,
+            sessionCount: finalReport.sessionCount,
+            containerCount: finalReport.containerCount,
+            retentionDays: settings.retentionDays,
+            maxTotalBytes: settings.maxTotalBytes,
+            deletedSessions: deleted,
+            freedBytes: freed
+        )
+    }
 }

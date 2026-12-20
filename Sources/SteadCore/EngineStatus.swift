@@ -50,6 +50,12 @@ public struct EngineStatus: Equatable, Sendable {
 
     public var isReady: Bool { phase == .ready }
 
+    /// Первичный холодный запуск: однократная подготовка системного снимка,
+    /// после которой ядро останавливается и не запускается автоматически.
+    public var isFirstRunSetup: Bool {
+        phase == .booting || phase == .savingGolden
+    }
+
     public var isBusy: Bool {
         switch phase {
         case .preparing, .restoring, .booting, .waitingDocker, .savingGolden:
@@ -73,9 +79,9 @@ public struct EngineStatus: Equatable, Sendable {
         case .idle: return "Ядро выключено"
         case .preparing: return "Подготовка"
         case .restoring: return "Запускаю ядро"
-        case .booting: return "Запускаю ядро"
+        case .booting: return "Первичная настройка"
         case .waitingDocker: return "Запускаю ядро"
-        case .savingGolden: return "Завершаю подготовку"
+        case .savingGolden: return "Готовлю быстрый запуск"
         case .ready: return "Ядро готово"
         case .failed: return "Ошибка"
         }

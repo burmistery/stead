@@ -133,4 +133,43 @@ final class LocalLogStoreTests: XCTestCase {
         XCTAssertTrue(try store.sessions(containerID: fullID).sessions.isEmpty)
         XCTAssertEqual(try store.logText(containerID: otherID), "keep\n")
     }
+
+    func testOfflineStorageSettingsAndPrune() throws {
+        let disk = try makeDataImage()
+        let oldID = "1111111111111111111111111111111111111111111111111111111111111111"
+        let newID = "2222222222222222222222222222222222222222222222222222222222222222"
+        let oldDir = "/var/lib/stead/containers/\(oldID)/sessions"
+        let newDir = "/var/lib/stead/containers/\(newID)/sessions"
+        try write(disk, oldDir + "/1.json", #"{"id":1,"startedAt":"2020-01-01T00:00:00Z","endedAt":"2020-01-01T00:00:01Z"}"#)
+        try write(disk, oldDir + "/1.log", String(repeating: "old\n", count: 100))
+        let now = ISO8601DateFormatter().string(from: Date())
+        try write(disk, newDir + "/2.json", #"{"id":2,"startedAt":"\#(now)"}"#)
+        try write(disk, newDir + "/2.log", String(repeating: "new\n", count: 100))
+
+        let store = LocalLogStore(disk: disk)
+        let storage = try store.storage()
+        XCTAssertEqual(storage.sessionCount, 2)
+        XCTAssertEqual(storage.containerCount, 2)
+        XCTAssertEqual(storage.retentionDays, SteadConfig.Logs.retentionDays)
+        XCTAssertEqual(storage.maxTotalBytes, Int64(SteadConfig.Logs.maxTotalMB) * 1024 * 1024)
+        XCTAssertEqual(storage.totalBytes, Int64("old\n".utf8.count * 100 + "new\n".utf8.count * 100))
+
+        // Срок хранения 7 дней: старый сеанс удаляется, свежий остаётся.
+        let pruned = try store.prune()
+        XCTAssertEqual(pruned.deletedSessions, 1)
+        XCTAssertEqual(pruned.sessionCount, 1)
+        XCTAssertEqual(pruned.totalBytes, Int64("new\n".utf8.count * 100))
+        XCTAssertFalse(try store.sessions(containerID: oldID).sessions.contains { $0.id == 1 })
+        XCTAssertEqual(try store.sessions(containerID: newID).sessions.map(\.id), [2])
+
+        // Новые настройки сохраняются в data.img и применяются сразу.
+        let updated = try store.updateSettings(retentionDays: 30, maxTotalBytes: 1)
+        XCTAssertEqual(updated.retentionDays, 30)
+        XCTAssertEqual(updated.maxTotalBytes, 1)
+        XCTAssertEqual(updated.sessionCount, 0)
+        XCTAssertEqual(updated.deletedSessions, 1)
+        XCTAssertGreaterThan(updated.freedBytes ?? 0, 0)
+        XCTAssertEqual(try LocalLogStore(disk: disk).storage().retentionDays, 30)
+        XCTAssertEqual(try LocalLogStore(disk: disk).storage().maxTotalBytes, 1)
+    }
 }

@@ -353,6 +353,24 @@ final class EngineStatusTests: XCTestCase {
         XCTAssertFalse(status.isBusy)
     }
 
+    func testFirstRunIsMarkedAsSetupNotRegularStart() {
+        var status = EngineStatus(phase: .booting)
+        XCTAssertTrue(status.isFirstRunSetup)
+        XCTAssertEqual(status.title, "Первичная настройка")
+        XCTAssertFalse(status.title.contains("Запускаю"))
+
+        status.phase = .savingGolden
+        XCTAssertTrue(status.isFirstRunSetup)
+        XCTAssertEqual(status.title, "Готовлю быстрый запуск")
+
+        status.phase = .restoring
+        XCTAssertFalse(status.isFirstRunSetup)
+        XCTAssertEqual(status.title, "Запускаю ядро")
+
+        status.phase = .idle
+        XCTAssertFalse(status.isFirstRunSetup)
+    }
+
     func testMonitorPortIsNextAfterDocker() {
         XCTAssertEqual(EngineStatus.defaultMonitorPort, EngineStatus.defaultDockerPort + 1)
     }
