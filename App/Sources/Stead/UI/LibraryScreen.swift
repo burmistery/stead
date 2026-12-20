@@ -708,7 +708,7 @@ struct LibraryScreen: View {
                     .padding(.vertical, 2)
                 }
                 .padding(.top, 16)
-                .blocksPageSwipe(in: "mainPager")
+                .pageSwipeBlockMarker(id: "library.categories")
             }
 
             let hub = displayedHub

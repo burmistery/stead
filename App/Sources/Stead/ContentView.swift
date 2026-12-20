@@ -98,6 +98,7 @@ struct MainTabs: View {
     @State private var jumpProgress: CGFloat = 0
     @State private var jumpTask: Task<Void, Never>?
     @StateObject private var dragLock = PageSwipeDragLock.shared
+    private let blockStore = PageSwipeBlockStore.shared
 
     private let pages: [SteadTab] = SteadTab.allCases
     private let pagerSpace = "mainPager"
@@ -195,20 +196,24 @@ struct MainTabs: View {
 
     /// Точка касания попала в блок с собственным горизонтальным свайпом
     /// (например, категории «Библиотеки») — страницу вкладок не тянем.
-    private func isInBlockedSwipeArea(_ point: CGPoint) -> Bool {
-        blockedSwipeRects.contains { $0.contains(point) }
+    /// Рамки внутри NavigationStack не доходят до пейджера как preference,
+    /// поэтому такие блоки регистрируются в общем хранилище в window-координатах.
+    private func isInBlockedSwipeArea(_ point: CGPoint, pagerOrigin: CGPoint) -> Bool {
+        if blockedSwipeRects.contains(where: { $0.contains(point) }) { return true }
+        let global = CGPoint(x: point.x + pagerOrigin.x, y: point.y + pagerOrigin.y)
+        return blockStore.blocks.values.contains { $0.contains(global) }
     }
 
     /// Свайп по области экрана двигает все окна за пальцем (крайние — с
     /// оттяжкой) и после отпускания доводит до соседней вкладки. Свайп от
     /// левого края не перехватываем — это системный возврат из вложенного
     /// экрана.
-    private func pageDrag(width: CGFloat) -> some Gesture {
+    private func pageDrag(width: CGFloat, pagerOrigin: CGPoint) -> some Gesture {
         DragGesture(minimumDistance: 18, coordinateSpace: .named(pagerSpace))
             .onChanged { value in
                 guard canSwipePages else { return }
                 guard value.startLocation.x > 28 else { return }
-                guard !isInBlockedSwipeArea(value.startLocation) else { return }
+                guard !isInBlockedSwipeArea(value.startLocation, pagerOrigin: pagerOrigin) else { return }
                 let dx = value.translation.width
                 let dy = value.translation.height
                 guard abs(dx) > abs(dy) * 1.25 else { return }
@@ -225,7 +230,7 @@ struct MainTabs: View {
                     dragTranslation = 0
                     return
                 }
-                guard !isInBlockedSwipeArea(value.startLocation) else {
+                guard !isInBlockedSwipeArea(value.startLocation, pagerOrigin: pagerOrigin) else {
                     dragTranslation = 0
                     return
                 }
@@ -258,33 +263,50 @@ struct MainTabs: View {
         ZStack(alignment: .bottom) {
             GeometryReader { geometry in
                 let width = max(geometry.size.width, 1)
+                let pagerOrigin = geometry.frame(in: .global).origin
                 ZStack {
-                    AppsScreen(tab: animatedTab, resetToken: resetToken)
-                        .frame(width: width, height: geometry.size.height)
-                        .offset(x: pageOffset(for: .apps, width: width))
-                        .allowsHitTesting(tab == .apps)
-                        .accessibilityHidden(tab != .apps)
-                    LibraryScreen(tab: animatedTab, resetToken: resetToken)
-                        .frame(width: width, height: geometry.size.height)
-                        .offset(x: pageOffset(for: .library, width: width))
-                        .allowsHitTesting(tab == .library)
-                        .accessibilityHidden(tab != .library)
-                    StorageTabScreen(isActive: tab == .storage, resetToken: resetToken)
-                        .frame(width: width, height: geometry.size.height)
-                        .offset(x: pageOffset(for: .storage, width: width))
-                        .allowsHitTesting(tab == .storage)
-                        .accessibilityHidden(tab != .storage)
-                    SettingsScreen(resetToken: resetToken)
-                        .frame(width: width, height: geometry.size.height)
-                        .offset(x: pageOffset(for: .settings, width: width))
-                        .allowsHitTesting(tab == .settings)
-                        .accessibilityHidden(tab != .settings)
+                    PagerPageSlot(
+                        token: "apps-\(resetToken)-\(tab == .apps)",
+                        content: AppsScreen(tab: animatedTab, resetToken: resetToken)
+                    )
+                    .equatable()
+                    .frame(width: width, height: geometry.size.height)
+                    .offset(x: pageOffset(for: .apps, width: width))
+                    .allowsHitTesting(tab == .apps)
+                    .accessibilityHidden(tab != .apps)
+                    PagerPageSlot(
+                        token: "library-\(resetToken)-\(tab == .library)",
+                        content: LibraryScreen(tab: animatedTab, resetToken: resetToken)
+                    )
+                    .equatable()
+                    .frame(width: width, height: geometry.size.height)
+                    .offset(x: pageOffset(for: .library, width: width))
+                    .allowsHitTesting(tab == .library)
+                    .accessibilityHidden(tab != .library)
+                    PagerPageSlot(
+                        token: "storage-\(resetToken)-\(tab == .storage)",
+                        content: StorageTabScreen(isActive: tab == .storage, resetToken: resetToken)
+                    )
+                    .equatable()
+                    .frame(width: width, height: geometry.size.height)
+                    .offset(x: pageOffset(for: .storage, width: width))
+                    .allowsHitTesting(tab == .storage)
+                    .accessibilityHidden(tab != .storage)
+                    PagerPageSlot(
+                        token: "settings-\(resetToken)-\(tab == .settings)",
+                        content: SettingsScreen(resetToken: resetToken)
+                    )
+                    .equatable()
+                    .frame(width: width, height: geometry.size.height)
+                    .offset(x: pageOffset(for: .settings, width: width))
+                    .allowsHitTesting(tab == .settings)
+                    .accessibilityHidden(tab != .settings)
                 }
                 .frame(width: width, height: geometry.size.height, alignment: .topLeading)
                 .clipped()
                 .contentShape(Rectangle())
                 .coordinateSpace(name: pagerSpace)
-                .simultaneousGesture(pageDrag(width: width))
+                .simultaneousGesture(pageDrag(width: width, pagerOrigin: pagerOrigin))
                 .onPreferenceChange(PageSwipeBlockedRectsKey.self) { rects in
                     if blockedSwipeRects != rects { blockedSwipeRects = rects }
                 }
@@ -312,6 +334,54 @@ struct MainTabs: View {
                 .ignoresSafeArea(.container, edges: .bottom)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+        }
+    }
+}
+
+/// Слот вкладки в пейджере: при изменениях только смещения (свайп,
+/// анимация) Equatable-обёртка не пересчитывает тяжёлое тело экрана —
+/// иначе четыре вкладки перерисовываются на каждом кадре жеста и свайп
+/// идёт рывками. Тело слота обновляется при смене вкладки/сбросе пути.
+private struct PagerPageSlot<Content: View>: View, Equatable {
+    let token: String
+    let content: Content
+
+    nonisolated static func == (lhs: PagerPageSlot<Content>, rhs: PagerPageSlot<Content>) -> Bool {
+        lhs.token == rhs.token
+    }
+
+    var body: some View {
+        content
+    }
+}
+
+/// Общий реестр блоков с собственным горизонтальным свайпом, лежащих
+/// внутри NavigationStack (их preference не доходит до пейджера вкладок).
+@MainActor
+final class PageSwipeBlockStore {
+    static let shared = PageSwipeBlockStore()
+    var blocks: [String: CGRect] = [:]
+
+    func set(_ id: String, rect: CGRect) {
+        if blocks[id] != rect { blocks[id] = rect }
+    }
+
+    func remove(_ id: String) {
+        blocks.removeValue(forKey: id)
+    }
+}
+
+extension View {
+    /// Пометить блок внутри NavigationStack как обрабатывающий
+    /// горизонтальный свайп сам (рамка в window-координатах).
+    func pageSwipeBlockMarker(id: String) -> some View {
+        onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { rect in
+            PageSwipeBlockStore.shared.set(id, rect: rect)
+        }
+        .onDisappear {
+            PageSwipeBlockStore.shared.remove(id)
         }
     }
 }
