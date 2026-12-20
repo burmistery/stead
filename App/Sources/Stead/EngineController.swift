@@ -1057,6 +1057,9 @@ final class EngineController: ObservableObject {
     private let clock = ActiveTimeClock()
     /// Приложение уходило в фон при живом движке: таймауты ожидания замирают.
     private var backgroundSuspended = false
+    /// Фоновое задание iOS на время запуска ВМ, чтобы холодная загрузка и
+    /// съёмка golden успели завершиться, если владелец сразу свернул приложение.
+    private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     private var foregroundRefreshTask: Task<Void, Never>?
     private var containerLogsTask: Task<Void, Never>?
     private var containerLogsTarget: String?
@@ -3143,6 +3146,7 @@ final class EngineController: ObservableObject {
             await MainActor.run {
                 guard let self else { return }
                 self.busy = false
+                self.endBackgroundTaskIfNeeded()
                 self.status = result.status
                 self.readySeconds = result.readySeconds
                 self.refreshLog()
@@ -7138,11 +7142,43 @@ final class EngineController: ObservableObject {
         guard !backgroundSuspended else { return }
         foregroundRefreshTask?.cancel()
         foregroundRefreshTask = nil
-        if !wasOperationBusy {
-            log.info("app", "приложение в фоне — iOS приостановит ВМ и таймауты ожидания")
-        }
         backgroundSuspended = true
         clock.suspend()
+        let hasBackgroundTime = beginBackgroundTaskForEngineIfNeeded()
+        if !wasOperationBusy {
+            if hasBackgroundTime {
+                log.info("app", "приложение в фоне — завершаю запуск ВМ и съёмку golden в фоновом задании")
+            } else {
+                log.info("app", "приложение в фоне — iOS приостановит ВМ и таймауты ожидания")
+            }
+        }
+    }
+
+    /// Взять у iOS короткое фоновое время, пока идёт запуск движка (холодная
+    /// загрузка + съёмка раннего golden). Без него сворачивание приложения на
+    /// 10-й секунде загрузки замораживает гостя на раннем шлагбауме: golden не
+    /// снимается, а после возврата служебные hostfwd уже мертвы.
+    @discardableResult
+    private func beginBackgroundTaskForEngineIfNeeded() -> Bool {
+        guard backgroundTaskID == .invalid, busy else { return false }
+        let log = self.log
+        let taskID = UIApplication.shared.beginBackgroundTask(withName: "stead-engine-boot") { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                log.warn("app", "фоновое время на запуск ВМ истекло — iOS может приостановить съёмку golden")
+                self.endBackgroundTaskIfNeeded()
+            }
+        }
+        guard taskID != .invalid else { return false }
+        backgroundTaskID = taskID
+        return true
+    }
+
+    private func endBackgroundTaskIfNeeded() {
+        guard backgroundTaskID != .invalid else { return }
+        let taskID = backgroundTaskID
+        backgroundTaskID = .invalid
+        UIApplication.shared.endBackgroundTask(taskID)
     }
 
     func enterForeground() {
@@ -7153,7 +7189,17 @@ final class EngineController: ObservableObject {
         if backgroundSuspended {
             backgroundSuspended = false
             clock.resume()
+            endBackgroundTaskIfNeeded()
             log.info("engine", "приложение вернулось на экран — проверяю QMP и Docker API")
+            // Служебные пробросы (Docker API и контрольный канал) после паузы
+            // процесса мертвы. Восстанавливаем их сразу, ещё до ожидания
+            // окончания операции: иначе холодная загрузка, замороженная на
+            // раннем шлагбауме, не дожидается `ping` и не снимает golden.
+            if let instance = handle.current, QEMU.isAlive(instance) {
+                if busy || operationBusy {
+                    repairServiceForwardsAfterForeground(instance)
+                }
+            }
         }
         guard let instance = handle.current, QEMU.isAlive(instance) else { return }
         guard returnedFromBackground || status.isReady else { return }
@@ -7273,6 +7319,14 @@ final class EngineController: ObservableObject {
         }
         forwardedPorts.removeAll()
         forwardedBindAddresses.removeAll()
+        repairServiceForwardsAfterForeground(instance)
+    }
+
+    /// Пересоздать служебные пробросы Docker API и контрольного канала гостя.
+    /// Нужно и после обычного возврата из фона, и сразу при возврате во время
+    /// запуска ВМ: без рабочего контрольного порта холодная загрузка не видит
+    /// ранний шлагбаум и не снимает golden.
+    private func repairServiceForwardsAfterForeground(_ instance: OpaquePointer) {
         let hostDocker = Int(SteadConfig.Ports.hostDocker)
         let hostControl = Int(SteadConfig.Ports.hostControl)
         let guestDocker = Int(SteadConfig.Ports.guestDocker)
@@ -7348,6 +7402,7 @@ final class EngineController: ObservableObject {
             await MainActor.run {
                 guard let self else { return }
                 self.busy = false
+                self.endBackgroundTaskIfNeeded()
                 self.status = result.status
                 self.readySeconds = result.readySeconds
                 self.refreshLog()
