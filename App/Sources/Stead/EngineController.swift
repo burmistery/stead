@@ -5520,6 +5520,187 @@ final class EngineController: ObservableObject {
         return outcome
     }
 
+    /// Очистить данные приложения: удалить записываемый слой (rootfs)
+    /// и тома, которые не используются другими приложениями, затем
+    /// пересоздать контейнер из образа с прежними настройками. Приложение
+    /// остаётся остановленным; работает и при выключенном ядре (контейнер
+    /// убирается с дисков iPhone и пересоздастся при включении ядра), и при
+    /// готовом Docker. Общие тома других приложений не удаляются.
+    /// `nil` — успех, иначе текст ошибки.
+    @discardableResult
+    func clearContainerData(_ row: ContainerRow) async -> String? {
+        guard canLocalOperate else { return "Дождитесь завершения текущей операции" }
+        if busy { return "Дождитесь завершения запуска ядра и повторите" }
+        guard let localID = row.localID,
+              let original = localContainers.first(where: { $0.id == localID }) else {
+            return "очистить данные можно только у приложения, созданного в Stead"
+        }
+        let dockerReady = status.isReady && handle.current != nil
+        if !dockerReady, !localVolumeDiskAvailable {
+            return "Дождитесь остановки ядра и повторите"
+        }
+        let displayName = row.displayName
+        let dockerID = original.dockerID
+        let cachedMounts = dockerID.flatMap { containerDockerMounts[$0] } ?? []
+        let othersUsed = ContainerDataClear.usedByOthers(localContainers, excludingID: localID)
+        removePendingStart(for: row)
+        clearStartTracking(for: row.id)
+        containerReadinessByRowID.removeValue(forKey: row.id)
+        operationError = nil
+        operationBusy = true
+        operationStage = "очищаю данные приложения \(displayName)"
+        log.debug(
+            "контейнеры",
+            "очистка данных \(displayName): \(dockerReady ? "Docker" : "диски iPhone"), dockerID \(dockerID?.prefix(12) ?? "—")"
+        )
+        refreshLog()
+        let client = dockerClient
+        let store = localStore
+        let log = self.log
+        let result: (saved: LocalContainer?, error: String?)
+        if dockerReady {
+            result = await Task.detached(priority: .userInitiated) { [client] in
+                var failures: [String] = []
+                var inspected = cachedMounts
+                if let dockerID {
+                    if let info = try? await client.inspectContainer(id: dockerID) {
+                        inspected += ContainerVolumeMounts.mounts(from: info.mounts ?? [])
+                    }
+                    do {
+                        try await client.removeContainer(id: dockerID, force: true, volumes: false)
+                    } catch let error as DockerClientError {
+                        if case .unexpectedStatus(let code, _) = error, code == 404 {
+                            // Уже удалён — это не ошибка очистки.
+                        } else {
+                            return (nil, error.description)
+                        }
+                    } catch {
+                        return (nil, error.localizedDescription)
+                    }
+                }
+                let volumeNames = ContainerDataClear.volumesToRemove(
+                    local: original.mounts,
+                    inspected: inspected,
+                    usedByOthers: othersUsed
+                )
+                for name in volumeNames {
+                    do {
+                        try await client.removeVolume(name: name, force: false)
+                    } catch let error as DockerClientError {
+                        if case .unexpectedStatus(let code, _) = error, code == 404 || code == 409 {
+                            // 404 — тома уже нет, 409 — том занят другим приложением.
+                            continue
+                        }
+                        failures.append("том \(name): \(error.description)")
+                    } catch {
+                        failures.append("том \(name): \(error.localizedDescription)")
+                    }
+                }
+                var saved = original
+                saved.dockerID = nil
+                saved.state = .pending
+                saved.error = nil
+                do {
+                    try Self.updateContainer(saved, in: store)
+                } catch {
+                    return (nil, "запись приложения не сохранилась: \(error)")
+                }
+                return (saved, failures.isEmpty ? nil : failures.joined(separator: "; "))
+            }.value
+        } else {
+            var refCounts: [String: Int] = [:]
+            for container in localContainers where container.id != localID {
+                var seen = Set<String>()
+                for mount in container.mounts where !mount.volumeName.isEmpty {
+                    guard seen.insert(mount.volumeName).inserted else { continue }
+                    refCounts[mount.volumeName, default: 0] += 1
+                }
+            }
+            let volumeNames = ContainerDataClear.volumesToRemove(
+                local: original.mounts,
+                inspected: cachedMounts,
+                usedByOthers: []
+            )
+            let imagesDisk = paths.imagesDisk
+            let dataDisk = paths.dataDisk
+            let layout = localStore.layout
+            let pendingImages = ((try? localStore.pendingDeletes()) ?? PendingDeletes()).imageReferences
+            let logRef = log
+            result = await Task.detached(priority: .userInitiated) {
+                var failures: [String] = []
+                if let dockerID {
+                    let removal = EngineController.removeContainersOffline(
+                        dockerIDs: [dockerID],
+                        volumeNames: [],
+                        refCounts: refCounts,
+                        removeVolumes: false,
+                        imagesDisk: imagesDisk,
+                        dataDisk: dataDisk,
+                        layout: layout,
+                        pendingImageRemovals: pendingImages,
+                        log: { message in logRef.info("образы", message) }
+                    )
+                    if removal.failedIDs.contains(dockerID) {
+                        return (nil, removal.failures.joined(separator: "; "))
+                    }
+                    failures += removal.failures
+                }
+                if !volumeNames.isEmpty {
+                    let volumes = EngineController.removeContainersOffline(
+                        dockerIDs: [],
+                        volumeNames: volumeNames,
+                        refCounts: refCounts,
+                        removeVolumes: true,
+                        imagesDisk: imagesDisk,
+                        dataDisk: dataDisk,
+                        layout: layout,
+                        pendingImageRemovals: pendingImages,
+                        log: { message in logRef.info("образы", message) }
+                    )
+                    failures += volumes.failures
+                }
+                var saved = original
+                saved.dockerID = nil
+                saved.state = .pending
+                saved.error = nil
+                do {
+                    try Self.updateContainer(saved, in: store)
+                } catch {
+                    return (nil, "запись приложения не сохранилась: \(error)")
+                }
+                return (saved, failures.isEmpty ? nil : failures.joined(separator: "; "))
+            }.value
+        }
+        operationBusy = false
+        operationStage = ""
+        if let dockerID {
+            containerDockerMounts.removeValue(forKey: dockerID)
+            removeCachedDockerContainers([dockerID])
+            dockerContainers.removeAll { $0.id == dockerID }
+        }
+        guard result.saved != nil else {
+            let message = result.error ?? "не удалось очистить данные приложения"
+            operationError = message
+            log.error("контейнеры", "данные приложения \(displayName) не очищены: \(message)")
+            refreshLog()
+            return message
+        }
+        loadLocalState()
+        if let error = result.error {
+            operationError = error
+            log.error("контейнеры", "данные приложения \(displayName) очищены не полностью: \(error)")
+            refreshLog()
+            return error
+        }
+        operationError = nil
+        log.debug("контейнеры", "данные приложения \(displayName) очищены; контейнер пересоздаётся из образа")
+        refreshLog()
+        if status.isReady, handle.current != nil {
+            syncWithDocker(reason: "после очистки данных", onlyContainerID: localID)
+        }
+        return nil
+    }
+
     /// Удалить контейнер: локальную запись и/или контейнер Docker. При
     /// выключенной ВМ запись и контейнер убираются сразу силами iPhone
     /// (containerd на `images.img` и каталог контейнера на `data.img`), без
