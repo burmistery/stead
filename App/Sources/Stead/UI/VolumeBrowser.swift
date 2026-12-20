@@ -11,27 +11,14 @@ private func volumeErrorText(_ error: Error) -> String {
     (error as? DockerClientError)?.description ?? error.localizedDescription
 }
 
-@MainActor
-private func volumeDisplayName(_ controller: EngineController, dockerName: String) -> String {
-    if let volume = controller.volumes.first(where: { $0.name == dockerName }) {
-        return volumeDisplayName(volume)
-    }
-    return dockerName
-}
-
-private func volumeDisplayName(_ volume: DockerVolume) -> String {
-    if let label = volume.labels["stead.name"], !label.isEmpty { return label }
-    return volume.name
-}
-
-/// Отображаемое имя тома для других экранов (пока без хелпера движка).
+/// Отображаемое имя тома для других экранов.
 func volumeDisplayTitle(_ volume: DockerVolume) -> String {
-    volumeDisplayName(volume)
+    VolumeNames.displayName(for: volume)
 }
 
 @MainActor
 func volumeDisplayTitle(forDockerName name: String, controller: EngineController) -> String {
-    volumeDisplayName(controller, dockerName: name)
+    controller.volumeDisplayName(forDockerName: name)
 }
 
 private func joinVolumePath(_ name: String, in directory: String) -> String {
@@ -87,7 +74,7 @@ struct VolumesScreen: View {
 
     private var volumes: [DockerVolume] {
         controller.volumes.sorted { lhs, rhs in
-            volumeDisplayName(lhs).localizedCaseInsensitiveCompare(volumeDisplayName(rhs)) == .orderedAscending
+            controller.volumeDisplayName(for: lhs).localizedCaseInsensitiveCompare(controller.volumeDisplayName(for: rhs)) == .orderedAscending
         }
     }
 
@@ -171,7 +158,7 @@ struct VolumesScreen: View {
             }
         }
         .confirmationDialog(
-            loc("Удалить том «%@»?", pendingDelete.map(volumeDisplayName) ?? ""),
+            loc("Удалить том «%@»?", pendingDelete.map { controller.volumeDisplayName(for: $0) } ?? ""),
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
             titleVisibility: .visible
         ) {
@@ -184,7 +171,7 @@ struct VolumesScreen: View {
 
     @ViewBuilder
     private func volumeTile(_ volume: DockerVolume) -> some View {
-        let title = volumeDisplayName(volume)
+        let title = controller.volumeDisplayName(for: volume)
         VStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(GlyphTint.orange.gradient)
@@ -350,7 +337,7 @@ struct VolumeFilesScreen: View {
         var id: String { url.path }
     }
 
-    private var displayVolume: String { volumeDisplayName(controller, dockerName: volume) }
+    private var displayVolume: String { controller.volumeDisplayName(forDockerName: volume) }
 
     private var entries: [DockerVolumeFileEntry] {
         (listing?.entries ?? []).sorted { lhs, rhs in
