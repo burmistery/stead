@@ -3,8 +3,8 @@ import SteadCore
 import DockerAPIKit
 
 // Обслуживание и диагностика ядра: системная информация, занятое место,
-// журналы, отчёт об ошибке (zip + нативное «Поделиться»), пересоздание снимка
-// ядра, сброс и расширение диска данных.
+// журналы, отчёт об ошибке (zip + нативное «Поделиться»), расширение диска
+// данных. Перезапуск/сброс ядра убраны, пересоздание снимка — в параметрах Docker.
 
 struct DiagnosticsScreen: View {
     @EnvironmentObject private var controller: EngineController
@@ -14,8 +14,6 @@ struct DiagnosticsScreen: View {
     @State private var retentionDays = 14
     @State private var maxTotalGB = 0
     @State private var logBusy = false
-    @State private var confirmReset = false
-    @State private var confirmSnapshot = false
     @State private var showExtend = false
     @State private var actionNote: String?
     @State private var actionError: String?
@@ -66,7 +64,6 @@ struct DiagnosticsScreen: View {
                 diskSection
                 logsSection
                 reportSection
-                maintenanceSection
 
                 if !engineReady {
                     Text("Ядро недоступно — часть разделов пока не работает")
@@ -95,18 +92,6 @@ struct DiagnosticsScreen: View {
             await controller.loadSystemInfo()
             await controller.loadDiskUsage()
             await loadLogs()
-        }
-        .confirmationDialog("Пересоздать снимок ядра?", isPresented: $confirmSnapshot, titleVisibility: .visible) {
-            Button("Пересоздать", role: .destructive) { runSnapshot() }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Ядро остановится, текущий снимок будет удалён и собран заново. Приложения и данные сохранятся.")
-        }
-        .confirmationDialog("Сбросить ядро?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Сбросить", role: .destructive) { runReset() }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Ядро остановится и запустится заново с чистым снимком. Приложения и данные сохранятся.")
         }
         .confirmationDialog("Увеличить диск данных?", isPresented: $showExtend, titleVisibility: .visible) {
             ForEach(extendChoices, id: \.self) { size in
@@ -377,90 +362,7 @@ struct DiagnosticsScreen: View {
         }
     }
 
-    // MARK: Обслуживание ядра
-
-    private var maintenanceSection: some View {
-        Group {
-            PlainSectionLabel(text: "Ядро")
-            VStack(spacing: 0) {
-                Button {
-                    actionError = nil
-                    Task {
-                        if let error = await controller.restartEngine(), !error.isEmpty {
-                            actionError = error
-                        } else {
-                            actionNote = "Ядро перезапущено"
-                        }
-                    }
-                } label: {
-                    actionRow(
-                        title: "Перезапустить ядро",
-                        glyph: Glyph.refresh.systemName,
-                        tint: SteadColors.blue,
-                        subtitle: nil,
-                        busy: controller.status.isBusy || controller.engineResetActive
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(controller.status.isBusy || controller.operationBusy || controller.engineResetActive)
-                ListDivider()
-                Button {
-                    confirmSnapshot = true
-                } label: {
-                    actionRow(
-                        title: "Пересоздать снимок ядра",
-                        glyph: "camera.metering.unknown",
-                        tint: SteadColors.orange,
-                        subtitle: nil,
-                        busy: controller.engineResetActive
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(controller.engineResetActive || controller.operationBusy)
-                ListDivider()
-                Button(role: .destructive) {
-                    confirmReset = true
-                } label: {
-                    actionRow(
-                        title: "Сбросить ядро",
-                        glyph: Glyph.trash.systemName,
-                        tint: SteadColors.red,
-                        subtitle: nil,
-                        busy: controller.engineResetActive
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(controller.engineResetActive || controller.operationBusy)
-            }
-            .steadCard()
-        }
-    }
-
     // MARK: Действия
-
-    private func runSnapshot() {
-        actionError = nil
-        actionNote = nil
-        Task {
-            if let error = await controller.recreateGoldenSnapshot(), !error.isEmpty {
-                actionError = error
-            } else {
-                actionNote = "Снимок ядра пересоздан"
-            }
-        }
-    }
-
-    private func runReset() {
-        actionError = nil
-        actionNote = nil
-        Task {
-            if let error = await controller.resetEngine(), !error.isEmpty {
-                actionError = error
-            } else {
-                actionNote = "Ядро сброшено"
-            }
-        }
-    }
 
     private func runExtend(_ size: Int) {
         actionError = nil

@@ -57,6 +57,8 @@
 "Гость" = "Guest";
 "Готовлю снимок ядра" = "Preparing engine snapshot";
 "Готово" = "Done";
+"готов · %@" = "ready · %@";
+"готов · %@ · %@" = "ready · %@ · %@";
 "Группа" = "Group";
 "Группа и приложения в ней будут остановлены и удалены. Образы и данные в томах останутся." = "The group and its apps will be stopped and deleted. Images and data in volumes will remain.";
 "Группа удалена" = "Group deleted";
@@ -187,6 +189,7 @@
 "Не удалось создать копию" = "Could not create copy";
 "Не хватило памяти: системе не удалось запустить виртуальную машину. Закройте другие приложения и попробуйте снова." = "Not enough memory: the system could not start the virtual machine. Close other apps and try again.";
 "Нет" = "No";
+"нет снимка" = "no snapshot";
 "Нет подключения к интернету" = "No internet connection";
 "Нет установленных образов" = "No installed images";
 "Ничего не найдено" = "Nothing found";
@@ -298,6 +301,7 @@
 "Приложение убрано из группы" = "App removed from group";
 "Приложение удалено" = "App deleted";
 "Приложения" = "Apps";
+"Приложения и данные сохранятся" = "Apps and data will be kept";
 "Приложения, созданные из образа, останутся. Образ можно скачать заново." = "Apps created from the image will remain. The image can be downloaded again.";
 "Приложения, созданные из образов, останутся. Образы можно скачать заново." = "Apps created from the images will remain. Images can be downloaded again.";
 "Выбрать тег из списка" = "Choose a tag from the list";
@@ -351,6 +355,7 @@
 "Скрыть" = "Hide";
 "Слоёв" = "Layers";
 "Снимок" = "Snapshot";
+"Снимок ядра" = "Engine snapshot";
 "Снимок ядра пересоздан" = "Engine snapshot recreated";
 "Снять выбор" = "Deselect all";
 "Собираю образ…" = "Building image…";
@@ -366,7 +371,9 @@
 "Создать приложение" = "Create app";
 "Создать приложение из образа" = "Create app from image";
 "Создаётся…" = "Creating…";
+"создаётся…" = "creating…";
 "Сохранено" = "Saved";
+"Состояние" = "State";
 "Сохранить" = "Save";
 "Сохранить настройки журналов" = "Save log settings";
 "Среди установленных ничего не найдено" = "Nothing found among installed";

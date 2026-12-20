@@ -2,14 +2,16 @@ import SwiftUI
 import SteadCore
 
 // Экран «Docker» (макет `s-enginesettings`): состояние с индикатором,
-// включение/перезапуск, журнал, ресурсы и версия с гостевой системой.
+// включение/остановка, журнал, снимок ядра, ресурсы и версия с гостевой системой.
 // Слово «выключено» не пишем — состояние показывает индикатор.
 
 struct EngineSettingsScreen: View {
     @EnvironmentObject private var controller: EngineController
     @Binding var path: [AppRoute]
-    @State private var restartBusy = false
     @State private var actionNote: String?
+    @State private var snapshotReady = false
+    @State private var snapshotBytes: Int64 = 0
+    @State private var snapshotDate: Date?
 
     var body: some View {
         ScrollView {
@@ -68,6 +70,8 @@ struct EngineSettingsScreen: View {
                 }
                 .steadCard()
 
+                snapshotSection
+
                 Text("Stead \(AppInfo.version) · \(AppInfo.guestOS)")
                     .font(SteadFont.small)
                     .foregroundStyle(SteadColors.label3)
@@ -82,9 +86,115 @@ struct EngineSettingsScreen: View {
         .navigationTitle("Docker")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { refreshSnapshotText() }
+        .onChange(of: controller.status.phase) { _, _ in refreshSnapshotText() }
+        .onChange(of: controller.engineResetActive) { _, _ in refreshSnapshotText() }
     }
 
-    private func refreshSnapshotText() {}
+    /// Блок «Снимок ядра» (макет `s-enginesettings`): состояние снимка и
+    /// пересоздание. Приложения, образы и данные при этом сохраняются.
+    private var snapshotSection: some View {
+        Group {
+            PlainSectionLabel(text: "Снимок ядра")
+            VStack(spacing: 0) {
+                KeyValueRow(key: "Состояние", value: snapshotStateText)
+                ListDivider()
+                Button {
+                    recreateSnapshot()
+                } label: {
+                    HStack(spacing: 8) {
+                        if controller.engineResetActive {
+                            ProgressView().controlSize(.small)
+                        }
+                        Text("Пересоздать")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(snapshotActionDisabled ? SteadColors.label3 : SteadColors.blue)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(snapshotActionDisabled)
+                .accessibilityLabel("Пересоздать снимок ядра")
+            }
+            .steadCard()
+
+            Text("Приложения и данные сохранятся")
+                .font(SteadFont.small)
+                .foregroundStyle(SteadColors.label3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 8)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    /// Снимок сейчас готовится: пересоздание или фоновое снятие при первом
+    /// запуске (когда снимка ещё нет или он не подходит).
+    private var snapshotBusy: Bool {
+        controller.engineResetActive || controller.isPreparingFirstRun
+    }
+
+    private var snapshotActionDisabled: Bool {
+        controller.engineResetActive || controller.operationBusy || controller.status.isBusy
+    }
+
+    private var snapshotStateText: String {
+        if snapshotBusy { return loc("создаётся…") }
+        guard snapshotReady else { return loc("нет снимка") }
+        let size = SteadFormat.bytes(snapshotBytes)
+        if let snapshotDate {
+            return loc("готов · %@ · %@", size, snapshotDate.formatted(.dateTime.day().month(.abbreviated)))
+        }
+        return loc("готов · %@", size)
+    }
+
+    private func recreateSnapshot() {
+        actionNote = nil
+        Haptics.tap()
+        Task { @MainActor in
+            let error = await controller.recreateGoldenSnapshot()
+            refreshSnapshotText()
+            if let error, !error.isEmpty {
+                actionNote = error
+            } else {
+                actionNote = "Снимок ядра пересоздан"
+            }
+        }
+    }
+
+    /// Состояние снимка читаем из каталога golden: наличие файлов, суммарный
+    /// размер и дату изменения. Так UI показывает реальный снимок, а не
+    /// состояние движка (снимок может быть готов и при выключенном Docker).
+    private func refreshSnapshotText() {
+        let fm = FileManager.default
+        let dir = controller.paths.goldenDir
+        var isDirectory: ObjCBool = false
+        guard fm.fileExists(atPath: dir.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            snapshotReady = false
+            snapshotBytes = 0
+            snapshotDate = nil
+            return
+        }
+        let files = (try? fm.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        guard !files.isEmpty else {
+            snapshotReady = false
+            snapshotBytes = 0
+            snapshotDate = nil
+            return
+        }
+        let total = files.reduce(Int64(0)) { sum, url in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            return sum + Int64(size)
+        }
+        snapshotReady = true
+        snapshotBytes = total
+        snapshotDate = (try? fm.attributesOfItem(atPath: dir.path)[.modificationDate]) as? Date
+    }
 
     private var statusDot: StatusDot.State {
         switch controller.status.indicator {
@@ -186,25 +296,7 @@ struct EngineSettingsScreen: View {
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SecondaryButtonStyle())
-                    .disabled(restartBusy || controller.status.isBusy || !controller.canToggleVM)
-
-                    Button {
-                        restart()
-                    } label: {
-                        HStack(spacing: 6) {
-                            if restartBusy {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Image(systemName: Glyph.refresh.systemName)
-                                    .font(.system(size: 13, weight: .semibold))
-                            }
-                            Text("Перезапустить")
-                                .font(.system(size: 14, weight: .semibold))
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .disabled(restartBusy || controller.status.isBusy || !controller.canToggleVM)
+                    .disabled(controller.status.isBusy || !controller.canToggleVM)
 
                     Button {
                         path.append(.engineLog)
@@ -225,20 +317,6 @@ struct EngineSettingsScreen: View {
         .padding(16)
         .steadCard()
         .padding(.top, 12)
-    }
-
-    private func restart() {
-        restartBusy = true
-        actionNote = nil
-        Task { @MainActor in
-            let error = await controller.restartEngine()
-            restartBusy = false
-            if let error, !error.isEmpty {
-                actionNote = error
-            } else {
-                actionNote = "Ядро перезапущено"
-            }
-        }
     }
 
     private var plannedMemoryText: String {
