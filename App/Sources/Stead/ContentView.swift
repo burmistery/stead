@@ -92,6 +92,11 @@ struct MainTabs: View {
     @State private var dragTranslation: CGFloat = 0
     @State private var blockedSwipeRects: [CGRect] = []
     @State private var rootSwipeAllowed: [SteadTab: Bool] = [:]
+    @State private var jumpFrom: SteadTab?
+    @State private var jumpTo: SteadTab?
+    @State private var jumpDirection: CGFloat = 0
+    @State private var jumpProgress: CGFloat = 0
+    @State private var jumpTask: Task<Void, Never>?
     @StateObject private var dragLock = PageSwipeDragLock.shared
 
     private let pages: [SteadTab] = SteadTab.allCases
@@ -102,6 +107,7 @@ struct MainTabs: View {
     /// идёт перетаскивание приложения в группу.
     private var canSwipePages: Bool {
         (rootSwipeAllowed[tab] ?? false) && !dragLock.isDraggingItem
+            && jumpFrom == nil && jumpTo == nil
     }
 
     private var animatedTab: Binding<SteadTab> {
@@ -113,8 +119,23 @@ struct MainTabs: View {
                 // и поиск во всех вкладках, а смену вкладки показываем
                 // анимацией сдвига.
                 if newValue != tab {
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+                    let old = tab
+                    let oldIndex = pageIndex(old)
+                    let newIndex = pageIndex(newValue)
+                    if abs(newIndex - oldIndex) > 1 {
+                        // Переход кнопкой через несколько вкладок: не
+                        // пролистываем промежуточные экраны, а показываем
+                        // только старую и новую страницы, как соседние.
                         tab = newValue
+                        startJump(
+                            from: old,
+                            to: newValue,
+                            direction: newIndex > oldIndex ? 1 : -1
+                        )
+                    } else {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+                            tab = newValue
+                        }
                     }
                 }
                 resetToken &+= 1
@@ -122,12 +143,54 @@ struct MainTabs: View {
         )
     }
 
+    private func startJump(from old: SteadTab, to new: SteadTab, direction: CGFloat) {
+        jumpTask?.cancel()
+        withTransaction(Transaction(animation: nil)) {
+            jumpFrom = old
+            jumpTo = new
+            jumpDirection = direction
+            jumpProgress = 0
+        }
+        let from = old
+        let to = new
+        jumpTask = Task { @MainActor in
+            // Даём SwiftUI зафиксировать стартовые позиции (старая страница
+            // в центре, новая — ровно за краем), затем сдвигаем обе на один
+            // экран, как при переходе к соседней вкладке.
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+                jumpProgress = 1
+            }
+            try? await Task.sleep(nanoseconds: 520_000_000)
+            guard !Task.isCancelled else { return }
+            guard jumpFrom == from, jumpTo == to else { return }
+            withTransaction(Transaction(animation: nil)) {
+                jumpFrom = nil
+                jumpTo = nil
+                jumpDirection = 0
+                jumpProgress = 0
+            }
+        }
+    }
+
     private func pageIndex(_ page: SteadTab) -> CGFloat {
         CGFloat(pages.firstIndex(of: page) ?? 0)
     }
 
     private func pageOffset(for page: SteadTab, width: CGFloat) -> CGFloat {
-        (pageIndex(page) - pageIndex(tab)) * width + dragTranslation
+        if let from = jumpFrom, let to = jumpTo {
+            if page == to {
+                return jumpDirection * width * (1 - jumpProgress)
+            }
+            if page == from {
+                return -jumpDirection * width * jumpProgress
+            }
+            // Промежуточные вкладки уходят за экран в сторону движения и
+            // в кадр не попадают.
+            return jumpDirection * width * 2
+        }
+        return (pageIndex(page) - pageIndex(tab)) * width + dragTranslation
     }
 
     /// Точка касания попала в блок с собственным горизонтальным свайпом
