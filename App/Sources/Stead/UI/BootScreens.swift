@@ -17,12 +17,23 @@ struct BootView: View {
     }
 
     private var restoring: Bool { controller.status.phase == .restoring }
+    private var firstRun: Bool { controller.status.isFirstRunSetup }
+
+    private var pageTitle: String {
+        if firstRun { return loc(controller.status.title) }
+        return loc(restoring ? "Восстанавливаю ядро" : "Запускаю ядро")
+    }
+
+    private var pageSubtitle: String {
+        if firstRun { return loc("Однократная системная подготовка") }
+        return loc(restoring ? "Из сохранённого снимка" : "Обычно это занимает пару секунд")
+    }
 
     private var steps: [Step] {
         [
             Step(title: "Проверил окружение", matches: { $0 != .preparing && $0 != .idle }),
-            Step(title: "Запустил систему", matches: { $0 == .waitingDocker || $0 == .booting || $0 == .savingGolden }),
-            Step(title: restoring ? "Восстанавливаю ядро" : "Запускаю ядро", matches: { $0 == .waitingDocker || $0 == .savingGolden }),
+            Step(title: firstRun ? "Подготовка системы" : "Запустил систему", matches: { $0 == .waitingDocker || $0 == .booting || $0 == .savingGolden }),
+            Step(title: firstRun ? "Готовлю систему" : (restoring ? "Восстанавливаю ядро" : "Запускаю ядро"), matches: { $0 == .waitingDocker || $0 == .savingGolden }),
             Step(title: "Проверяю готовность", matches: { _ in false })
         ]
     }
@@ -44,12 +55,13 @@ struct BootView: View {
             GlyphTile(glyph: .box, tint: .blue, size: .lg)
                 .scaleEffect(1.25)
                 .padding(.bottom, 18)
-            Text(restoring ? "Восстанавливаю ядро" : "Запускаю ядро")
+            Text(pageTitle)
                 .font(SteadFont.headline)
                 .foregroundStyle(SteadColors.label)
-            Text(restoring ? "Из сохранённого снимка" : "Обычно это занимает пару секунд")
+            Text(pageSubtitle)
                 .font(SteadFont.sub)
                 .foregroundStyle(SteadColors.label2)
+                .multilineTextAlignment(.center)
                 .padding(.top, 8)
                 .padding(.bottom, 20)
 
@@ -59,12 +71,12 @@ struct BootView: View {
                     HStack(spacing: 12) {
                         stepMark(done: index < current && !(index == 0 && controller.status.phase == .preparing) || isDone(index: index, current: current, phase: controller.status.phase))
                             .frame(width: 22, height: 22)
-                        Text(step.title)
+                        Text(loc(step.title))
                             .font(SteadFont.body)
                             .foregroundStyle(index <= current ? SteadColors.label : SteadColors.label2)
                         Spacer()
                         if index <= current, controller.status.phase == .savingGolden, index == 3 {
-                            Text("Готовлю снимок ядра")
+                            Text(loc("Готовлю системный снимок"))
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(SteadColors.label2)
                         }
@@ -79,10 +91,13 @@ struct BootView: View {
             }
             .steadCard()
 
-            Text("Первый запуск дольше обычного")
-                .font(.system(size: 12))
-                .foregroundStyle(SteadColors.label2)
-                .padding(.top, 14)
+            if firstRun {
+                Text(loc("Приложения пока нельзя запускать. После подготовки ядро останется выключенным — включите его кнопкой «Включить ядро»."))
+                    .font(.system(size: 12))
+                    .foregroundStyle(SteadColors.label2)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 14)
+            }
 
             Button("Показать журнал") {
                 showLog = true

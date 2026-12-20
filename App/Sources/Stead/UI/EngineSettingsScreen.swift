@@ -4,7 +4,7 @@ import DockerAPIKit
 
 // Окно «Ядро» (макет `s-enginesettings`): состояние с индикатором,
 // включение/остановка, ресурсы с занятым местом и расширением диска,
-// журнал с настройками хранения, система и снимок ядра.
+// журнал с настройками хранения, система и системный снимок.
 // Слово «выключено» не пишем — состояние показывает индикатор.
 
 struct EngineSettingsScreen: View {
@@ -27,12 +27,15 @@ struct EngineSettingsScreen: View {
     private let dayChoices = [1, 3, 7, 14, 30, 90]
     private let sizeChoices = [0, 1, 4, 16]
 
-    private var engineReady: Bool { controller.status.isReady }
-
     private var currentDiskGB: Int {
         let bytes = controller.dataDiskSizeBytes
         guard bytes > 0 else { return 0 }
-        return Int((Double(bytes) / Double(1024 * 1024 * 1024)).rounded(.up))
+        let gib = Int64(1024 * 1024 * 1024)
+        return Int((bytes + gib - 1) / gib)
+    }
+
+    private var logsLocked: Bool {
+        logBusy || controller.operationBusy || controller.status.isBusy
     }
 
     private var extendChoices: [Int] {
@@ -103,7 +106,7 @@ struct EngineSettingsScreen: View {
         }
         .onChange(of: controller.status.phase) { _, _ in
             refreshSnapshotText()
-            if controller.status.isReady {
+            if controller.status.isReady || controller.status.phase == .idle {
                 Task { await refreshData() }
             }
         }
@@ -114,7 +117,7 @@ struct EngineSettingsScreen: View {
             }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Ядро остановится, диск будет увеличен, и ядро запустится снова. Свободное место на диске: \(SteadFormat.bytes(controller.dataDiskSizeBytes))")
+            Text(loc("Ядро остановится, диск будет увеличен, и ядро запустится снова. Текущий размер: %@", diskBytes(controller.dataDiskSizeBytes)))
         }
     }
 
@@ -137,25 +140,29 @@ struct EngineSettingsScreen: View {
                 KeyValueRow(key: "Файл подкачки", value: plannedSwapText)
                 ListDivider()
                 KeyValueRow(key: "Диск данных", value: dataDiskText)
+                ListDivider()
 
-                if controller.diskUsageLoading && controller.diskUsage == nil {
-                    ListDivider()
+                if controller.diskUsageLoading && controller.diskUsage == nil && controller.dataDiskSpace == nil {
                     loadingRow("Считаю занятое место…")
-                } else if let usage = controller.diskUsage {
-                    ListDivider()
-                    KeyValueRow(key: "Образы", value: "\(usage.images.count) · \(SteadFormat.bytes(usage.layersSize))")
-                    ListDivider()
-                    KeyValueRow(key: "Приложения", value: "\(usage.containers.count)")
-                    ListDivider()
-                    KeyValueRow(key: "Тома", value: "\(usage.volumes.count) · \(SteadFormat.bytes(usage.volumes.reduce(0) { $0 + $1.sizeBytes }))")
-                    ListDivider()
-                    KeyValueRow(key: "Свободно на диске данных", value: freeSpaceText(usage))
-                } else if let error = controller.diskUsageError, !error.isEmpty {
-                    ListDivider()
-                    errorRow(error)
-                } else if engineReady {
-                    ListDivider()
-                    passiveRow("Ядро недоступно")
+                } else {
+                    if let images = imagesText {
+                        KeyValueRow(key: "Образы", value: images)
+                        ListDivider()
+                    }
+                    if let usage = controller.diskUsage {
+                        KeyValueRow(key: "Приложения", value: "\(usage.containers.count)")
+                        ListDivider()
+                        KeyValueRow(key: "Тома", value: "\(usage.volumes.count) · \(diskBytes(usage.volumes.reduce(0) { $0 + $1.sizeBytes }))")
+                        ListDivider()
+                    } else if !controller.localContainers.isEmpty {
+                        KeyValueRow(key: "Приложения", value: "\(controller.localContainers.count)")
+                        ListDivider()
+                    }
+                    KeyValueRow(key: "Свободно на диске данных", value: freeSpaceText)
+                    if let error = diskSpaceErrorText {
+                        ListDivider()
+                        errorRow(error)
+                    }
                 }
 
                 ListDivider()
@@ -194,13 +201,33 @@ struct EngineSettingsScreen: View {
     }
 
     private var dataDiskText: String {
-        let bytes = controller.dataDiskSizeBytes
-        guard bytes > 0 else { return "—" }
-        let total = SteadFormat.bytes(bytes)
-        if let usage = controller.diskUsage {
-            return loc("%@ · занято %@", total, SteadFormat.bytes(usage.layersSize))
+        let totalBytes = controller.dataDiskSpace?.capacityBytes ?? controller.dataDiskSizeBytes
+        guard totalBytes > 0 else { return "—" }
+        if let space = controller.dataDiskSpace {
+            return loc("всего %@ · занято %@", diskBytes(space.capacityBytes), diskBytes(space.usedBytes))
         }
-        return total
+        return loc("всего %@", diskBytes(totalBytes))
+    }
+
+    private var imagesText: String? {
+        let count = controller.diskUsage?.images.count ?? controller.localImages.count
+        let bytes = controller.imagesDiskSpace?.usedBytes ?? controller.diskUsage?.layersSize
+        guard count > 0 || bytes != nil else { return nil }
+        if let bytes, bytes > 0 {
+            return "\(count) · \(diskBytes(bytes))"
+        }
+        return "\(count)"
+    }
+
+    private var freeSpaceText: String {
+        guard let space = controller.dataDiskSpace else { return "—" }
+        return diskBytes(space.freeBytes)
+    }
+
+    private var diskSpaceErrorText: String? {
+        if let error = controller.diskUsageError, !error.isEmpty { return error }
+        if let error = controller.diskSpaceError, !error.isEmpty { return error }
+        return nil
     }
 
     private var extendRowTitle: String {
@@ -208,11 +235,16 @@ struct EngineSettingsScreen: View {
         return loc("Расширить до %lld ГБ…", target)
     }
 
-    private func freeSpaceText(_ usage: DockerDiskUsage) -> String {
-        guard controller.dataDiskSizeBytes > 0 else { return "—" }
-        let used = usage.layersSize
-        let free = max(0, controller.dataDiskSizeBytes - used)
-        return SteadFormat.bytes(free)
+    /// Размеры диска и образов — в двоичных единицах (16 ГиБ → «16 ГБ»),
+    /// чтобы совпадать с шагом расширения «до 17 ГБ».
+    private func diskBytes(_ value: Int64) -> String {
+        guard value > 0 else { return "0 ГБ" }
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .binary
+        formatter.allowedUnits = [.useGB, .useMB, .useKB]
+        formatter.includesUnit = true
+        formatter.isAdaptive = true
+        return formatter.string(fromByteCount: value)
     }
 
     // MARK: Журналы
@@ -246,7 +278,7 @@ struct EngineSettingsScreen: View {
                             }
                         }
                         .pickerStyle(.menu)
-                        .disabled(logBusy || !engineReady)
+                        .disabled(logsLocked)
                     }
                     .padding(.horizontal, 14)
                     .frame(minHeight: 48)
@@ -262,7 +294,7 @@ struct EngineSettingsScreen: View {
                             }
                         }
                         .pickerStyle(.menu)
-                        .disabled(logBusy || !engineReady)
+                        .disabled(logsLocked)
                     }
                     .padding(.horizontal, 14)
                     .frame(minHeight: 48)
@@ -279,7 +311,7 @@ struct EngineSettingsScreen: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .disabled(logBusy || !engineReady)
+                    .disabled(logsLocked)
                     ListDivider()
                     Button {
                         pruneLogs()
@@ -293,13 +325,11 @@ struct EngineSettingsScreen: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .disabled(logBusy || !engineReady)
+                    .disabled(logsLocked)
                 } else if let logError, !logError.isEmpty {
                     errorRow(logError)
-                } else if engineReady {
-                    loadingRow("Читаю журналы…")
                 } else {
-                    passiveRow("Ядро недоступно")
+                    loadingRow("Читаю журналы…")
                 }
             }
             .steadCard()
@@ -313,7 +343,6 @@ struct EngineSettingsScreen: View {
     }
 
     private func loadLogs() async {
-        guard engineReady else { return }
         do {
             let info = try await controller.logStorage()
             logInfo = info
@@ -380,20 +409,20 @@ struct EngineSettingsScreen: View {
                 } else if let error = controller.systemInfoError, !error.isEmpty {
                     errorRow(error)
                 } else {
-                    passiveRow("Ядро недоступно")
+                    loadingRow("Читаю сведения о системе…")
                 }
             }
             .steadCard()
         }
     }
 
-    // MARK: Снимок ядра
+    // MARK: Системный снимок
 
-    /// Блок «Снимок ядра» (макет `s-enginesettings`): состояние снимка и
+    /// Блок «Системный снимок» (макет `s-enginesettings`): состояние снимка и
     /// пересоздание. Приложения, образы и данные при этом сохраняются.
     private var snapshotSection: some View {
         Group {
-            PlainSectionLabel(text: "Снимок ядра")
+            PlainSectionLabel(text: "Системный снимок")
             VStack(spacing: 0) {
                 KeyValueRow(key: "Состояние", value: snapshotStateText)
                 ListDivider()
@@ -415,7 +444,7 @@ struct EngineSettingsScreen: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(snapshotActionDisabled)
-                .accessibilityLabel("Пересоздать снимок ядра")
+                .accessibilityLabel("Пересоздать системный снимок")
             }
             .steadCard()
 
@@ -458,7 +487,7 @@ struct EngineSettingsScreen: View {
             if let error, !error.isEmpty {
                 actionError = error
             } else {
-                actionNote = "Снимок ядра пересоздан"
+                actionNote = "Системный снимок пересоздан"
             }
         }
     }
@@ -524,16 +553,6 @@ struct EngineSettingsScreen: View {
         .padding(14)
     }
 
-    private func passiveRow(_ text: String) -> some View {
-        HStack {
-            Text(loc(text))
-                .font(SteadFont.caption)
-                .foregroundStyle(SteadColors.label2)
-            Spacer()
-        }
-        .padding(14)
-    }
-
     private func errorRow(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Text(loc(text))
@@ -584,12 +603,16 @@ struct EngineSettingsScreen: View {
         }
     }
 
-    /// Заголовок состояния: при выключенном Docker карточка показывает только
+    /// Заголовок состояния: при выключенном ядре карточка показывает только
     /// индикатор и «Включить ядро», без иконки и второго заголовка «Ядро».
     private var statusTitle: String {
         switch controller.status.phase {
         case .ready: return loc("Работает")
-        case .preparing, .restoring, .booting, .waitingDocker, .savingGolden: return loc("Запускается")
+        case .preparing: return loc("Подготовка")
+        case .restoring: return loc("Запускаю ядро")
+        case .booting: return loc("Первичная настройка")
+        case .waitingDocker: return loc("Запускаю ядро")
+        case .savingGolden: return loc("Готовлю быстрый запуск")
         case .failed: return loc("Не запустился")
         case .idle: return loc("Ядро")
         }
@@ -609,7 +632,7 @@ struct EngineSettingsScreen: View {
                 ? "\(source) · \(loc("приложений не запущено"))"
                 : "\(source) · \(loc("приложений запущено: %lld", active))"
         case .idle:
-            return ""
+            return SteadVocabulary.neutralize(controller.status.detail)
         default:
             let detail = SteadVocabulary.neutralize(controller.status.detail)
             let stage = SteadVocabulary.neutralize(controller.operationStage)
@@ -619,9 +642,10 @@ struct EngineSettingsScreen: View {
 
     private var statusCard: some View {
         let idle = controller.status.phase == .idle
+        let showStart = !controller.status.isReady && !controller.status.isBusy
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                if !idle {
+            if !idle {
+                HStack(spacing: 12) {
                     GlyphTile(glyph: .box, tint: controller.status.isReady ? .green : .gray, size: .md)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(loc(statusTitle))
@@ -634,9 +658,11 @@ struct EngineSettingsScreen: View {
                                 .lineLimit(2)
                         }
                     }
+                    Spacer(minLength: 8)
+                    if !showStart {
+                        StatusDot(state: statusDot, size: 12)
+                    }
                 }
-                Spacer(minLength: 8)
-                StatusDot(state: statusDot, size: 12)
             }
             if controller.status.isBusy {
                 HStack(spacing: 8) {
@@ -648,22 +674,33 @@ struct EngineSettingsScreen: View {
                 }
                 .padding(.top, 12)
             }
-            if !controller.status.isReady && !controller.status.isBusy {
-                Button {
-                    Haptics.tap()
-                    controller.toggleVM()
-                } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: Glyph.play.systemName)
-                            .font(.system(size: 13, weight: .semibold))
-                        Text("Включить ядро")
-                            .font(.system(size: 15, weight: .semibold))
-                    }
-                    .frame(maxWidth: .infinity)
+            if showStart {
+                if idle && !statusSubtitle.isEmpty {
+                    Text(loc(statusSubtitle))
+                        .font(SteadFont.caption)
+                        .foregroundStyle(SteadColors.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 10)
                 }
-                .buttonStyle(PrimaryButtonStyle(tint: SteadColors.green))
-                .disabled(!controller.canToggleVM)
-                .padding(.top, 12)
+                HStack(alignment: .center, spacing: 10) {
+                    StatusDot(state: statusDot, size: 12)
+                    Button {
+                        Haptics.tap()
+                        controller.toggleVM()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: Glyph.play.systemName)
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("Включить ядро")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .buttonStyle(CompactCoreButtonStyle(tint: SteadColors.green))
+                    .disabled(!controller.canToggleVM)
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, idle ? 0 : 12)
             } else if controller.status.isReady {
                 HStack(spacing: 8) {
                     Button {
@@ -706,19 +743,34 @@ struct EngineSettingsScreen: View {
 
     private var plannedMemoryText: String {
         let megabytes = controller.plannedMemoryMB > 0 ? controller.plannedMemoryMB : SteadConfig.VM.memoryMB
-        if megabytes % 1024 == 0 { return loc("Автоматически · %lld ГБ", megabytes / 1024) }
-        return loc("Автоматически · %.1f ГБ", Double(megabytes) / 1024.0)
+        if megabytes % 1024 == 0 { return loc("%lld ГБ", megabytes / 1024) }
+        return loc("%.1f ГБ", Double(megabytes) / 1024.0)
     }
 
     private var plannedCPUsText: String {
         let cpus = controller.plannedCPUs > 0 ? controller.plannedCPUs : SteadConfig.VM.cpus
-        return loc("Автоматически · все ядра телефона (%lld)", cpus)
+        return "\(cpus)"
     }
 
     private var plannedSwapText: String {
         let megabytes = controller.swapMB
-        guard megabytes > 0 else { return loc("Автоматически") }
-        if megabytes % 1024 == 0 { return loc("Автоматически · %lld ГБ", megabytes / 1024) }
-        return loc("Автоматически · %.1f ГБ", Double(megabytes) / 1024.0)
+        guard megabytes > 0 else { return "—" }
+        if megabytes % 1024 == 0 { return loc("%lld ГБ", megabytes / 1024) }
+        return loc("%.1f ГБ", Double(megabytes) / 1024.0)
+    }
+}
+
+private struct CompactCoreButtonStyle: ButtonStyle {
+    var tint: Color = SteadColors.green
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(
+                tint.opacity(configuration.isPressed ? 0.8 : 1),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
     }
 }

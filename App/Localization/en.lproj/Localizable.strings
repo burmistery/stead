@@ -15,8 +15,6 @@
 "KEY=value, по одной в строке" = "KEY=value, one per line";
 "QR-код" = "QR code";
 "Stead запускает контейнеры в локальной виртуальной машине на устройстве. Docker Engine и Docker — товарные знаки Docker, Inc." = "Stead runs containers in a local virtual machine on your device. Docker Engine and Docker are trademarks of Docker, Inc.";
-"Автоматически" = "Automatic";
-"Автоматически · %.1f ГБ" = "Automatic · %.1f GB";
 "Адрес" = "Address";
 "Аккаунта нет · всё хранится на iPhone" = "No account · everything stays on iPhone";
 "Без TLS (http)" = "No TLS (http)";
@@ -49,7 +47,6 @@
 "Выбрать несколько" = "Select multiple";
 "Выделить все" = "Select all";
 "Гостевая система" = "Guest system";
-"Готовлю снимок ядра" = "Preparing engine snapshot";
 "Готово" = "Done";
 "готов · %@" = "ready · %@";
 "готов · %@ · %@" = "ready · %@ · %@";
@@ -224,8 +221,6 @@
 "Переменные и команда" = "Variables and command";
 "Переменные окружения" = "Environment variables";
 "Пересоздать" = "Recreate";
-"Пересоздать снимок ядра" = "Recreate engine snapshot";
-"Пересоздать снимок ядра?" = "Recreate engine snapshot?";
 "Повторить" = "Retry";
 "Поделиться" = "Share";
 "Поделиться группой" = "Share group";
@@ -301,8 +296,6 @@
 "Скрыть" = "Hide";
 "Слоёв" = "Layers";
 "Снимок" = "Snapshot";
-"Снимок ядра" = "Engine snapshot";
-"Снимок ядра пересоздан" = "Engine snapshot recreated";
 "Снять выбор" = "Deselect all";
 "Собираю образ…" = "Building image…";
 "Собрать" = "Build";
@@ -462,8 +455,6 @@
 "число файлов журнала — от 1 до 100" = "log file count — 1 to 100";
 
 "«%@» будет остановлено и удалено. Образ и данные в томах останутся." = "\"%@\" will be stopped and deleted. Image and data in volumes will remain.";
-"Автоматически · %lld ГБ" = "Automatic · %lld GB";
-"Автоматически · все ядра телефона (%lld)" = "Automatic · all phone cores (%lld)";
 "Будет удалено — %@. Образы и данные в томах останутся." = "Will be deleted — %@. Images and data in volumes will remain.";
 "Будет удалено — %@.%@" = "Will be deleted — %@.%@";
 "В группе «%@»" = "In group \"%@\"";
@@ -754,3 +745,21 @@
 "Войти в Docker Hub" = "Sign in to Docker Hub";
 "Образ — из чего создаётся приложение, например nextcloud:29 или nginx:1.27. При первом запуске скачивается из Docker Hub." = "Image — what the app is created from, e.g. nextcloud:29 or nginx:1.27. It is downloaded from Docker Hub on first launch.";
 "Токен Docker Hub: Account settings → Security → New access token. Вход поднимает лимит бесплатных скачиваний. Для своего реестра — пароль или токен доступа. Токен хранится в связке ключей и больше не показывается." = "Docker Hub token: Account settings → Security → New access token. Signing in raises the free pull limit. For a custom registry use a password or access token. The token is stored in the keychain and never shown again.";
+"Готовлю системный снимок" = "Preparing system snapshot";
+"Пересоздать системный снимок" = "Recreate system snapshot";
+"Пересоздать системный снимок?" = "Recreate system snapshot?";
+"Системный снимок" = "System snapshot";
+"Системный снимок пересоздан" = "System snapshot recreated";
+"Первичная настройка" = "Initial setup";
+"Готовлю быстрый запуск" = "Preparing quick start";
+"Подготовка" = "Preparation";
+"Подготовка системы" = "System setup";
+"Готовлю систему" = "Preparing system";
+"Однократная системная подготовка" = "One-time system setup";
+"Однократная подготовка системы. Приложения пока нельзя запускать; после неё ядро останется выключенным — включите его кнопкой «Включить ядро»." = "One-time system setup. Apps cannot be started yet; afterwards the core stays off — turn it on with “Turn on core”.";
+"Приложения пока нельзя запускать. После подготовки ядро останется выключенным — включите его кнопкой «Включить ядро»." = "Apps cannot be started yet. After setup the core stays off — turn it on with “Turn on core”.";
+"Ядро остановится, диск будет увеличен, и ядро запустится снова. Текущий размер: %@" = "The core will stop, the disk will be enlarged, and the core will start again. Current size: %@";
+"всего %@ · занято %@" = "total %@ · used %@";
+"всего %@" = "total %@";
+"%.1f ГБ" = "%.1f GB";
+"%lld ГБ" = "%lld GB";

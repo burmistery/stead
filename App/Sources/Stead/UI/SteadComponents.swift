@@ -578,6 +578,8 @@ struct DeleteAppRow: View {
 /// Предупреждение на время первого запуска: идёт холодная загрузка и съёмка
 /// быстрого снимка, это долго, а запуск приложений пока недоступен.
 struct FirstRunBanner: View {
+    @EnvironmentObject private var controller: EngineController
+
     var body: some View {
         HStack(alignment: .top, spacing: 11) {
             Image(systemName: Glyph.warn.systemName)
@@ -586,10 +588,10 @@ struct FirstRunBanner: View {
                 .frame(width: 18, height: 18)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
-                Text(loc("Первый запуск дольше обычного"))
+                Text(loc(controller.status.title))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(SteadColors.label)
-                Text(loc("Это может занять несколько минут. Приложения пока нельзя запускать."))
+                Text(loc("Однократная подготовка системы. Приложения пока нельзя запускать; после неё ядро останется выключенным — включите его кнопкой «Включить ядро»."))
                     .font(.system(size: 13))
                     .foregroundStyle(SteadColors.label2)
                     .fixedSize(horizontal: false, vertical: true)
