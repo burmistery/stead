@@ -692,7 +692,7 @@ struct ContainerFormScreen: View {
                 Text("Вставьте команду запуска — поля формы заполнятся из неё.")
                     .font(SteadFont.sub)
                     .foregroundStyle(SteadColors.label2)
-                TextField("-d -p 8080:80 --name web nginx:alpine", text: $runPasteText, axis: .vertical)
+                TextField("-d -p 8080:80 --name web nextcloud:29", text: $runPasteText, axis: .vertical)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .lineLimit(5...12)
