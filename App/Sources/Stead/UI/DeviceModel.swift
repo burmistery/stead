@@ -3,6 +3,7 @@ import UIKit
 /// Полное имя устройства для экрана «О программе»: маркетинговая модель
 /// (например, «iPhone 16 Pro») вместо общего слова «iPhone». Если у телефона
 /// задано пользовательское имя, показываем его вместе с моделью.
+@MainActor
 enum DeviceModel {
     static var fullName: String {
         let model = modelName
