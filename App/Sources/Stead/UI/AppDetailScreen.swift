@@ -118,6 +118,7 @@ struct AppDetailScreen: View {
                         } label: {
                             Label("Открыть в браузере", systemImage: Glyph.arrowNE.systemName)
                         }
+                        .disabled(!controller.containerReadiness(for: item.row).isReady)
                     }
                     Button {
                         togglePower(item)
@@ -269,19 +270,22 @@ struct AppDetailScreen: View {
                         let stoppingNow = isStoppingNow(item)
                         let downloading = !item.isRunning && !starting && !stoppingNow && controller.isImageDownloading(for: item.row)
                         let transitioning = starting || stoppingNow
+                        let readiness = controller.containerReadiness(for: item.row)
                         StatusDot(
                             state: stoppingNow ? .busy
-                                : (item.isRunning ? .ok
+                                : (item.isRunning ? appReadinessDot(readiness)
                                    : ((starting || downloading) ? .busy
                                       : (item.hasError ? .error : .off))),
                             size: 8
                         )
                         Text(stoppingNow ? "Останавливается…"
-                             : (starting && !item.isRunning ? "Запускается…" : (downloading ? "Скачивается…" : item.statusText)))
+                             : (starting && !item.isRunning ? "Запускается…"
+                                : (downloading ? "Скачивается…"
+                                   : (item.isRunning ? appReadinessText(readiness) : item.statusText))))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(
                                 stoppingNow ? SteadColors.orange
-                                    : (item.isRunning && !starting ? SteadColors.green
+                                    : (item.isRunning && !starting ? appReadinessColor(readiness)
                                        : (transitioning || downloading ? SteadColors.orange
                                           : (item.hasError ? SteadColors.red : SteadColors.label2)))
                             )
@@ -317,6 +321,7 @@ struct AppDetailScreen: View {
                     Label("Открыть в браузере", systemImage: Glyph.arrowNE.systemName)
                 }
                 .buttonStyle(PrimaryButtonStyle())
+                .disabled(!controller.containerReadiness(for: item.row).isReady)
                 .padding(.top, 16)
             }
 

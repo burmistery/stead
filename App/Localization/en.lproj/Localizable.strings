@@ -724,3 +724,9 @@
 "Укажите новое имя" = "Enter a new name";
 "Файлы будут удалены без возможности восстановления." = "Files will be deleted permanently.";
 "Экспорт" = "Export";
+
+"адрес отвечает" = "address responds";
+
+"запущен" = "running";
+
+"не отвечает" = "not responding";

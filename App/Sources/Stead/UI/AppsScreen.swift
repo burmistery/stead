@@ -132,6 +132,35 @@ struct AppItem: Identifiable, Equatable {
     }
 }
 
+/// Подпись готовности приложения для строки/деталей (состояние — из движка).
+func appReadinessText(_ readiness: ContainerReadiness) -> String {
+    switch readiness.state {
+    case .stopped: return loc("Остановлено")
+    case .starting: return loc("запускается…")
+    case .ready: return loc("адрес отвечает")
+    case .unhealthy: return loc("не отвечает")
+    case .unknown: return loc("запущен")
+    }
+}
+
+func appReadinessColor(_ readiness: ContainerReadiness) -> Color {
+    switch readiness.state {
+    case .starting: return SteadColors.orange
+    case .ready, .unknown: return SteadColors.green
+    case .unhealthy: return SteadColors.red
+    case .stopped: return SteadColors.label2
+    }
+}
+
+func appReadinessDot(_ readiness: ContainerReadiness) -> StatusDot.State {
+    switch readiness.state {
+    case .starting: return .busy
+    case .ready, .unknown: return .ok
+    case .unhealthy: return .error
+    case .stopped: return .off
+    }
+}
+
 @MainActor
 extension EngineController {
     /// Идёт ли прямо сейчас скачивание образа этого приложения.
@@ -813,12 +842,13 @@ struct AppsScreen: View {
         let stopping = stoppingIDs.contains(item.id)
         let busy = starting || stopping
         if item.isRunning || starting, item.webPort != nil {
+            let ready = controller.containerReadiness(for: item.row).isReady
             Button {
                 openBrowser(item)
             } label: {
                 Label("Открыть в браузере", systemImage: Glyph.arrowNE.systemName)
             }
-            .disabled(busy)
+            .disabled(busy || !ready)
         }
         let stopMode = item.isRunning && !starting
         Button {
@@ -1454,7 +1484,8 @@ struct AppsScreen: View {
 
     private func openBrowser(_ item: AppItem) {
         let localOnly = !controller.containerLanAccess(for: item.row)
-        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
+        guard controller.containerReadiness(for: item.row).isReady,
+              let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
         browser = BrowserTarget(url: url)
     }
 }
@@ -1516,6 +1547,10 @@ struct AppBlockView: View {
         controller.isStartingContainer(item.row)
     }
 
+    private var readiness: ContainerReadiness {
+        controller.containerReadiness(for: item.row)
+    }
+
     var body: some View {
         GeometryReader { geo in
             let s = geo.size.width
@@ -1557,7 +1592,7 @@ struct AppBlockView: View {
                     Button(action: onOpenDetail) {
                         StatusDot(
                             state: transitioning ? .busy
-                                : (item.isRunning ? .ok
+                                : (item.isRunning ? appReadinessDot(readiness)
                                    : (controller.isImageDownloading(for: item.row) ? .busy : .off)),
                             size: 11
                         )
@@ -1637,7 +1672,7 @@ struct AppBlockView: View {
     }
 
     private var canOpenBrowser: Bool {
-        !selectionMode && item.isRunning && item.webPort != nil && !transitioning
+        !selectionMode && item.isRunning && item.webPort != nil && !transitioning && readiness.isReady
     }
 
     @ViewBuilder
