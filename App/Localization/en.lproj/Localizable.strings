@@ -742,3 +742,15 @@
 "Показать блоками" = "Show as grid";
 
 "Показать списком" = "Show as list";
+
+"Данные очищены" = "Data cleared";
+
+"Данные приложения будут удалены, приложение остановится. Настройки сохранятся." = "App data will be deleted and the app will stop. Settings will be kept.";
+
+"Настройки сохранятся" = "Settings will be kept";
+
+"Очистить данные приложения" = "Clear app data";
+
+"Очистить данные приложения?" = "Clear app data?";
+
+"Очищаю данные…" = "Clearing data…";

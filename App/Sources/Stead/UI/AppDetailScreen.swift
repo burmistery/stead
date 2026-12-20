@@ -15,6 +15,8 @@ struct AppDetailScreen: View {
     @State private var imageInfoReference = ""
     @State private var imageHubBrowser: BrowserTarget?
     @State private var confirmDelete = false
+    @State private var confirmClearData = false
+    @State private var clearingData = false
     @State private var showQR = false
     @State private var toast: String?
     /// Остановка идёт прямо сейчас: кнопки показывают прогресс и неактивны,
@@ -653,10 +655,87 @@ struct AppDetailScreen: View {
         .padding(.top, 10)
     }
 
+    private func clearData(_ item: AppItem) {
+        guard !clearingData else { return }
+        let row = item.row
+        clearingData = true
+        if controller.operationError != nil { controller.clearOperationError() }
+        Task { @MainActor in
+            let failure = await controller.clearContainerData(row)
+            clearingData = false
+            if let failure, !failure.isEmpty {
+                controller.operationError = failure
+            } else {
+                showToast(loc("Данные очищены"))
+            }
+        }
+    }
+
     private func dangerZone(_ item: AppItem) -> some View {
-        DeleteAppRow(enabled: item.row.localID != nil || item.row.dockerID != nil) {
-            confirmDelete = true
+        VStack(spacing: 10) {
+            ClearDataAppRow(clearing: clearingData) {
+                confirmClearData = true
+            }
+            .confirmationDialog(
+                loc("Очистить данные приложения?"),
+                isPresented: $confirmClearData,
+                titleVisibility: .visible
+            ) {
+                Button(loc("Очистить"), role: .destructive) {
+                    clearData(item)
+                }
+                Button(loc("Отмена"), role: .cancel) {}
+            } message: {
+                Text(loc("Данные приложения будут удалены, приложение остановится. Настройки сохранятся."))
+            }
+
+            DeleteAppRow(enabled: item.row.localID != nil || item.row.dockerID != nil) {
+                confirmDelete = true
+            }
         }
         .padding(.top, 18)
+    }
+}
+
+private struct ClearDataAppRow: View {
+    let clearing: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(SteadColors.orange.opacity(0.16))
+                    if clearing {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(SteadColors.orange)
+                    } else {
+                        Image(systemName: "internaldrive")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(SteadColors.orange)
+                    }
+                }
+                .frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(clearing ? loc("Очищаю данные…") : loc("Очистить данные приложения"))
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(clearing ? SteadColors.label2 : SteadColors.orange)
+                    Text(loc("Настройки сохранятся"))
+                        .font(SteadFont.small)
+                        .foregroundStyle(SteadColors.label2)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(clearing)
+        .opacity(clearing ? 0.75 : 1)
+        .steadCard()
     }
 }
