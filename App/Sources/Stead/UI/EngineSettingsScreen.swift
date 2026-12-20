@@ -77,7 +77,7 @@ struct EngineSettingsScreen: View {
                 systemSection
                 snapshotSection
 
-                Text("Stead \(AppInfo.version) · \(AppInfo.guestOS)")
+                Text("Stead \(AppInfo.version)")
                     .font(SteadFont.small)
                     .foregroundStyle(SteadColors.label3)
                     .frame(maxWidth: .infinity)
@@ -370,10 +370,6 @@ struct EngineSettingsScreen: View {
                 if controller.systemInfoLoading && controller.systemInfo == nil {
                     loadingRow("Читаю сведения о системе…")
                 } else if let info = controller.systemInfo {
-                    KeyValueRow(key: "Ядро", value: info.serverVersion)
-                    ListDivider()
-                    KeyValueRow(key: "Система", value: "\(info.operatingSystem) · \(info.architecture)")
-                    ListDivider()
                     KeyValueRow(key: "Процессоры", value: "\(info.ncpu)")
                     ListDivider()
                     KeyValueRow(key: "Память", value: SteadFormat.bytes(Int64(info.memTotal)))
@@ -607,7 +603,7 @@ struct EngineSettingsScreen: View {
             switch controller.status.source {
             case .golden: source = loc("из снимка")
             case .cold: source = loc("с нуля")
-            default: source = "Docker Engine 27"
+            default: source = loc("Ядро")
             }
             return active == 0
                 ? "\(source) · \(loc("приложений не запущено"))"
@@ -615,7 +611,9 @@ struct EngineSettingsScreen: View {
         case .idle:
             return ""
         default:
-            return controller.status.detail.isEmpty ? (controller.operationStage.isEmpty ? loc("Подождите…") : controller.operationStage) : controller.status.detail
+            let detail = SteadVocabulary.neutralize(controller.status.detail)
+            let stage = SteadVocabulary.neutralize(controller.operationStage)
+            return detail.isEmpty ? (stage.isEmpty ? loc("Подождите…") : stage) : detail
         }
     }
 

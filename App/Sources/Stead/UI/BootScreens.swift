@@ -21,7 +21,7 @@ struct BootView: View {
     private var steps: [Step] {
         [
             Step(title: "Проверил окружение", matches: { $0 != .preparing && $0 != .idle }),
-            Step(title: "Запустил Linux", matches: { $0 == .waitingDocker || $0 == .booting || $0 == .savingGolden }),
+            Step(title: "Запустил систему", matches: { $0 == .waitingDocker || $0 == .booting || $0 == .savingGolden }),
             Step(title: restoring ? "Восстанавливаю ядро" : "Запускаю ядро", matches: { $0 == .waitingDocker || $0 == .savingGolden }),
             Step(title: "Проверяю готовность", matches: { _ in false })
         ]
@@ -131,7 +131,7 @@ struct EngineErrorView: View {
     private var humanMessage: String {
         let detail = controller.status.detail.lowercased()
         if detail.contains("memory") || detail.contains("памят") || detail.contains("mem") {
-            return "Не хватило памяти: системе не удалось запустить виртуальную машину. Закройте другие приложения и попробуйте снова."
+            return "Не хватило памяти: не удалось запустить ядро. Закройте другие приложения и попробуйте снова."
         }
         return "Ядро не удалось запустить. Попробуйте ещё раз — подробности в журнале."
     }
@@ -243,7 +243,7 @@ struct LogRowView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            Text(line.isEmpty ? " " : line)
+            Text(SteadVocabulary.neutralize(line).isEmpty ? " " : SteadVocabulary.neutralize(line))
                 .font(SteadFont.monoSmall)
                 .foregroundStyle(fallbackColor(line))
                 .textSelection(.enabled)
@@ -257,8 +257,9 @@ struct LogRowView: View {
             text = text + Text(" +\(elapsed)").foregroundStyle(SteadColors.label3)
         }
         text = text + Text(" \(entry.level)").foregroundStyle(levelColor(entry.level))
-        text = text + Text(" \(entry.category)").foregroundStyle(categoryColor(entry.category))
-        text = text + Text("  \(entry.message.isEmpty ? " " : entry.message)")
+        text = text + Text(" \(SteadVocabulary.category(entry.category))").foregroundStyle(categoryColor(entry.category))
+        let message = SteadVocabulary.neutralize(entry.message)
+        text = text + Text("  \(message.isEmpty ? " " : message)")
             .foregroundStyle(messageColor(entry.level))
         return text
     }
@@ -330,15 +331,14 @@ struct EngineLogScreen: View {
     @State private var filteredLines: [String] = []
     @State private var visibleCount = 300
 
-    /// Категории журнала (макет 5.22): «Всё» и 5 групп категорий.
+    /// Категории журнала (макет 5.22): «Все категории» и 4 группы.
     /// Показываются выпадающим списком, а не чипами.
     private enum LogFilter: String, CaseIterable, Hashable {
         case all = "Все категории"
         case kernel = "Ядро"
-        case linux = "Linux"
+        case system = "Система"
         case snapshot = "Снимок"
-        case guest = "Гость"
-        case containers = "Контейнеры"
+        case apps = "Приложения"
     }
 
     /// Порог уровня: Debug — самый низкий и содержит все остальные;
@@ -375,19 +375,17 @@ struct EngineLogScreen: View {
     }
 
     /// Та же карта, что в макете: каждая исходная категория попадает ровно
-    /// в одну группу, неизвестные — в «Контейнеры».
+    /// в одну группу, неизвестные — в «Приложения».
     private static func filterGroup(for category: String) -> LogFilter {
         switch category.lowercased() {
         case "engine", "memory", "qemu", "диагностика":
             return .kernel
-        case "linux":
-            return .linux
+        case "linux", "guest":
+            return .system
         case "golden":
             return .snapshot
-        case "guest":
-            return .guest
         default:
-            return .containers
+            return .apps
         }
     }
 
@@ -539,7 +537,7 @@ struct EngineLogScreen: View {
                 }
                 Menu {
                     Button {
-                        sharePayload = LogSharePayload(kind: .text(logSource))
+                        sharePayload = LogSharePayload(kind: .text(SteadVocabulary.neutralize(logSource)))
                     } label: {
                         Label("Текстом", systemImage: "doc.on.doc")
                     }

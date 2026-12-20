@@ -530,7 +530,7 @@ enum StorageDeleteTarget: Identifiable {
 
     var message: String {
         switch self {
-        case .image: return loc("Образ будет удалён с iPhone и из Docker. Запущенные из него контейнеры не удаляются.")
+        case .image: return loc("Образ будет удалён с устройства. Запущенные из него приложения не удалятся.")
         case .volume: return loc("Данные тома будут удалены без возможности восстановления.")
         }
     }

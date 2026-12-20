@@ -21,7 +21,7 @@ struct RegistriesScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                PlainSectionLabel(text: "Docker Hub")
+                PlainSectionLabel(text: "Каталог образов")
                 dockerHubCard
                     .padding(.top, 6)
 
@@ -98,7 +98,8 @@ struct RegistriesScreen: View {
             }
             Button("Отмена", role: .cancel) { pendingDelete = nil }
         } message: { account in
-            Text(loc("Вход для %@ будет удалён. Образы останутся на iPhone.", account.displayHost))
+            let title = account.isDockerHub ? "Каталог образов" : account.displayHost
+            Text(loc("Вход для %@ будет удалён. Образы останутся на iPhone.", title))
         }
     }
 
@@ -111,8 +112,8 @@ struct RegistriesScreen: View {
                 TiledRow(
                     glyph: .cloud,
                     tint: .blue,
-                    title: "Docker Hub",
-                    subtitle: "\(account.displayHost) · \(account.login) · токен \(account.maskedToken)",
+                    title: "Каталог образов",
+                    subtitle: "\(account.login) · токен \(account.maskedToken)",
                     chevron: true
                 ) { EmptyView() }
             }
@@ -130,16 +131,16 @@ struct RegistriesScreen: View {
                 HStack(spacing: 12) {
                     GlyphTile(glyph: .cloud, tint: .blue, size: .sm)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Docker Hub")
+                        Text("Каталог образов")
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(SteadColors.label)
-                        Text("Не выполнен вход · docker.io")
+                        Text("Не выполнен вход")
                             .font(.system(size: 12.5))
                             .foregroundStyle(SteadColors.label2)
                     }
                     Spacer(minLength: 0)
                 }
-                Button("Войти в Docker Hub") {
+                Button("Войти в каталог образов") {
                     path.append(.registry("docker.io"))
                 }
                 .buttonStyle(PrimaryButtonStyle())
@@ -187,17 +188,19 @@ struct RegistryFormScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                PlainSectionLabel(text: isDockerHubTarget ? "Docker Hub" : "Реестр")
+                PlainSectionLabel(text: isDockerHubTarget ? "Каталог образов" : "Реестр")
                 VStack(spacing: 0) {
-                    fieldRow(key: "Адрес") {
-                        TextField("ghcr.io · 10.0.0.5:5000 · docker.io", text: $server)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                            .steadField()
-                            .disabled(existing != nil || busy)
+                    if !isDockerHubTarget {
+                        fieldRow(key: "Адрес") {
+                            TextField("ghcr.io · 10.0.0.5:5000", text: $server)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .keyboardType(.URL)
+                                .steadField()
+                                .disabled(existing != nil || busy)
+                        }
+                        ListDivider()
                     }
-                    ListDivider()
                     fieldRow(key: "Логин") {
                         TextField("логин", text: $login)
                             .textInputAutocapitalization(.never)
@@ -268,7 +271,7 @@ struct RegistryFormScreen: View {
         }
         .scrollIndicators(.hidden)
         .steadScreenBackground()
-        .navigationTitle(existing == nil ? "Новый реестр" : "Реестр")
+        .navigationTitle(isDockerHubTarget ? "Каталог образов" : (existing == nil ? "Новый реестр" : "Реестр"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: loadInitial)
         .confirmationDialog("Удалить реестр?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -308,7 +311,7 @@ struct RegistryFormScreen: View {
         guard !loaded else { return }
         loaded = true
         if let account = existing {
-            server = account.displayHost
+            server = account.isDockerHub ? "docker.io" : account.displayHost
             login = account.login
             allowInsecure = account.allowInsecure
             return

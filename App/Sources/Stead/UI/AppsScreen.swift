@@ -856,7 +856,7 @@ struct AppsScreen: View {
                     }
                 }
             } label: {
-                Label("Настройки контейнера", systemImage: Glyph.pencil.systemName)
+                Label("Настройки приложения", systemImage: Glyph.pencil.systemName)
             }
             .disabled(!controller.canLocalOperate)
         }

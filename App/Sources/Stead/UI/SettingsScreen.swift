@@ -241,11 +241,11 @@ struct SettingsScreen: View {
         if let hub = controller.registryAccounts.first(where: { $0.isDockerHub }) {
             let others = controller.registryAccounts.count - 1
             return others > 0
-                ? loc("Docker Hub · %@ и ещё %lld", hub.login, others)
-                : "Docker Hub · \(hub.login)"
+                ? loc("Каталог образов · %@ и ещё %lld", hub.login, others)
+                : "Каталог образов · \(hub.login)"
         }
         return controller.registryAccounts.isEmpty
-            ? loc("Docker Hub и свои реестры")
+            ? loc("Каталог образов и свои реестры")
             : loc("Своих реестров: %lld", controller.registryAccounts.count)
     }
 

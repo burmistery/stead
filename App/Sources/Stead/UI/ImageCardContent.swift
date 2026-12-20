@@ -245,7 +245,7 @@ struct ImageInfoCardContent: View {
                     HStack(spacing: 6) {
                         Image(systemName: Glyph.arrowNE.systemName)
                             .font(.system(size: 13, weight: .semibold))
-                        Text("Открыть на Docker Hub")
+                        Text("Открыть в каталоге")
                             .font(.system(size: 15, weight: .semibold))
                     }
                     .frame(maxWidth: .infinity)
@@ -415,7 +415,7 @@ struct ImageInfoCardContent: View {
             ListDivider()
             KeyValueRow(
                 key: "Издатель",
-                value: repo.isOfficial ? "Docker" : (repo.namespace.isEmpty ? unknown : repo.namespace)
+                value: repo.isOfficial ? "Официальный" : (repo.namespace.isEmpty ? unknown : repo.namespace)
             )
             ListDivider()
             let pullsCount = infoForText?.pullCount ?? repo.pullCount

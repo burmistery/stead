@@ -43,7 +43,7 @@ extension EngineController {
         }
         guard let localID = row.localID,
               let local = localContainers.first(where: { $0.id == localID }) else {
-            return "клон возможен только для контейнера, созданного в приложении"
+            return "копия возможна только для приложения, созданного в Stead"
         }
         let base = local.name.isEmpty ? row.displayName : local.name
         let name = CloneNaming.nextAppName(base: base, existing: Set(localContainers.map(\.name)))

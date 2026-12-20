@@ -1,0 +1,116 @@
+import Foundation
+
+/// Пользовательский словарь: прячет внутренние детали (Docker, ВМ, QEMU,
+/// Linux, гость) в том, что попадает на экран. Технический отчёт об
+/// ошибке собирается из исходных логов и эту обёртку не использует.
+enum SteadVocabulary {
+    private static let vmWord = try? NSRegularExpression(
+        pattern: "(?<![А-Яа-яЁёA-Za-z])ВМ(?![А-Яа-яЁёA-Za-z])",
+        options: [.caseInsensitive]
+    )
+    private static let ociWord = try? NSRegularExpression(
+        pattern: "\\b(OCI|QMP|runc|guest|docker)\\b",
+        options: [.caseInsensitive]
+    )
+
+    static func category(_ raw: String) -> String {
+        switch raw.lowercased() {
+        case "engine", "memory", "qemu", "диагностика", "docker":
+            return "ядро"
+        case "linux", "guest", "console":
+            return "система"
+        case "golden":
+            return "снимок"
+        case "контейнеры", "app":
+            return "приложения"
+        case "образы":
+            return "образы"
+        case "сети":
+            return "сеть"
+        case "тома":
+            return "тома"
+        case "порты":
+            return "порты"
+        case "реестры":
+            return "каталог"
+        case "диск":
+            return "диск"
+        case "рецепт":
+            return "рецепт"
+        case "store":
+            return "хранилище"
+        default:
+            return "прочее"
+        }
+    }
+
+    /// Дешёвый ранний выход: большинство строк не содержат внутренних слов.
+    static func neutralize(_ text: String) -> String {
+        let lower = text.lowercased()
+        let triggers = ["docker", "qemu", "linux", "alpine", "containerd",
+                        "контейнер", "гост", "виртуал", "oci", "qmp", "runc",
+                        "qcow", "guest", "вм"]
+        guard triggers.contains(where: { lower.contains($0) }) else { return text }
+        var s = text
+        let replacements: [(String, String)] = [
+            ("Docker Hub", "каталог"),
+            ("docker.io", "каталог"),
+            ("Docker Engine", "ядро"),
+            ("Alpine Linux", "система"),
+            ("виртуальная машина", "ядро"),
+            ("виртуальной машине", "ядре"),
+            ("виртуальную машину", "ядро"),
+            ("виртуальной машины", "ядра"),
+            ("контейнерами", "приложениями"),
+            ("контейнерах", "приложениях"),
+            ("контейнерам", "приложениям"),
+            ("контейнеров", "приложений"),
+            ("контейнером", "приложением"),
+            ("контейнере", "приложении"),
+            ("контейнеру", "приложению"),
+            ("контейнера", "приложения"),
+            ("контейнеры", "приложения"),
+            ("контейнер", "приложение"),
+            ("Контейнерами", "Приложениями"),
+            ("Контейнеров", "Приложений"),
+            ("Контейнер", "Приложение"),
+            ("гостевого", "системного"),
+            ("гостевой", "системный"),
+            ("гостевая", "системная"),
+            ("гостевую", "системную"),
+            ("гостевых", "системных"),
+            ("гость", "система"),
+            ("гостя", "системы"),
+            ("гостю", "системе"),
+            ("гостем", "системой"),
+            ("госте", "системе"),
+            ("containerd", "хранилище образов"),
+            ("Docker", "ядро"),
+            ("docker", "ядро"),
+            ("QEMU", "ядро"),
+            ("qemu", "ядро"),
+            ("Linux", "система"),
+            ("linux", "система"),
+            ("Alpine", "система"),
+            ("alpine", "система"),
+            ("qcow2", "снимок"),
+            ("visualvm", "вид"),
+        ]
+        for (from, to) in replacements {
+            if s.contains(from) {
+                s = s.replacingOccurrences(of: from, with: to)
+            }
+        }
+        if let vmWord {
+            s = vmWord.stringByReplacingMatches(
+                in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "ядро"
+            )
+        }
+        if let ociWord {
+            s = ociWord.stringByReplacingMatches(
+                in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "ядро"
+            )
+        }
+        return s
+    }
+}

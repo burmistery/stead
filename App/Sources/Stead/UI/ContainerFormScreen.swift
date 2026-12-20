@@ -410,7 +410,7 @@ struct ContainerFormScreen: View {
 
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    Text("Параметр Docker")
+                    Text("Параметр")
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(SteadColors.label)
                     Spacer(minLength: 8)
@@ -449,7 +449,7 @@ struct ContainerFormScreen: View {
                 runPasteError = nil
                 showRunPaste = true
             } label: {
-                Text("Вставить из docker run")
+                Text("Вставить из команды запуска")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(SecondaryButtonStyle())
@@ -525,7 +525,7 @@ struct ContainerFormScreen: View {
                     .autocorrectionDisabled()
                     .steadField()
             case .volumes:
-                TextField("том:/путь в контейнере[:ro]", text: item.value)
+                TextField("том:/путь[:ro]", text: item.value)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .steadField()
@@ -552,12 +552,12 @@ struct ContainerFormScreen: View {
                     .autocorrectionDisabled()
                     .steadField()
             case .hostname:
-                TextField("по имени контейнера", text: item.value)
+                TextField("по имени приложения", text: item.value)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .steadField()
             case .workingDir:
-                TextField("/путь в контейнере", text: item.value)
+                TextField("/путь", text: item.value)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .steadField()
@@ -692,7 +692,7 @@ struct ContainerFormScreen: View {
                 Text("Вставьте команду запуска — поля формы заполнятся из неё.")
                     .font(SteadFont.sub)
                     .foregroundStyle(SteadColors.label2)
-                TextField("docker run -d -p 8080:80 --name web nginx:alpine", text: $runPasteText, axis: .vertical)
+                TextField("-d -p 8080:80 --name web nginx:alpine", text: $runPasteText, axis: .vertical)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .lineLimit(5...12)
@@ -706,7 +706,7 @@ struct ContainerFormScreen: View {
             }
             .padding(.horizontal, SteadMetrics.screenPadding)
             .padding(.top, 12)
-            .navigationTitle("Вставить из docker run")
+            .navigationTitle("Вставить из команды запуска")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -723,7 +723,7 @@ struct ContainerFormScreen: View {
 
     private func applyRunPaste() {
         guard let run = DockerRunParser.parse(runPasteText) else {
-            runPasteError = "Не удалось разобрать команду docker run"
+            runPasteError = "Не удалось разобрать команду запуска"
             return
         }
         applyParsedRun(run)
@@ -1223,7 +1223,7 @@ struct ContainerFormScreen: View {
                 let path = parts[1].trimmingCharacters(in: .whitespaces)
                 let readOnly = parts.dropFirst(2).contains("ro")
                 guard !volume.isEmpty, path.hasPrefix("/"), path.count > 1 else {
-                    localError = "том указывается как имя:/путь[:ro], путь в контейнере должен начинаться с /"
+                    localError = "том указывается как имя:/путь[:ro], путь должен начинаться с /"
                     return nil
                 }
                 mounts.append(ContainerMount(volumeName: volume, containerPath: path, readOnly: readOnly))
@@ -1765,7 +1765,7 @@ struct HelpBadge: View {
         case "privileged": return "Привилегированный"
         case "labels": return "Метки"
         case "shm": return "Размер /dev/shm"
-        case "logging": return "Журнал контейнера"
+        case "logging": return "Журнал приложения"
         case "mounts": return "Тома"
         case "group-lan-access": return "Доступ группы с других устройств"
         case "extraports": return "Дополнительные порты"
@@ -1795,83 +1795,83 @@ struct HelpBadge: View {
     private var text: String {
         switch help {
         case "image":
-            return "Образ Docker — из чего создаётся контейнер, например nextcloud:29 или nginx:1.27. При первом запуске скачивается из реестра."
+            return "Образ — из чего создаётся приложение, например nextcloud:29 или nginx:1.27. При первом запуске скачивается из каталога."
         case "name":
-            return "Имя контейнера в Docker: латинские буквы, цифры, «_», «.» и «-». На экране приложения показывается человеческое название."
+            return "Имя приложения: латинские буквы, цифры, «_», «.» и «-»."
         case "port":
-            return "Проброс порта: порт на телефоне открывает порт внутри контейнера. Слева — порт телефона (localhost:8080), справа — порт контейнера (80)."
+            return "Проброс порта: порт на телефоне открывает порт внутри приложения. Слева — порт телефона (localhost:8080), справа — порт приложения (80)."
         case "env":
-            return "Переменные окружения передаются в контейнер при запуске в виде KEY=value, по одной в строке."
+            return "Переменные окружения передаются приложению при запуске в виде KEY=value, по одной в строке."
         case "command":
-            return "Команда заменяет CMD образа. Если поле пустое, контейнер запускает команду по умолчанию из образа."
+            return "Команда заменяет CMD образа. Если поле пустое, приложение запускает команду по умолчанию из образа."
         case "restart":
-            return "Политика перезапуска: «При сбое» перезапускает при ошибке, «Всегда» и «Пока запущено» — после остановки контейнера или перезапуска Docker."
+            return "Политика перезапуска: «При сбое» перезапускает при ошибке, «Всегда» и «Пока запущено» — после остановки приложения или перезапуска ядра."
         case "data":
-            return "Том Docker хранит данные контейнера в папке на iPhone. При удалении приложения том остаётся."
+            return "Том хранит данные приложения в папке на iPhone. При удалении приложения том остаётся."
         case "lan":
             return "Пока выключено, приложение открывается только на этом iPhone по адресу localhost:<порт>. Включите, чтобы другие устройства в этой же сети могли открыть его по адресу телефона."
         case "memory":
-            return "Максимальный объём памяти для контейнера в мегабайтах (docker run --memory). Пусто — без ограничения."
+            return "Максимальный объём памяти для приложения в мегабайтах. Пусто — без ограничения."
         case "cpu":
-            return "Ограничение процессора в ядрах (docker run --cpus): 0.5 — половина ядра, 1 — одно ядро. Пусто — без ограничения."
+            return "Ограничение процессора в ядрах: 0.5 — половина ядра, 1 — одно ядро. Пусто — без ограничения."
         case "user":
-            return "Пользователь внутри контейнера (docker run --user): uid, uid:gid или имя из /etc/passwd образа. Пусто — пользователь из образа."
+            return "Пользователь внутри приложения: uid, uid:gid или имя из /etc/passwd образа. Пусто — пользователь из образа."
         case "privileged":
-            return "Привилегированный контейнер (docker run --privileged): доступ ко всем устройствам и возможностям ядра. Нужен редко и ослабляет изоляцию."
+            return "Привилегированный режим: доступ ко всем устройствам и возможностям системы. Нужен редко и ослабляет изоляцию."
         case "labels":
-            return "Метки контейнера (docker run --label): пары KEY=value, по одной в строке."
+            return "Метки приложения: пары KEY=value, по одной в строке."
         case "shm":
-            return "Размер /dev/shm в мегабайтах (docker run --shm-size). По умолчанию 64 МБ."
+            return "Размер /dev/shm в мегабайтах. По умолчанию 64 МБ."
         case "logging":
-            return "Драйвер журнала (docker run --log-driver) и ротация размера и числа файлов (--log-opt max-size, max-file)."
+            return "Драйвер журнала и ротация размера и числа файлов."
         case "mounts":
-            return "Тома (docker run -v): имя тома, двоеточие, путь в контейнере, при необходимости :ro для чтения. По одной в строке. Том хранится на iPhone."
+            return "Тома: имя тома, двоеточие, путь внутри приложения, при необходимости :ro для чтения. По одной в строке. Том хранится на iPhone."
         case "group-lan-access":
             return "Открывает все приложения группы для других устройств в локальной сети. Когда приложение убирают из группы, возвращается его собственная настройка доступа."
         case "extraports":
-            return "Дополнительные порты (docker run -p): порт телефона:порт контейнера, можно указать /udp. По одной в строке."
+            return "Дополнительные порты: порт телефона:порт приложения, можно указать /udp. По одной в строке."
         case "memory-swap":
-            return "Общий лимит памяти и swap в мегабайтах (docker run --memory-swap). Задаётся вместе с лимитом памяти; -1 — swap без ограничения."
+            return "Общий лимит памяти и swap в мегабайтах. Задаётся вместе с лимитом памяти; -1 — swap без ограничения."
         case "cpu-shares":
-            return "Относительный вес процессора (docker run --cpu-shares): от 2 до 262144. Больше вес — больше процессорного времени при конкуренции."
+            return "Относительный вес процессора: от 2 до 262144. Больше вес — больше процессорного времени при конкуренции."
         case "readonly":
-            return "Корневая файловая система контейнера только для чтения (docker run --read-only). Записывать можно только в тома и /dev/shm."
+            return "Корневая файловая система приложения только для чтения. Записывать можно только в тома и /dev/shm."
         case "entrypoint":
-            return "Точка входа заменяет ENTRYPOINT образа (docker run --entrypoint): например /bin/sh -c. Пусто — из образа."
+            return "Точка входа заменяет ENTRYPOINT образа: например /bin/sh -c. Пусто — из образа."
         case "hostname":
-            return "Имя хоста внутри контейнера (docker run --hostname). Пусто — по имени контейнера."
+            return "Имя хоста внутри приложения. Пусто — по имени приложения."
         case "workdir":
-            return "Рабочий каталог процесса (docker run --workdir): абсолютный путь в контейнере. Пусто — из образа."
+            return "Рабочий каталог процесса: абсолютный путь внутри приложения. Пусто — из образа."
         case "add-host":
-            return "Дополнительная запись в /etc/hosts (docker run --add-host): имя:адрес, например api.local:192.168.1.10."
+            return "Дополнительная запись в /etc/hosts: имя:адрес, например api.local:192.168.1.10."
         case "dns":
-            return "DNS-сервер контейнера (docker run --dns): IP-адрес."
+            return "DNS-сервер приложения: IP-адрес."
         case "dnsSearch":
-            return "Домен поиска DNS (docker run --dns-search)."
+            return "Домен поиска DNS."
         case "dnsOptions":
-            return "Опция DNS (docker run --dns-option), например ndots:1."
+            return "Опция DNS, например ndots:1."
         case "cap-add":
-            return "Добавить capability ядра (docker run --cap-add), например NET_ADMIN или ALL."
+            return "Добавить разрешение (capability), например NET_ADMIN или ALL."
         case "cap-drop":
-            return "Убрать capability ядра (docker run --cap-drop), например NET_RAW или ALL."
+            return "Убрать разрешение (capability), например NET_RAW или ALL."
         case "device":
-            return "Проброс устройства гостевого Linux (docker run --device): /dev/путь[:цель[:права]], например /dev/null."
+            return "Проброс устройства: /dev/путь[:цель[:права]], например /dev/null."
         case "pids-limit":
-            return "Максимальное число процессов контейнера (docker run --pids-limit)."
+            return "Максимальное число процессов приложения."
         case "ulimit":
-            return "Лимит ресурсов процесса (docker run --ulimit): имя=мягкий[:жёсткий], например nofile=1024:2048."
+            return "Лимит ресурсов процесса: имя=мягкий[:жёсткий], например nofile=1024:2048."
         case "stop-signal":
-            return "Сигнал остановки контейнера (docker run --stop-signal), например SIGTERM или SIGINT."
+            return "Сигнал остановки приложения, например SIGTERM или SIGINT."
         case "stop-timeout":
-            return "Сколько секунд ждать остановки перед SIGKILL (docker run --stop-timeout): от 0 до 300."
+            return "Сколько секунд ждать остановки перед SIGKILL: от 0 до 300."
         case "healthcheck":
-            return "Проверка состояния контейнера (docker run --health-cmd и др.): команда оболочки (CMD-SHELL) или CMD ...; NONE отключает проверку образа. Интервал, таймаут и старт — в секундах."
+            return "Проверка состояния приложения: команда оболочки (CMD-SHELL) или CMD ...; NONE отключает проверку образа. Интервал, таймаут и старт — в секундах."
         case "init":
-            return "Запустить процесс-инициализатор PID1 (docker run --init): убирает зомби-процессы и передаёт сигналы дочерним процессам."
+            return "Запустить процесс-инициализатор PID1: убирает зомби-процессы и передаёт сигналы дочерним процессам."
         case "expose":
-            return "Открыть порт внутри сети контейнеров без проброса на телефон (docker run --expose): 80 или 53/udp."
+            return "Открыть порт внутри сети приложений без проброса на телефон: 80 или 53/udp."
         case "registry-token":
-            return "Токен Docker Hub: Account settings → Security → New access token. Вход поднимает лимит бесплатных скачиваний. Для своего реестра — пароль или токен доступа. Токен хранится в связке ключей и больше не показывается."
+            return "Токен каталога: Account settings → Security → New access token. Вход поднимает лимит бесплатных скачиваний. Для своего реестра — пароль или токен доступа. Токен хранится в связке ключей и больше не показывается."
         default:
             return ""
         }

@@ -730,7 +730,7 @@ struct LibraryScreen: View {
                     ProgressView().controlSize(.small)
                     Text(needle.isEmpty
                          ? (isSearchMode ? loc("Загружаю популярные образы…") : loc("Загружаю каталог…"))
-                         : loc("Ищу на Docker Hub…"))
+                         : loc("Ищу в каталоге…"))
                         .font(SteadFont.sub)
                         .foregroundStyle(SteadColors.label2)
                     Spacer(minLength: 0)
@@ -899,10 +899,10 @@ struct LibraryScreen: View {
     private func searchErrorSubtitle(_ error: String) -> String {
         let lower = error.lowercased()
         if lower.contains("429") || lower.contains("too many") {
-            return loc("Docker Hub временно ограничил запросы. Попробуйте позже.")
+            return loc("Каталог временно ограничил запросы. Попробуйте позже.")
         }
         if lower.contains("timeout") || lower.contains("timed out") || lower.contains("время") {
-            return loc("Docker Hub не ответил вовремя. Попробуйте ещё раз.")
+            return loc("Каталог не ответил вовремя. Попробуйте ещё раз.")
         }
         return loc("Проверьте подключение к интернету и попробуйте ещё раз.")
     }
