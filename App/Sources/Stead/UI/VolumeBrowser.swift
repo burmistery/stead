@@ -433,6 +433,11 @@ struct VolumeFilesScreen: View {
         .navigationTitle(currentFolderTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
+        .background(
+            InteractivePopEnabler()
+                .frame(width: 1, height: 1)
+                .allowsHitTesting(false)
+        )
         .searchable(
             text: $searchQuery,
             placement: .navigationBarDrawer(displayMode: .always),

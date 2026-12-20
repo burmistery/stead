@@ -88,7 +88,8 @@ struct MainTabs: View {
     @Binding var tab: SteadTab
 
     @State private var tabBarHidden = false
-    @State private var resetToken = 0
+    @State private var tabResetTokens: [SteadTab: Int] = [:]
+    @State private var deferredResetTask: Task<Void, Never>?
     @State private var dragTranslation: CGFloat = 0
     @State private var blockedSwipeRects: [CGRect] = []
     @State private var rootSwipeAllowed: [SteadTab: Bool] = [:]
@@ -115,14 +116,17 @@ struct MainTabs: View {
         Binding(
             get: { tab },
             set: { newValue in
-                // Нажатие на любую вкладку (активная или нет) всегда
-                // возвращает её на корневой экран: сбрасываем подменю/подокна
-                // и поиск во всех вкладках, а смену вкладки показываем
-                // анимацией сдвига.
+                // Нажатие на любую вкладку (активная или нет) возвращает её
+                // на корневой экран. Целевую вкладку сбрасываем сразу (она
+                // ещё за экраном), а остальные — когда страница уже уехала:
+                // иначе текущий подраздел на глазах прыгает на корень, и
+                // только потом начинается сдвиг вкладки.
                 if newValue != tab {
                     let old = tab
                     let oldIndex = pageIndex(old)
                     let newIndex = pageIndex(newValue)
+                    bumpReset(for: newValue)
+                    scheduleDeferredReset()
                     if abs(newIndex - oldIndex) > 1 {
                         // Переход кнопкой через несколько вкладок: не
                         // пролистываем промежуточные экраны, а показываем
@@ -138,10 +142,33 @@ struct MainTabs: View {
                             tab = newValue
                         }
                     }
+                } else {
+                    bumpReset(for: newValue)
+                    resetAllTabs(keeping: newValue)
                 }
-                resetToken &+= 1
             }
         )
+    }
+
+    private func bumpReset(for page: SteadTab) {
+        tabResetTokens[page, default: 0] &+= 1
+    }
+
+    private func resetAllTabs(keeping keep: SteadTab) {
+        for page in pages where page != keep {
+            bumpReset(for: page)
+        }
+    }
+
+    /// Сброс вкладок, с которых ушли, после завершения сдвига: пока страница
+    /// видна, её подраздел не должен меняться на корень.
+    private func scheduleDeferredReset() {
+        deferredResetTask?.cancel()
+        deferredResetTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled else { return }
+            resetAllTabs(keeping: tab)
+        }
     }
 
     private func startJump(from old: SteadTab, to new: SteadTab, direction: CGFloat) {
@@ -249,11 +276,12 @@ struct MainTabs: View {
                 withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
                     dragTranslation = 0
                     if let target {
+                        bumpReset(for: pages[target])
                         tab = pages[target]
                     }
                 }
                 if target != nil {
-                    resetToken &+= 1
+                    scheduleDeferredReset()
                     Haptics.tap()
                 }
             }
@@ -266,8 +294,8 @@ struct MainTabs: View {
                 let pagerOrigin = geometry.frame(in: .global).origin
                 ZStack {
                     PagerPageSlot(
-                        token: "apps-\(resetToken)-\(tab == .apps)",
-                        content: AppsScreen(tab: animatedTab, resetToken: resetToken)
+                        token: "apps-\(tabResetTokens[.apps] ?? 0)-\(tab == .apps)",
+                        content: AppsScreen(tab: animatedTab, resetToken: tabResetTokens[.apps] ?? 0)
                     )
                     .equatable()
                     .frame(width: width, height: geometry.size.height)
@@ -275,8 +303,8 @@ struct MainTabs: View {
                     .allowsHitTesting(tab == .apps)
                     .accessibilityHidden(tab != .apps)
                     PagerPageSlot(
-                        token: "library-\(resetToken)-\(tab == .library)",
-                        content: LibraryScreen(tab: animatedTab, resetToken: resetToken)
+                        token: "library-\(tabResetTokens[.library] ?? 0)-\(tab == .library)",
+                        content: LibraryScreen(tab: animatedTab, resetToken: tabResetTokens[.library] ?? 0)
                     )
                     .equatable()
                     .frame(width: width, height: geometry.size.height)
@@ -284,8 +312,8 @@ struct MainTabs: View {
                     .allowsHitTesting(tab == .library)
                     .accessibilityHidden(tab != .library)
                     PagerPageSlot(
-                        token: "storage-\(resetToken)-\(tab == .storage)",
-                        content: StorageTabScreen(isActive: tab == .storage, resetToken: resetToken)
+                        token: "storage-\(tabResetTokens[.storage] ?? 0)-\(tab == .storage)",
+                        content: StorageTabScreen(isActive: tab == .storage, resetToken: tabResetTokens[.storage] ?? 0)
                     )
                     .equatable()
                     .frame(width: width, height: geometry.size.height)
@@ -293,8 +321,8 @@ struct MainTabs: View {
                     .allowsHitTesting(tab == .storage)
                     .accessibilityHidden(tab != .storage)
                     PagerPageSlot(
-                        token: "settings-\(resetToken)-\(tab == .settings)",
-                        content: SettingsScreen(resetToken: resetToken)
+                        token: "settings-\(tabResetTokens[.settings] ?? 0)-\(tab == .settings)",
+                        content: SettingsScreen(resetToken: tabResetTokens[.settings] ?? 0)
                     )
                     .equatable()
                     .frame(width: width, height: geometry.size.height)
@@ -462,7 +490,7 @@ struct StorageTabScreen: View {
         }
         .pageSwipeAllowed(path.isEmpty, for: .storage)
         .onChange(of: resetToken) { _, _ in
-            path.removeAll()
+            withTransaction(Transaction(animation: nil)) { path.removeAll() }
         }
     }
 }

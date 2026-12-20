@@ -76,7 +76,7 @@ struct SettingsScreen: View {
             }
             .pageSwipeAllowed(path.isEmpty, for: .settings)
             .onChange(of: resetToken) { _, _ in
-                path.removeAll()
+                withTransaction(Transaction(animation: nil)) { path.removeAll() }
                 showStorage = false
             }
             .task {

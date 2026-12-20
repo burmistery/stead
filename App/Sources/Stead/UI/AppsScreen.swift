@@ -727,7 +727,7 @@ struct AppsScreen: View {
             }
             .pageSwipeAllowed(path.isEmpty && openGroupName == nil, for: .apps)
             .onChange(of: resetToken) { _, _ in
-                path.removeAll()
+                withTransaction(Transaction(animation: nil)) { path.removeAll() }
                 query = ""
                 showPlus = false
                 showScanner = false

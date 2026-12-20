@@ -479,7 +479,7 @@ struct LibraryScreen: View {
             }
             .pageSwipeAllowed(path.isEmpty, for: .library)
             .onChange(of: resetToken) { _, _ in
-                path.removeAll()
+                withTransaction(Transaction(animation: nil)) { path.removeAll() }
                 query = ""
                 searchFocused = false
                 selectedRepo = nil

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Общие элементы интерфейса из макета: плитки, заголовки секций, карточки,
 // строки, кнопки, точки состояния, тост.
@@ -674,5 +675,48 @@ enum AppEndpoint {
             URLQueryItem(name: "_stead", value: UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8).lowercased().description)
         ]
         return components.url
+    }
+}
+
+/// Оставляет системный свайп-возврат с левого края на экранах со скрытой
+/// системной кнопкой «Назад» (SwiftUI отключает interactive pop вместе с ней).
+struct InteractivePopEnabler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ uiViewController: Controller, context: Context) {
+        uiViewController.enablePopGesture()
+    }
+
+    final class Controller: UIViewController {
+        override func loadView() {
+            let v = UIView()
+            v.isUserInteractionEnabled = false
+            view = v
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            enablePopGesture()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            enablePopGesture()
+        }
+
+        func enablePopGesture() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                var responder: UIResponder? = self.view
+                while let current = responder {
+                    if let nav = current as? UINavigationController {
+                        nav.interactivePopGestureRecognizer?.delegate = nil
+                        nav.interactivePopGestureRecognizer?.isEnabled = true
+                        return
+                    }
+                    responder = current.next
+                }
+            }
+        }
     }
 }
