@@ -74,10 +74,10 @@ public enum ContainerStartFlow {
             return .done
         }
         if s.localState == nil {
-            return .fail("Контейнер не найден")
+            return .fail("Приложение не найдено")
         }
         if s.localState == .failed {
-            return .fail(s.localError ?? s.operationError ?? "Контейнер не создан в Docker")
+            return .fail(s.localError ?? s.operationError ?? "Приложение не создано")
         }
         if s.busy || s.operationBusy || s.dockerSyncing || s.imageDownloadActive {
             return .wait

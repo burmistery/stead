@@ -410,7 +410,7 @@ public enum ContainerPortRules {
         var seen = Set<String>()
         for mapping in ports {
             guard (1...65535).contains(mapping.containerPort) else {
-                return "порт контейнера должен быть от 1 до 65535"
+                return "порт приложения должен быть от 1 до 65535"
             }
             let proto = mapping.protocol.lowercased()
             guard allowedProtocols.contains(proto) else {
@@ -422,7 +422,7 @@ public enum ContainerPortRules {
             }
             if reservedPorts.contains(hostPort) {
                 if let reservedDescription, !reservedDescription.isEmpty {
-                    return "порт \(hostPort) занят служебными портами Docker (\(reservedDescription))"
+                    return "порт \(hostPort) занят служебными портами Stead (\(reservedDescription))"
                 }
                 return "порт \(hostPort) занят служебным портом"
             }
@@ -451,7 +451,7 @@ public enum ContainerPortRules {
                 guard let hostPort = mapping.hostPort else { continue }
                 let key = "\(hostPort)/\(mapping.protocol.lowercased())"
                 if let match = wanted.first(where: { $0.key == key }) {
-                    messages.append("порт \(match.port) уже занят контейнером «\(other.name.isEmpty ? String(other.id.prefix(12)) : other.name)»")
+                    messages.append("порт \(match.port) уже занят приложением «\(other.name.isEmpty ? String(other.id.prefix(12)) : other.name)»")
                 }
             }
         }
@@ -480,7 +480,7 @@ public enum ContainerPortRules {
         for mapping in ports {
             guard let hostPort = mapping.hostPort else { continue }
             if let clash = occupied.first(where: { $0.port == hostPort && $0.name != "" }) {
-                return "порт \(hostPort) уже занят контейнером «\(clash.name)»"
+                return "порт \(hostPort) уже занят приложением «\(clash.name)»"
             }
         }
         return nil
@@ -743,7 +743,7 @@ public struct LocalStore: Sendable {
                 decoder.dateDecodingStrategy = .iso8601
                 return try decoder.decode([LocalContainer].self, from: data)
             } catch {
-                throw LocalStoreError.io("не читается список контейнеров: \(error.localizedDescription)")
+                throw LocalStoreError.io("не читается список приложений: \(error.localizedDescription)")
             }
         }
     }
@@ -758,7 +758,7 @@ public struct LocalStore: Sendable {
                 encoder.dateEncodingStrategy = .iso8601
                 try encoder.encode(containers).write(to: containersURL, options: .atomic)
             } catch {
-                throw LocalStoreError.io("список контейнеров не записался: \(error.localizedDescription)")
+                throw LocalStoreError.io("список приложений не записался: \(error.localizedDescription)")
             }
         }
     }
@@ -987,9 +987,9 @@ public struct ImageRow: Equatable, Sendable, Identifiable {
 
     public var presence: String {
         switch (inStore, inDocker) {
-        case (true, true): return "на iPhone · в Docker"
+        case (true, true): return "на iPhone · в ядре"
         case (true, false): return "на iPhone"
-        case (false, true): return "в Docker"
+        case (false, true): return "в ядре"
         case (false, false): return "нет"
         }
     }
@@ -1147,7 +1147,7 @@ public enum CatalogMerge {
             } else {
                 let stateLabel: String
                 switch container.state {
-                case .pending: stateLabel = "ждёт Docker"
+                case .pending: stateLabel = "ждёт ядро"
                 case .created: stateLabel = "created"
                 case .running:
                     // Живой Docker авторитетен: если записи нет в его списке,

@@ -450,24 +450,24 @@ public struct ContainerRecipe: Codable, Equatable, Sendable {
             throw RecipeParseError.unsupportedVersion(recipe.version)
         }
         guard !recipe.containers.isEmpty else {
-            throw RecipeParseError.invalidField("containers", "рецепт без контейнеров")
+            throw RecipeParseError.invalidField("containers", "рецепт без приложений")
         }
         for (index, container) in recipe.containers.enumerated() {
             if container.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                throw RecipeParseError.invalidField("containers[\(index)].name", "пустое имя контейнера")
+                throw RecipeParseError.invalidField("containers[\(index)].name", "пустое имя приложения")
             }
             if container.image.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 throw RecipeParseError.invalidField("containers[\(index)].image", "не указан образ")
             }
             if container.ports.contains(where: { $0.containerPort <= 0 || $0.containerPort > 65535 }) {
-                throw RecipeParseError.invalidField("containers[\(index)].ports", "недопустимый порт контейнера")
+                throw RecipeParseError.invalidField("containers[\(index)].ports", "недопустимый порт приложения")
             }
             if container.ports.contains(where: { ($0.hostPort ?? 0) < 0 || ($0.hostPort ?? 0) > 65535 }) {
                 throw RecipeParseError.invalidField("containers[\(index)].ports", "недопустимый порт хоста")
             }
         }
         if recipe.containers.count > 1, recipe.group == nil || recipe.group?.isEmpty == true {
-            throw RecipeParseError.invalidField("group", "для нескольких контейнеров нужна группа")
+            throw RecipeParseError.invalidField("group", "для нескольких приложений нужна группа")
         }
         return recipe
     }

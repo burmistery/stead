@@ -22,12 +22,13 @@ public struct RegistryAccount: Identifiable, Equatable, Sendable {
 
     public var id: String { host }
 
-    /// Как реестр называется на экране: Docker Hub показываем как `docker.io`.
-    public var displayHost: String { isDockerHub ? "docker.io" : host }
+    /// Как реестр называется на экране: публичный каталог — «Каталог образов»,
+    /// остальные — адресом реестра.
+    public var displayHost: String { isDockerHub ? "Каталог образов" : host }
 
     /// Подпись кнопки входа для этого реестра.
     public var signInTitle: String {
-        isDockerHub ? "Войти в Docker Hub" : "Войти в реестр"
+        isDockerHub ? "Войти в каталог образов" : "Войти в реестр"
     }
 
     public init(

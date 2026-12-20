@@ -70,18 +70,13 @@ public struct EngineStatus: Equatable, Sendable {
 
     public var title: String {
         switch phase {
-        case .idle: return "ВМ выключена"
-        case .preparing: return "Подготовка образа"
-        case .restoring: return "Поднимаю золотой снапшот"
-        case .booting: return "Холодная загрузка виртуалки"
-        case .waitingDocker: return "Жду Docker"
-        case .savingGolden: return "Сохраняю золотой снапшот"
-        case .ready:
-            switch source {
-            case .golden: return "Docker работает (из снапшота)"
-            case .cold: return "Docker работает (с нуля)"
-            case nil: return "Docker работает"
-            }
+        case .idle: return "Ядро выключено"
+        case .preparing: return "Подготовка"
+        case .restoring: return "Запускаю ядро"
+        case .booting: return "Запускаю ядро"
+        case .waitingDocker: return "Запускаю ядро"
+        case .savingGolden: return "Завершаю подготовку"
+        case .ready: return "Ядро готово"
         case .failed: return "Ошибка"
         }
     }

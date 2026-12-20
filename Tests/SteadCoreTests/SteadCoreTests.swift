@@ -332,10 +332,20 @@ final class EngineStatusTests: XCTestCase {
         XCTAssertTrue(status.isReady)
         XCTAssertEqual(status.indicator, .ready)
         XCTAssertEqual(status.source, .golden)
-        XCTAssertTrue(status.title.contains("из снапшота"))
+        XCTAssertEqual(status.title, "Ядро готово")
 
         status.markReady(.cold)
-        XCTAssertTrue(status.title.contains("с нуля"))
+        XCTAssertEqual(status.title, "Ядро готово")
+
+        for phase in [EnginePhase.idle, .preparing, .restoring, .booting, .waitingDocker, .savingGolden, .ready, .failed] {
+            var sample = EngineStatus()
+            sample.phase = phase
+            XCTAssertFalse(sample.title.contains("Docker"), sample.title)
+            XCTAssertFalse(sample.title.contains("ВМ"), sample.title)
+            XCTAssertFalse(sample.title.contains("QEMU"), sample.title)
+            XCTAssertFalse(sample.title.contains("Linux"), sample.title)
+            XCTAssertFalse(sample.title.contains("контейнер"), sample.title)
+        }
 
         status.fail("таймаут")
         XCTAssertEqual(status.indicator, .failed)

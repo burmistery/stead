@@ -28,12 +28,12 @@ public enum RestoreResume {
         // неё состояние снимается только командой `cont`.
         if state == "paused" || state == "prelaunch" {
             if resumeAttempted {
-                return .failed("гость не вышел из паузы")
+                return .failed("ядро не вышло из паузы")
             }
             return .resume
         }
         if state == "shutdown" || state == "internal-error" {
-            return .failed("гость остановлен в состоянии \(state) — нужен сброс")
+            return .failed("ядро остановлено в состоянии \(state) — нужен сброс")
         }
         return .done
     }

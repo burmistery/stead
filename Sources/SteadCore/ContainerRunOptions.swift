@@ -207,7 +207,7 @@ public enum ContainerRunRules {
                 let cleanTarget = target.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !cleanTarget.hasPrefix("/") || cleanTarget.contains("..")
                     || cleanTarget.contains(where: { $0.isWhitespace }) {
-                    return "путь устройства в контейнере должен быть абсолютным: «\(target)»"
+                    return "путь устройства в приложении должен быть абсолютным: «\(target)»"
                 }
             }
             let permissions = device.permissions.lowercased()
@@ -398,12 +398,12 @@ public enum ContainerRunRules {
         if !network.isEmpty && network != "default" && network != "bridge" && !( !group.isEmpty && network == group ) {
             if network == "host" {
                 if !group.isEmpty {
-                    errors.append("флаг --network=host недоступен контейнеру группы \(groupID ?? ""): используется сеть группы")
+                    errors.append("флаг --network=host недоступен приложению группы \(groupID ?? ""): используется сеть группы")
                 } else {
                     errors.append("флаг --network=host недоступен вне группы: укажите сеть группы")
                 }
             } else {
-                errors.append("сеть «\(networkMode ?? "")» недоступна: контейнер работает в сети своей группы или bridge")
+                errors.append("сеть «\(networkMode ?? "")» недоступна: приложение работает в сети своей группы или bridge")
             }
         }
         return errors
@@ -417,7 +417,7 @@ public enum ContainerRunRules {
         var seen = Set<String>()
         for port in ports {
             if port.hostPort != nil {
-                return "expose не публикует порт на телефоне: укажите только порт контейнера"
+                return "expose не публикует порт на телефоне: укажите только порт приложения"
             }
             if port.containerPort < 1 || port.containerPort > 65_535 {
                 return "порт expose должен быть от 1 до 65535"

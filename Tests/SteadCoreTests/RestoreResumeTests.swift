@@ -14,7 +14,7 @@ final class RestoreResumeTests: XCTestCase {
     func testPausedAfterResumeAttemptFails() {
         XCTAssertEqual(
             RestoreResume.next(state: "paused", resumeAttempted: true),
-            .failed("гость не вышел из паузы")
+            .failed("ядро не вышло из паузы")
         )
     }
 
@@ -24,7 +24,7 @@ final class RestoreResumeTests: XCTestCase {
         XCTAssertEqual(RestoreResume.next(state: "prelaunch", resumeAttempted: false), .resume)
         XCTAssertEqual(
             RestoreResume.next(state: "prelaunch", resumeAttempted: true),
-            .failed("гость не вышел из паузы")
+            .failed("ядро не вышло из паузы")
         )
     }
 
@@ -33,7 +33,7 @@ final class RestoreResumeTests: XCTestCase {
         // считать восстановление успешным нельзя, иначе ждём Docker вхолостую.
         XCTAssertEqual(
             RestoreResume.next(state: "shutdown", resumeAttempted: false),
-            .failed("гость остановлен в состоянии shutdown — нужен сброс")
+            .failed("ядро остановлено в состоянии shutdown — нужен сброс")
         )
     }
 

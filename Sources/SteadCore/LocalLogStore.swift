@@ -12,7 +12,7 @@ public enum LocalLogError: Error, LocalizedError, CustomStringConvertible, Equat
 
     public var description: String {
         switch self {
-        case .invalidIdentifier(let id): return "недопустимый идентификатор контейнера «\(id)»"
+        case .invalidIdentifier(let id): return "недопустимый идентификатор приложения «\(id)»"
         case .unavailable(let message): return message
         case .io(let message): return "журналы на диске iPhone: \(message)"
         }

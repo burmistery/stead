@@ -132,7 +132,7 @@ final class ContainerModelTests: XCTestCase {
             ports: [PortMapping(hostPort: 8080, containerPort: 80)],
             occupied: occupied
         )
-        XCTAssertEqual(conflict, "порт 8080 уже занят контейнером «web»")
+        XCTAssertEqual(conflict, "порт 8080 уже занят приложением «web»")
         XCTAssertNil(ContainerPortRules.startConflict(
             ports: [PortMapping(hostPort: 9090, containerPort: 80)],
             occupied: occupied

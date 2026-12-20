@@ -132,7 +132,7 @@ public final class LocalVolumeStore: @unchecked Sendable {
         let refs = refCounts[name] ?? 0
         if refs > 0 && !force {
             throw LocalVolumeError.conflict(
-                "том \(name) используется контейнерами (\(refs)); передайте force для удаления"
+                "том \(name) используется приложениями (\(refs)); передайте force для удаления"
             )
         }
         try Self.removeRecursive(volume: volume, path: root)

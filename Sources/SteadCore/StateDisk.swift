@@ -6,7 +6,7 @@ public enum StateDiskError: Error, CustomStringConvertible, Sendable {
 
     public var description: String {
         switch self {
-        case .write(let reason): return "диск состояния QEMU: \(reason)"
+        case .write(let reason): return "диск состояния ядра: \(reason)"
         }
     }
 }

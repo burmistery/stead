@@ -1175,7 +1175,7 @@ public enum CatalogError: Error, Equatable, CustomStringConvertible, Sendable {
 
     public var description: String {
         switch self {
-        case .decoding: return "ответ каталога Docker Hub не разбирается"
+        case .decoding: return "ответ каталога образов не разбирается"
         case .network(let message):
             if Self.isCancellationText(message) { return "запрос отменён" }
             return "сеть каталога: \(message)"
@@ -1592,7 +1592,7 @@ public actor DockerHubCatalogClient {
                 info: nil,
                 fromCache: false,
                 offline: false,
-                error: "Описание доступно только для образов Docker Hub"
+                error: "Описание доступно только для образов из каталога образов"
             )
         }
         let key = reference.lowercased()

@@ -375,7 +375,7 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertNil(rows[1].dockerID)
         XCTAssertTrue(rows[1].isPending)
         XCTAssertFalse(rows[1].isRunning)
-        XCTAssertEqual(rows[1].stateLabel, "ждёт Docker")
+        XCTAssertEqual(rows[1].stateLabel, "ждёт ядро")
     }
 
     func testCatalogMergeIgnoresLocalRunningWhenDockerIsKnownAndMissing() {
@@ -413,7 +413,7 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertEqual(runningRow?.isRunning, false)
         XCTAssertNil(runningRow?.dockerID, "устаревший dockerID не должен вести запуск в несуществующий контейнер")
         let pendingRow = rowByID["local-pending"]
-        XCTAssertEqual(pendingRow?.stateLabel, "ждёт Docker")
+        XCTAssertEqual(pendingRow?.stateLabel, "ждёт ядро")
         XCTAssertEqual(pendingRow?.isRunning, false)
         XCTAssertEqual(pendingRow?.isPending, true)
 

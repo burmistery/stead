@@ -128,7 +128,7 @@ public enum ContainerReadinessPolicy {
 
     public static func evaluate(_ input: ContainerReadinessInput) -> ContainerReadiness {
         if !input.running {
-            return ContainerReadiness(state: .stopped, detail: "контейнер остановлен", checkedAt: input.now)
+            return ContainerReadiness(state: .stopped, detail: "приложение остановлено", checkedAt: input.now)
         }
         switch input.healthStatus?.lowercased() {
         case "healthy":
