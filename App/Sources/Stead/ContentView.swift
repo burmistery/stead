@@ -89,12 +89,15 @@ struct MainTabs: View {
 
     @State private var tabBarHidden = false
     @State private var resetToken = 0
+    @State private var dragTranslation: CGFloat = 0
+
+    private let pages: [SteadTab] = SteadTab.allCases
 
     private var animatedTab: Binding<SteadTab> {
         Binding(
             get: { tab },
             set: { newValue in
-                // Нажатие на любую вкладку (активную или нет) всегда
+                // Нажатие на любую вкладку (активная или нет) всегда
                 // возвращает её на корневой экран: сбрасываем подменю/подокна
                 // и поиск во всех вкладках, а смену вкладки показываем
                 // анимацией сдвига.
@@ -108,35 +111,90 @@ struct MainTabs: View {
         )
     }
 
-    /// Выбор страницы для `TabView`: при свайпе окна тянутся за пальцем,
-    /// а после отпускания доводятся до соседней вкладки. Здесь не анимируем
-    /// смену — интерактивный сдвиг и доводку делает сам `TabView`.
-    private var pageSelection: Binding<SteadTab> {
-        Binding(
-            get: { tab },
-            set: { newValue in
-                guard newValue != tab else { return }
-                tab = newValue
-                resetToken &+= 1
-                Haptics.tap()
+    private func pageIndex(_ page: SteadTab) -> CGFloat {
+        CGFloat(pages.firstIndex(of: page) ?? 0)
+    }
+
+    private func pageOffset(for page: SteadTab, width: CGFloat) -> CGFloat {
+        (pageIndex(page) - pageIndex(tab)) * width + dragTranslation
+    }
+
+    /// Свайп по области экрана двигает все окна за пальцем (крайние — с
+    /// оттяжкой) и после отпускания доводит до соседней вкладки. Свайп от
+    /// левого края не перехватываем — это системный возврат из вложенного
+    /// экрана.
+    private func pageDrag(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 18, coordinateSpace: .local)
+            .onChanged { value in
+                guard value.startLocation.x > 28 else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dx) > abs(dy) * 1.25 else { return }
+                let idx = Int(pageIndex(tab))
+                let atEdge = (idx == 0 && dx > 0) || (idx == pages.count - 1 && dx < 0)
+                dragTranslation = atEdge ? dx * 0.28 : dx
             }
-        )
+            .onEnded { value in
+                guard value.startLocation.x > 28 else {
+                    dragTranslation = 0
+                    return
+                }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                let idx = Int(pageIndex(tab))
+                let threshold = min(max(width * 0.2, 60), 110)
+                var target: Int?
+                if abs(dx) > abs(dy) * 1.25 {
+                    if dx <= -threshold, idx + 1 < pages.count {
+                        target = idx + 1
+                    } else if dx >= threshold, idx - 1 >= 0 {
+                        target = idx - 1
+                    }
+                }
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+                    dragTranslation = 0
+                    if let target {
+                        tab = pages[target]
+                    }
+                }
+                if target != nil {
+                    resetToken &+= 1
+                    Haptics.tap()
+                }
+            }
     }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            TabView(selection: pageSelection) {
-                AppsScreen(tab: animatedTab, resetToken: resetToken)
-                    .tag(SteadTab.apps)
-                LibraryScreen(tab: animatedTab, resetToken: resetToken)
-                    .tag(SteadTab.library)
-                StorageTabScreen(resetToken: resetToken)
-                    .tag(SteadTab.storage)
-                SettingsScreen(resetToken: resetToken)
-                    .tag(SteadTab.settings)
+            GeometryReader { geometry in
+                let width = max(geometry.size.width, 1)
+                ZStack {
+                    AppsScreen(tab: animatedTab, resetToken: resetToken)
+                        .frame(width: width, height: geometry.size.height)
+                        .offset(x: pageOffset(for: .apps, width: width))
+                        .allowsHitTesting(tab == .apps)
+                        .accessibilityHidden(tab != .apps)
+                    LibraryScreen(tab: animatedTab, resetToken: resetToken)
+                        .frame(width: width, height: geometry.size.height)
+                        .offset(x: pageOffset(for: .library, width: width))
+                        .allowsHitTesting(tab == .library)
+                        .accessibilityHidden(tab != .library)
+                    StorageTabScreen(resetToken: resetToken)
+                        .frame(width: width, height: geometry.size.height)
+                        .offset(x: pageOffset(for: .storage, width: width))
+                        .allowsHitTesting(tab == .storage)
+                        .accessibilityHidden(tab != .storage)
+                    SettingsScreen(resetToken: resetToken)
+                        .frame(width: width, height: geometry.size.height)
+                        .offset(x: pageOffset(for: .settings, width: width))
+                        .allowsHitTesting(tab == .settings)
+                        .accessibilityHidden(tab != .settings)
+                }
+                .frame(width: width, height: geometry.size.height, alignment: .topLeading)
+                .clipped()
+                .contentShape(Rectangle())
+                .simultaneousGesture(pageDrag(width: width))
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Плавающая панель вкладок занимает нижние ~82 pt: резервируем
             // место, чтобы журнал ядра и меню не залезали под неё и
             // прокручивались до конца. На экране терминала панель скрыта.
@@ -195,8 +253,10 @@ struct StorageTabScreen: View {
 
 struct SteadTabBar: View {
     @Binding var tab: SteadTab
-    @State private var dragX: CGFloat?
-    @State private var dragIndex: Int?
+    /// Текущее положение пальца при горизонтальном перетаскивании капли.
+    /// `@GestureState` сбрасывается сам, если жест отменён системой, поэтому
+    /// панель не залипает в перетаскивании.
+    @GestureState private var dragX: CGFloat?
 
     private let tabs: [SteadTab] = SteadTab.allCases
     private let barHeight: CGFloat = 62
@@ -206,7 +266,7 @@ struct SteadTabBar: View {
             let width = max(geometry.size.width, 1)
             let itemWidth = width / CGFloat(max(tabs.count, 1))
             let selectedIndex = tabs.firstIndex(of: tab) ?? 0
-            let activeIndex = dragIndex ?? selectedIndex
+            let activeIndex = dragX.map { index(atX: $0, itemWidth: itemWidth) } ?? selectedIndex
             let idleCenter = (CGFloat(selectedIndex) + 0.5) * itemWidth
             let rawCenter = dragX ?? idleCenter
             let minCenter = itemWidth / 2
@@ -285,21 +345,20 @@ struct SteadTabBar: View {
             .frame(width: width, height: barHeight)
             .contentShape(Rectangle())
             .simultaneousGesture(
-                DragGesture(minimumDistance: 4, coordinateSpace: .local)
-                    .onChanged { value in
-                        if dragX == nil { Haptics.selection() }
-                        dragX = value.location.x
-                        let index = index(atX: value.location.x, itemWidth: itemWidth)
-                        if index != dragIndex {
-                            dragIndex = index
-                            if index != selectedIndex { Haptics.selection() }
-                        }
+                DragGesture(minimumDistance: 12, coordinateSpace: .local)
+                    .updating($dragX) { value, state, _ in
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        guard abs(dx) > abs(dy) * 1.2, abs(dx) > 6 else { return }
+                        state = value.location.x
                     }
                     .onEnded { value in
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        guard abs(dx) > abs(dy) * 1.2, abs(dx) > 16 else { return }
                         let index = index(atX: value.location.x, itemWidth: itemWidth)
                         let target = tabs[index]
-                        dragX = nil
-                        dragIndex = nil
+                        guard target != tab else { return }
                         tab = target
                         Haptics.tap()
                     }

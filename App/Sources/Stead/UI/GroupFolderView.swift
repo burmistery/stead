@@ -582,7 +582,6 @@ struct GroupFolderView: View {
             }
             if !controller.containerGroups.contains(where: { $0.name == groupName }) {
                 onClose?()
-                onNotify("Папка стала приложением")
             } else {
                 onNotify("Приложение удалено")
             }
@@ -604,7 +603,6 @@ struct GroupFolderView: View {
             }
             if !controller.containerGroups.contains(where: { $0.name == groupName }) {
                 onClose?()
-                onNotify("Папка стала приложением")
             } else {
                 onNotify(loc("Удалено: %lld", items.count))
             }

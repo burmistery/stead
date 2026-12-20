@@ -86,12 +86,15 @@ struct EngineSettingsScreen: View {
                     .padding(.top, 18)
             }
             .padding(.horizontal, SteadMetrics.screenPadding)
+            .padding(.top, 8)
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
         .steadScreenBackground()
         .navigationTitle(loc("Ядро"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(SteadColors.bg, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .onAppear {
             controller.refreshDataDiskSize()
             refreshSnapshotText()
@@ -250,11 +253,18 @@ struct EngineSettingsScreen: View {
     }
 
     private var imagesText: String? {
-        let count = controller.diskUsage?.images.count ?? controller.localImages.count
-        let bytes = controller.imagesDiskSpace?.usedBytes ?? controller.diskUsage?.layersSize
+        // Те же цифры, что в «Хранилище»: сумма размеров образов из
+        // `imageRows` и формат `SteadFormat.bytes`, иначе настройки ядра
+        // показывали размер всего файла диска образов и другое округление.
+        let rows = controller.imageRows
+        let count = rows.isEmpty ? (controller.diskUsage?.images.count ?? controller.localImages.count) : rows.count
+        let rowBytes = rows.reduce(Int64(0)) { $0 + max(0, $1.sizeBytes) }
+        let bytes = rowBytes > 0
+            ? rowBytes
+            : (controller.diskUsage?.layersSize ?? controller.imagesDiskSpace?.usedBytes)
         guard count > 0 || bytes != nil else { return nil }
         if let bytes, bytes > 0 {
-            return "\(count) · \(diskBytes(bytes))"
+            return "\(count) · \(SteadFormat.bytes(bytes))"
         }
         return "\(count)"
     }

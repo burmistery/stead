@@ -75,6 +75,8 @@ struct AppDetailScreen: View {
                 }
                 if item.isRunning || item.hasError {
                     statusBanner(item)
+                } else if item.recentErrorExit {
+                    statusBanner(item)
                 }
                 howItRuns(item)
                 if let error = controller.operationError, !error.isEmpty {
@@ -447,19 +449,27 @@ struct AppDetailScreen: View {
 
     @ViewBuilder
     private func statusBanner(_ item: AppItem) -> some View {
-        if item.hasError {
+        if item.hasError || item.recentErrorExit {
             let errorText = item.local?.error ?? item.row.error ?? "Приложение завершилось с ошибкой"
+            let exitCode = item.recentErrorExit && !item.hasError ? item.exitCode : nil
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: Glyph.warn.systemName)
                     .foregroundStyle(SteadColors.red)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Не запустилось")
+                    Text(exitCode != nil ? loc("Приложение вылетело") : loc("Не запустилось"))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(SteadColors.label)
-                    Text(loc(errorText))
-                        .font(SteadFont.caption)
-                        .foregroundStyle(SteadColors.label2)
-                        .textSelection(.enabled)
+                    if let exitCode {
+                        Text(loc("Код выхода %lld — приложение завершилось само. Подробности в журнале.", exitCode))
+                            .font(SteadFont.caption)
+                            .foregroundStyle(SteadColors.label2)
+                            .textSelection(.enabled)
+                    } else {
+                        Text(loc(errorText))
+                            .font(SteadFont.caption)
+                            .foregroundStyle(SteadColors.label2)
+                            .textSelection(.enabled)
+                    }
                 }
                 Spacer(minLength: 0)
             }

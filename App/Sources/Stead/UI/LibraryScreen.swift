@@ -312,6 +312,7 @@ struct LibraryScreen: View {
             }
             .scrollIndicators(.hidden)
             .steadScreenBackground()
+            .steadHideTopEdgeEffect()
             .background(
                 OutsideTapDismiss(
                     isEnabled: tab == .library && searchFocused,

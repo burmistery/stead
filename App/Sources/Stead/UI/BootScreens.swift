@@ -535,6 +535,8 @@ struct EngineLogScreen: View {
         }
         .navigationTitle(loc("Журнал"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(SteadColors.bg, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             if inSheet {
                 ToolbarItem(placement: .topBarLeading) {

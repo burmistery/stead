@@ -32,6 +32,7 @@ struct SettingsScreen: View {
             .scrollIndicators(.hidden)
             .safeAreaPadding(.top, 8)
             .steadScreenBackground()
+            .steadHideTopEdgeEffect()
             .navigationDestination(for: AppRoute.self) { route in
                 switch route {
                 case .engineSettings:

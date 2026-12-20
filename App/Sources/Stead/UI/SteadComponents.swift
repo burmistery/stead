@@ -400,6 +400,18 @@ extension View {
     func steadScreenBackground() -> some View {
         background(SteadColors.bg.ignoresSafeArea())
     }
+
+    /// Убрать системную полупрозрачную «полоску» (scroll edge effect) у
+    /// верхнего края прокручиваемого экрана: на iOS 26 она появляется под
+    /// строкой состояния при потягивании вниз и выглядит как лишняя плашка.
+    @ViewBuilder
+    func steadHideTopEdgeEffect() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
+        }
+    }
 }
 
 // MARK: - Строки списков

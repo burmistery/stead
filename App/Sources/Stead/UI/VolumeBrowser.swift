@@ -88,11 +88,14 @@ struct VolumesScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                header
+                SearchField(placeholder: "Поиск по томам", text: $searchQuery)
+                    .padding(.top, 10)
                 if showDeviceFree {
                     Text(deviceFreeCaption)
                         .font(SteadFont.caption)
                         .foregroundStyle(SteadColors.label2)
-                        .padding(.top, 4)
+                        .padding(.top, 8)
                 }
 
                 if controller.volumesLoading && volumes.isEmpty {
@@ -141,26 +144,9 @@ struct VolumesScreen: View {
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
+        .safeAreaPadding(.top, 8)
         .steadScreenBackground()
-        .navigationTitle(loc(rootTitle))
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $searchQuery,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: Text(loc("Поиск по томам"))
-        )
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    showCreate = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 17, weight: .semibold))
-                }
-                .accessibilityLabel(loc("Новый том"))
-                .disabled(!controller.canLocalOperate)
-            }
-        }
+        .steadHideTopEdgeEffect()
         .task { await controller.loadVolumes() }
         .refreshable { await controller.loadVolumes() }
         .sheet(isPresented: $showCreate) {
@@ -182,6 +168,16 @@ struct VolumesScreen: View {
             Button(loc("Отмена"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(loc("Данные в томе будут потеряны. Если том использует запущенное приложение, удаление не пройдёт."))
+        }
+    }
+
+    private var header: some View {
+        LargeHeader(title: rootTitle, compact: true, subtitle: "Тома данных ваших приложений") {
+            IconButton(glyph: .plus, accent: true) {
+                showCreate = true
+            }
+            .disabled(!controller.canLocalOperate)
+            .accessibilityLabel(loc("Новый том"))
         }
     }
 

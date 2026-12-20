@@ -95,16 +95,26 @@ struct AppItem: Identifiable, Equatable {
     var glyph: Glyph { AppCatalog.glyph(for: image) }
     var tint: GlyphTint { AppCatalog.tint(for: image) }
 
+    /// Код выхода, который Docker пишет в статусе («Exited (1) 5 seconds ago»),
+    /// или `nil`, если контейнер не завершался.
+    var exitCode: Int? {
+        let details = row.details
+        guard let start = details.range(of: "Exited (") else { return nil }
+        let rest = details[start.upperBound...]
+        guard let close = rest.firstIndex(of: ")") else { return nil }
+        let codeText = rest[..<close].trimmingCharacters(in: .whitespaces)
+        return Int(codeText)
+    }
+
     /// Контейнер сам завершился с ненулевым кодом только что (Docker пишет
     /// статус вида «Exited (1) 5 seconds ago» / «Exited (137) About a minute ago»).
     /// Недавняя ошибка показывается красным индикатором, потом гаснет в серый.
     var recentErrorExit: Bool {
+        guard let code = exitCode, code != 0 else { return false }
         let details = row.details
         guard let start = details.range(of: "Exited (") else { return false }
         let rest = details[start.upperBound...]
         guard let close = rest.firstIndex(of: ")") else { return false }
-        let codeText = rest[..<close].trimmingCharacters(in: .whitespaces)
-        guard let code = Int(codeText), code != 0 else { return false }
         let after = rest[rest.index(after: close)...].trimmingCharacters(in: .whitespaces)
         let lower = after.lowercased()
         if lower.contains("second") { return true }
@@ -618,6 +628,7 @@ struct AppsScreen: View {
             .scrollIndicators(.hidden)
             .safeAreaPadding(.top, 8)
             .steadScreenBackground()
+            .steadHideTopEdgeEffect()
             .overlay {
                 if showPlus {
                     Color.black.opacity(0.001)
@@ -822,7 +833,6 @@ struct AppsScreen: View {
                     engineStrip
                 }
                 .buttonStyle(.plain)
-                .disabled(selection != nil)
                 Menu {
                     Picker("Сортировка", selection: appsSortBinding) {
                         ForEach(AppsSort.allCases, id: \.self) { option in
@@ -1644,9 +1654,8 @@ struct AppsScreen: View {
                 await collapseLoneGroupsWhenIdle(controller)
                 if controller.containerGroups.contains(where: { $0.name == group }) {
                     showToast("Приложение убрано из группы")
-                } else {
-                    if openGroupName == group { openGroupName = nil }
-                    showToast("Папка стала приложением")
+                } else if openGroupName == group {
+                    openGroupName = nil
                 }
                 Haptics.success()
             }
