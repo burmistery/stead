@@ -126,4 +126,33 @@ final class LocalVolumeTests: XCTestCase {
         }
         XCTAssertThrowsError(try store.readFile(volume: "web", path: "/link/passwd"))
     }
+
+    func testDisplayNameLabelPersistsInLocalStoreAndFilesWork() throws {
+        let disk = try makeDataImage()
+        let store = LocalVolumeStore(disk: disk)
+        let internalName = VolumeNames.newInternalName(existing: [])
+        let labels = VolumeNames.labels(addingDisplayName: "Мои данные 🚀", to: ["tier": "db"])
+        let created = try store.createVolume(name: internalName, labels: labels)
+        XCTAssertEqual(created.name, internalName)
+        XCTAssertEqual(created.labels["stead.name"], "Мои данные 🚀")
+        XCTAssertEqual(created.labels["tier"], "db")
+
+        // Повторное создание с пустыми метками не затирает сохранённую метку.
+        _ = try store.createVolume(name: internalName, labels: [:])
+        let listed = try store.listVolumes()
+        XCTAssertEqual(listed.count, 1)
+        XCTAssertEqual(listed[0].labels["stead.name"], "Мои данные 🚀")
+        XCTAssertEqual(listed[0].labels["tier"], "db")
+
+        try store.createDirectory(volume: internalName, path: "/docs")
+        _ = try store.writeFile(volume: internalName, path: "/docs/readme.txt", data: Data("ok".utf8))
+        XCTAssertEqual(
+            try store.listFiles(volume: internalName, path: "/docs").entries.map(\.name),
+            ["readme.txt"]
+        )
+        XCTAssertEqual(
+            try store.readFile(volume: internalName, path: "/docs/readme.txt"),
+            Data("ok".utf8)
+        )
+    }
 }

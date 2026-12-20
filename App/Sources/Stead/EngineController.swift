@@ -1646,7 +1646,9 @@ final class EngineController: ObservableObject {
         }
         if dockerVolumeReady {
             do {
-                volumes = try await dockerClient.listVolumes()
+                let loaded = try await dockerClient.listVolumes()
+                volumes = loaded
+                Self.rememberVolumeLabels(from: loaded)
                 volumesKnown = true
                 volumesError = nil
             } catch {
@@ -1661,9 +1663,11 @@ final class EngineController: ObservableObject {
         }
         do {
             let refCounts = localVolumeRefCounts()
-            volumes = try await offlineVolumeWork { store in
+            let loaded = try await offlineVolumeWork { store in
                 try store.listVolumes(refCounts: refCounts)
             }
+            volumes = loaded
+            Self.rememberVolumeLabels(from: loaded)
             volumesKnown = true
             volumesError = nil
         } catch {
@@ -1672,32 +1676,98 @@ final class EngineController: ObservableObject {
         }
     }
 
-    /// Создать том; `nil` — успех, иначе текст ошибки для плашки.
+    /// Отображаемое имя тома по внутреннему имени Docker: метка `stead.name`
+    /// → резервная карта → само имя (для старых томов без метки).
+    func volumeDisplayName(forDockerName name: String) -> String {
+        VolumeNames.displayName(
+            forDockerName: name,
+            volumes: volumes,
+            map: Self.volumeDisplayNameMap()
+        )
+    }
+
+    /// Отображаемое имя тома: метка `stead.name` → резервная карта → имя тома.
+    func volumeDisplayName(for volume: DockerVolume) -> String {
+        VolumeNames.displayName(for: volume, map: Self.volumeDisplayNameMap())
+    }
+
+    /// Разрешить имя из формы (внутреннее, отображаемое или старое валидное
+    /// имя Docker) во внутреннее имя существующего тома; `nil`, если том не
+    /// найден.
+    func volumeInternalName(forDisplayName name: String) -> String? {
+        VolumeNames.internalName(
+            forDisplayName: name,
+            volumes: volumes,
+            map: Self.volumeDisplayNameMap()
+        )
+    }
+
+    private nonisolated static func volumeDisplayNameMap() -> [String: String] {
+        (UserDefaults.standard.dictionary(forKey: VolumeNames.defaultsKey) as? [String: String]) ?? [:]
+    }
+
+    private nonisolated static func saveVolumeDisplayNameMap(_ map: [String: String]) {
+        UserDefaults.standard.set(map, forKey: VolumeNames.defaultsKey)
+    }
+
+    private nonisolated static func rememberVolumeDisplayName(internalName: String, displayName: String) {
+        var map = volumeDisplayNameMap()
+        guard map[internalName] != displayName else { return }
+        map[internalName] = displayName
+        saveVolumeDisplayNameMap(map)
+    }
+
+    private nonisolated static func removeVolumeDisplayNameMapping(_ internalName: String) {
+        var map = volumeDisplayNameMap()
+        guard map.removeValue(forKey: internalName) != nil else { return }
+        saveVolumeDisplayNameMap(map)
+    }
+
+    private nonisolated static func rememberVolumeLabels(from volumes: [DockerVolume]) {
+        var map = volumeDisplayNameMap()
+        var changed = false
+        for volume in volumes {
+            guard let display = VolumeNames.displayName(inLabels: volume.labels) else { continue }
+            if map[volume.name] != display {
+                map[volume.name] = display
+                changed = true
+            }
+        }
+        if changed { saveVolumeDisplayNameMap(map) }
+    }
+
+    /// Создать том с произвольным отображаемым именем; `nil` — успех, иначе
+    /// текст ошибки для плашки. Внутреннее имя `stead-vol-<id>` генерируется
+    /// приложением, отображаемое хранится в метке `stead.name` и резервной
+    /// карте `UserDefaults`.
     @discardableResult
     func createVolume(name rawName: String, labels: [String: String] = [:]) async -> String? {
-        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return "Укажите имя тома" }
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
-        guard name.count <= 128, name != ".", name != "..",
-              name.rangeOfCharacter(from: allowed.inverted) == nil else {
-            return "Имя тома может содержать латинские буквы, цифры, «_», «.» и «-»"
+        if let error = VolumeNames.displayNameError(rawName) { return error }
+        guard let displayName = VolumeNames.normalizedDisplayName(rawName) else {
+            return "Укажите имя тома"
         }
+        let map = Self.volumeDisplayNameMap()
+        let existing = Set(volumes.map(\.name)).union(map.keys)
+        let internalName = VolumeNames.newInternalName(existing: existing)
+        let volumeLabels = VolumeNames.labels(addingDisplayName: displayName, to: labels)
         do {
             if dockerVolumeReady {
-                let created = try await dockerClient.createVolume(name: name, labels: labels)
-                log.debug("тома", "том создан: \(created.name)")
+                let created = try await dockerClient.createVolume(name: internalName, labels: volumeLabels)
+                Self.rememberVolumeDisplayName(internalName: created.name, displayName: displayName)
+                log.debug("тома", "том создан: \(created.name) («\(displayName)»)")
             } else {
                 let refCounts = localVolumeRefCounts()
                 let created = try await offlineVolumeWork { store in
-                    try store.createVolume(name: name, labels: labels, refCounts: refCounts)
+                    try store.createVolume(name: internalName, labels: volumeLabels, refCounts: refCounts)
                 }
-                log.debug("тома", "том создан на диске iPhone: \(created.name)")
+                Self.rememberVolumeDisplayName(internalName: created.name, displayName: displayName)
+                log.debug("тома", "том создан на диске iPhone: \(created.name) («\(displayName)»)")
             }
             await loadVolumes()
             return nil
         } catch {
             let message = Self.volumeErrorMessage(error)
-            log.warn("тома", "том \(name) не создан: \(message)")
+            log.warn("тома", "том \(internalName) («\(displayName)») не создан: \(message)")
             return message
         }
     }
@@ -1720,6 +1790,7 @@ final class EngineController: ObservableObject {
                 }
                 log.debug("тома", "том удалён с диска iPhone: \(name)\(force ? " (force)" : "")")
             }
+            Self.removeVolumeDisplayNameMapping(name)
             await loadVolumes()
             return nil
         } catch {
@@ -3953,12 +4024,20 @@ final class EngineController: ObservableObject {
             operationError = error
             return
         }
-        let cleanMounts = mounts.map { mount in
-            ContainerMount(
-                volumeName: mount.volumeName.trimmingCharacters(in: .whitespacesAndNewlines),
+        var cleanMounts: [ContainerMount] = []
+        for mount in mounts {
+            let rawVolume = mount.volumeName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let internalVolume = volumeInternalName(forDisplayName: rawVolume) else {
+                operationError = rawVolume.isEmpty
+                    ? "укажите имя тома для монтирования"
+                    : "том «\(rawVolume)» не найден"
+                return
+            }
+            cleanMounts.append(ContainerMount(
+                volumeName: internalVolume,
                 containerPath: mount.containerPath.trimmingCharacters(in: .whitespacesAndNewlines),
                 readOnly: mount.readOnly
-            )
+            ))
         }
         if let error = Self.mountsValidationError(cleanMounts) {
             operationError = error
@@ -6334,13 +6413,22 @@ final class EngineController: ObservableObject {
             operationError = error
             return
         }
-        updated.mounts = updated.mounts.map { mount in
-            ContainerMount(
-                volumeName: mount.volumeName.trimmingCharacters(in: .whitespacesAndNewlines),
+        var resolvedMounts: [ContainerMount] = []
+        for mount in updated.mounts {
+            let rawVolume = mount.volumeName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let internalVolume = volumeInternalName(forDisplayName: rawVolume) else {
+                operationError = rawVolume.isEmpty
+                    ? "укажите имя тома для монтирования"
+                    : "том «\(rawVolume)» не найден"
+                return
+            }
+            resolvedMounts.append(ContainerMount(
+                volumeName: internalVolume,
                 containerPath: mount.containerPath.trimmingCharacters(in: .whitespacesAndNewlines),
                 readOnly: mount.readOnly
-            )
+            ))
         }
+        updated.mounts = resolvedMounts
         if let error = Self.mountsValidationError(updated.mounts) {
             operationError = error
             return
