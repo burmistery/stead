@@ -208,8 +208,16 @@ extension View {
 struct StatusDot: View {
     enum State { case off, ok, busy, error }
 
-    let state: State
-    var size: CGFloat = 8
+    private let state: State
+    private let size: CGFloat
+    private let pulse: Bool
+    @State private var breathing = false
+
+    init(state: State, size: CGFloat = 8, pulse: Bool = false) {
+        self.state = state
+        self.size = size
+        self.pulse = pulse
+    }
 
     var body: some View {
         Circle()
@@ -220,6 +228,24 @@ struct StatusDot: View {
                     .strokeBorder(halo.opacity(0.15), lineWidth: 3)
                     .frame(width: size + 6, height: size + 6)
             )
+            .opacity(pulse ? (breathing ? 0.32 : 1) : 1)
+            .scaleEffect(pulse && breathing ? 0.86 : 1)
+            .onAppear { syncPulseAnimation() }
+            .onChange(of: pulse) { _, _ in syncPulseAnimation() }
+            .animation(.easeOut(duration: 0.2), value: pulse)
+    }
+
+    private func syncPulseAnimation() {
+        if pulse {
+            breathing = false
+            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
+                breathing = true
+            }
+        } else {
+            withAnimation(.easeOut(duration: 0.2)) {
+                breathing = false
+            }
+        }
     }
 
     private var color: Color {

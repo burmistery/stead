@@ -57,10 +57,27 @@ struct GroupBlockView: View {
     private var allRunning: Bool { !members.isEmpty && runningCount == members.count }
 
     /// Достаточно, чтобы работало хотя бы одно приложение группы, — тогда
-    /// точка всей группы зелёная.
+    /// точка всей группы зелёная; пока участники запускаются/ждут адрес,
+    /// точка мягко пульсирует (оранжевым → зелёным).
+    private var memberPhases: [AppLaunchPhase] {
+        members.map { member in
+            appLaunchPhase(
+                for: member,
+                readiness: controller.containerReadiness(for: member.row),
+                controller: controller,
+                downloading: controller.isImageDownloading(for: member.row)
+            )
+        }
+    }
+
     private var dotState: StatusDot.State {
-        if isBusy { return .busy }
-        return anyRunning ? .ok : .off
+        if isBusy || memberPhases.contains(.starting) { return .busy }
+        return anyRunning || memberPhases.contains(.waiting) || memberPhases.contains(.ready) ? .ok : .off
+    }
+
+    private var dotPulse: Bool {
+        if isBusy { return true }
+        return memberPhases.contains(.starting) || memberPhases.contains(.waiting)
     }
 
     private var canToggle: Bool {
@@ -83,7 +100,7 @@ struct GroupBlockView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(group.name)
                     Button(action: onOpen) {
-                        StatusDot(state: dotState, size: 11)
+                        StatusDot(state: dotState, size: 11, pulse: dotPulse)
                     }
                     .buttonStyle(.plain)
                     .position(x: s * 0.86, y: s * 0.145 + 5.5)
@@ -150,33 +167,65 @@ struct GroupBlockView: View {
             GeometryReader { geo in
                 let s = geo.size.width
                 let tab: CGFloat = 10
-                FolderBlockShape(tabHeight: tab, bodyRadius: 20)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        FolderBlockShape(tabHeight: tab, bodyRadius: 20)
-                            .fill(Color.white.opacity(0.05))
-                    )
-                    .overlay(
-                        FolderBlockShape(tabHeight: tab, bodyRadius: 20)
-                            .fill(
-                                LinearGradient(
-                                    colors: [tintColor.opacity(0.28), tintColor.opacity(0.06)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                let spineWidth = min(s - 4, s * 0.54 + 16)
+                ZStack(alignment: .topLeading) {
+                    FolderBlockShape(tabHeight: tab, bodyRadius: 20)
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            FolderBlockShape(tabHeight: tab, bodyRadius: 20)
+                                .fill(Color.white.opacity(0.05))
+                        )
+                        .overlay(
+                            FolderBlockShape(tabHeight: tab, bodyRadius: 20)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [tintColor.opacity(0.28), tintColor.opacity(0.06)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
                                 )
-                            )
+                        )
+                        .overlay(
+                            FolderBlockShape(tabHeight: tab, bodyRadius: 20)
+                                .stroke(
+                                    isDropTarget ? SteadColors.blue : tintColor.opacity(0.95),
+                                    lineWidth: isDropTarget ? 2.5 : 2
+                                )
+                        )
+                    // Полоска-продолжение под «шляпкой»: второй корешок
+                    // папки, чуть шире язычка, отделённый от тела.
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 0,
+                        bottomLeadingRadius: 0,
+                        bottomTrailingRadius: 3,
+                        topTrailingRadius: 3,
+                        style: .continuous
+                    )
+                    .fill(
+                        LinearGradient(
+                            colors: [tintColor.opacity(0.82), tintColor.opacity(0.34)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
                     )
                     .overlay(
-                        FolderBlockShape(tabHeight: tab, bodyRadius: 20)
-                            .stroke(
-                                isDropTarget ? SteadColors.blue : tintColor.opacity(0.95),
-                                lineWidth: isDropTarget ? 2.5 : 2
-                            )
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 0,
+                            bottomLeadingRadius: 0,
+                            bottomTrailingRadius: 3,
+                            topTrailingRadius: 3,
+                            style: .continuous
+                        )
+                        .stroke(Color.white.opacity(0.28), lineWidth: 0.7)
                     )
-                    .shadow(color: (isDropTarget ? SteadColors.blue : tintColor).opacity(0.55), radius: 8, x: 0, y: 2)
-                    .shadow(color: .black.opacity(0.32), radius: 12, y: 8)
-                    .frame(width: s, height: s + tab)
-                    .offset(y: -tab)
+                    .frame(width: spineWidth, height: 6)
+                    .offset(x: 1, y: tab + 1)
+                    .shadow(color: .black.opacity(0.28), radius: 1.5, y: 1)
+                }
+                .frame(width: s, height: s + tab)
+                .shadow(color: (isDropTarget ? SteadColors.blue : tintColor).opacity(0.55), radius: 8, x: 0, y: 2)
+                .shadow(color: .black.opacity(0.32), radius: 12, y: 8)
+                .offset(y: -tab)
             }
         }
         .scaleEffect(isDropTarget ? 1.04 : 1)

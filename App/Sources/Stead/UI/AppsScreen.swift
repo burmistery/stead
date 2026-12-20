@@ -194,6 +194,70 @@ func appReadinessDot(_ readiness: ContainerReadiness) -> StatusDot.State {
     }
 }
 
+/// Фаза запуска приложения для индикатора:
+/// оранжевое мигание — контейнер ещё запускается,
+/// зелёное мигание — контейнер работает, но приложение ещё не готово
+/// принимать соединения; сплошной зелёный — полностью запущено и можно
+/// открыть в браузере (или в терминале, если проброса в сеть нет);
+/// красный — проверка не прошла/ошибка, серый — остановлено.
+enum AppLaunchPhase: Equatable {
+    case off
+    case starting
+    case waiting
+    case ready
+    case failed
+}
+
+@MainActor
+func appLaunchPhase(
+    for item: AppItem,
+    readiness: ContainerReadiness,
+    controller: EngineController,
+    downloading: Bool = false
+) -> AppLaunchPhase {
+    if controller.isStartingContainer(item.row) { return .starting }
+    if downloading { return .starting }
+    if item.hasError { return .failed }
+    guard item.isRunning else { return .off }
+    // Без проброса порта приложение считается запущенным, как только
+    // контейнер работает и доступен терминал.
+    if item.webPort == nil {
+        return item.row.dockerID == nil ? .waiting : .ready
+    }
+    switch readiness.state {
+    case .ready: return .ready
+    case .starting: return .waiting
+    case .unhealthy, .unknown: return .failed
+    case .stopped: return .off
+    }
+}
+
+func appLaunchDotState(_ phase: AppLaunchPhase) -> StatusDot.State {
+    switch phase {
+    case .starting: return .busy
+    case .waiting: return .ok
+    case .ready: return .ok
+    case .failed: return .error
+    case .off: return .off
+    }
+}
+
+func appLaunchPulse(_ phase: AppLaunchPhase) -> Bool {
+    phase == .starting || phase == .waiting
+}
+
+func appLaunchText(_ phase: AppLaunchPhase, readiness: ContainerReadiness) -> String {
+    switch phase {
+    case .starting: return loc("Запускается…")
+    case .waiting: return loc("Проверяю доступность…")
+    case .ready: return appReadinessText(readiness)
+    case .failed:
+        if readiness.state == .unhealthy { return appReadinessText(readiness) }
+        return loc("Не отвечает")
+    case .off: return loc("Остановлено")
+    }
+}
+
 @MainActor
 extension EngineController {
     /// Идёт ли прямо сейчас скачивание образа этого приложения.
@@ -1700,6 +1764,21 @@ struct AppBlockView: View {
         controller.containerReadiness(for: item.row)
     }
 
+    private var launchPhase: AppLaunchPhase {
+        appLaunchPhase(
+            for: item,
+            readiness: readiness,
+            controller: controller,
+            downloading: controller.isImageDownloading(for: item.row)
+        )
+    }
+
+    private var indicator: (state: StatusDot.State, pulse: Bool) {
+        if isStopping { return (.busy, false) }
+        let phase = launchPhase
+        return (appLaunchDotState(phase), appLaunchPulse(phase))
+    }
+
     var body: some View {
         GeometryReader { geo in
             let s = geo.size.width
@@ -1740,10 +1819,9 @@ struct AppBlockView: View {
                     .accessibilityLabel(item.displayName)
                     Button(action: onOpenDetail) {
                         StatusDot(
-                            state: transitioning ? .busy
-                                : (item.isRunning ? appReadinessDot(readiness)
-                                   : (controller.isImageDownloading(for: item.row) ? .busy : .off)),
-                            size: 11
+                            state: indicator.state,
+                            size: 11,
+                            pulse: indicator.pulse
                         )
                     }
                     .buttonStyle(.plain)

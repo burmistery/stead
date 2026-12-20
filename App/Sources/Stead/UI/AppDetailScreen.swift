@@ -275,25 +275,26 @@ struct AppDetailScreen: View {
                         let starting = isStarting(item)
                         let stoppingNow = isStoppingNow(item)
                         let downloading = !item.isRunning && !starting && !stoppingNow && controller.isImageDownloading(for: item.row)
-                        let transitioning = starting || stoppingNow
                         let readiness = controller.containerReadiness(for: item.row)
+                        let phase = appLaunchPhase(
+                            for: item,
+                            readiness: readiness,
+                            controller: controller,
+                            downloading: downloading
+                        )
                         StatusDot(
-                            state: stoppingNow ? .busy
-                                : (item.isRunning ? appReadinessDot(readiness)
-                                   : ((starting || downloading) ? .busy
-                                      : (item.hasError ? .error : .off))),
-                            size: 8
+                            state: stoppingNow ? .busy : appLaunchDotState(phase),
+                            size: 8,
+                            pulse: !stoppingNow && appLaunchPulse(phase)
                         )
                         Text(stoppingNow ? "Останавливается…"
-                             : (starting && !item.isRunning ? "Запускается…"
-                                : (downloading ? "Скачивается…"
-                                   : (item.isRunning ? appReadinessText(readiness) : item.statusText))))
+                             : (downloading ? "Скачивается…"
+                                : appLaunchText(phase, readiness: readiness)))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(
-                                stoppingNow ? SteadColors.orange
-                                    : (item.isRunning && !starting ? appReadinessColor(readiness)
-                                       : (transitioning || downloading ? SteadColors.orange
-                                          : (item.hasError ? SteadColors.red : SteadColors.label2)))
+                                stoppingNow || phase == .starting ? SteadColors.orange
+                                    : (phase == .waiting || phase == .ready ? SteadColors.green
+                                       : (phase == .failed ? SteadColors.red : SteadColors.label2))
                             )
                     }
                     if let look = AppCatalog.look(for: item.image), !look.tagline.isEmpty {

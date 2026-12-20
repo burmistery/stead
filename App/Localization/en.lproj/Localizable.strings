@@ -98,6 +98,10 @@
 "Запускается" = "Starting";
 "Запускается…" = "Starting…";
 "Останавливается…" = "Stopping…";
+"Проверяю доступность…" = "Checking availability…";
+"Не отвечает" = "Not responding";
+"Автозапуск" = "Autostart";
+"Запускать приложение автоматически при открытии Stead" = "Start this app automatically when Stead opens";
 "Запускаю терминал…" = "Starting terminal…";
 "Запускаю ядро" = "Starting engine";
 "Запустить" = "Start";
