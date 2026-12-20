@@ -108,3 +108,16 @@
 - [x] dev: тест удаления группы с участниками и запрет блокирующего ожидания сети в `deleteGroup`/`deleteContainersInBackground` — `SteadCore.GroupRemovalFlow` (локальное снятие группы и участников, фоновая задача удаления сети, в т.ч. на раннем выходе без dockerID), тесты `GroupRemovalFlowTests` (4), `./scripts/test.sh` 136/0.
 - [x] dev: тома из Docker inspect (`containerDockerMounts`/`loadDockerMounts`) и сохранение анонимного тома образа при пересоздании — `SteadCore.ContainerVolumeMounts`, маппинг `MountInfo` → `ContainerMount` (volume name, destination, rw/ro), перенос тома в `recreateEditedContainer`, `setContainerGroup`, `renameGroup`, сохранение созданных томов в `syncWithDocker`; тесты `ContainerVolumeMountsTests` (8), `./scripts/test.sh` 143/0, `./scripts/ios.sh build` ок.
 - [x] dev: сведение дубля `containerRows` (local без `dockerID` + один Docker с уникальным именем; при неоднозначности не сводится) и удаление Docker-only строки без `localID` — `CatalogMerge.adoptingUniqueNameDockerIDs`, `SteadCore.ContainerDeletionFlow`, подключены в `EngineController.containerRows`/`deleteContainersInBackground`; тесты `ContainerRowsAndDeletionTests` (8), `./scripts/test.sh` 151/0, `./scripts/ios.sh build` ок.
+
+## Вкладки, тома, заголовки и размеры (24.12)
+
+- [x] `MainTabs` без `TabView(.page)`: `ZStack` + `offset` по `dragTranslation`, оттяжка краёв, порог доводки, свайп от левого края `x ≤ 28` не перехватывается (системный возврат из приложения), анимация сдвига у кнопок/панели
+- [x] Панель вкладок: `@GestureState` + проверка горизонтали (≥1.2× вертикали, >16 pt) — не залипает и не реагирует на вертикальные касания
+- [x] `VolumesScreen`: собственный `LargeHeader` + `SearchField` как в «Библиотеке», без системной шапки/`.searchable`; `VolumeBrowser` — поиск и «+» в шапке
+- [x] «Ядро»/«Журнал»: непрозрачный фон системной шапки `SteadColors.bg` (`toolbarBackground(.visible)`), отступ контента 8 pt в «Ядре»
+- [x] Верхняя полоска: `steadHideTopEdgeEffect()` (`scrollEdgeEffectHidden(true, for: .top)` на iOS 26) в «Приложениях», «Библиотеке», «Профиле», «Томах»
+- [x] Убран тост «Папка стала приложением» из SwiftUI, макета и требований
+- [x] Размер образов в «Ядре» = сумме `imageRows` и `SteadFormat.bytes`, как в «Хранилище»
+- [x] Баннер «Приложение вылетело» с кодом выхода для недавнего самостоятельного выхода; «Настройки ядра» по индикатору доступны и в режиме выбора
+- [x] `ui-requirements.md` §1.65 и `ui-concept.md`/`stead-ui.html` (убрано упоминание тоста), OpenSpec validate
+- [ ] Проверка на iPhone: шапка/поиск томов, «Ядро»/«Журнал», полоска при pull-to-refresh, свайп вкладок и возврат из приложения
