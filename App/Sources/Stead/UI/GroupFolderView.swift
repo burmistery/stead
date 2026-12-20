@@ -83,6 +83,10 @@ struct GroupFolderView: View {
         ScrollView {
             VStack(spacing: 0) {
                 header
+                if controller.isPreparingFirstRun {
+                    FirstRunBanner()
+                        .padding(.top, 12)
+                }
                 if let actionError, !actionError.isEmpty {
                     errorBanner(actionError)
                 }
@@ -239,7 +243,7 @@ struct GroupFolderView: View {
                 )
             }
             .buttonStyle(.plain)
-            .disabled(selection != nil || busy || members.isEmpty || !controller.canLocalOperate)
+            .disabled(selection != nil || busy || members.isEmpty || !controller.canLocalOperate || controller.isPreparingFirstRun)
 
             Menu {
                 Button {
@@ -630,6 +634,7 @@ struct GroupFolderView: View {
     }
 
     private func toggleGroup() async {
+        guard !controller.isPreparingFirstRun else { return }
         busy = true
         actionError = nil
         let target = group ?? LocalGroup(name: groupName)

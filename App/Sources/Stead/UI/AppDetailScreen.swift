@@ -67,6 +67,10 @@ struct AppDetailScreen: View {
         ScrollView {
             VStack(spacing: 0) {
                 heroCard(item)
+                if controller.isPreparingFirstRun {
+                    FirstRunBanner()
+                        .padding(.top, 12)
+                }
                 if item.isRunning || item.hasError {
                     statusBanner(item)
                 }

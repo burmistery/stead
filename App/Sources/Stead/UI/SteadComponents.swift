@@ -575,6 +575,41 @@ struct DeleteAppRow: View {
     }
 }
 
+/// Предупреждение на время первого запуска: идёт холодная загрузка и съёмка
+/// быстрого снимка, это долго, а запуск приложений пока недоступен.
+struct FirstRunBanner: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 11) {
+            Image(systemName: Glyph.warn.systemName)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(SteadColors.orange)
+                .frame(width: 18, height: 18)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(loc("Первый запуск дольше обычного"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(SteadColors.label)
+                Text(loc("Это может занять несколько минут. Приложения пока нельзя запускать."))
+                    .font(.system(size: 13))
+                    .foregroundStyle(SteadColors.label2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
+        .background(
+            SteadColors.orange.opacity(0.12),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(SteadColors.orange.opacity(0.18), lineWidth: 0.5)
+        )
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Адреса приложений: при доступе «В локальной сети» используем локальный IP
 /// телефона, иначе 127.0.0.1; в браузере добавляем одноразовый query-параметр,
 /// чтобы Safari не показал закэшированную страницу прежнего приложения на том же

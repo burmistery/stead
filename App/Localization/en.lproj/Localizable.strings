@@ -253,6 +253,8 @@
 "Параметр Docker" = "Docker parameter";
 "Параметры ядра" = "Engine settings";
 "Первый запуск дольше обычного" = "First start takes longer";
+"Это может занять несколько минут. Приложения пока нельзя запускать." = "This may take a few minutes. Apps can't be started yet.";
+"Первый запуск ещё идёт — запускать приложения пока нельзя" = "First start is still in progress — apps can't be started yet";
 "Перезапуск" = "Restart";
 "Перезапустить" = "Restart";
 "Перезапустить ядро" = "Restart engine";

@@ -813,7 +813,7 @@ struct ContainerFormScreen: View {
                     Text(loc("Запустить"))
                 }
                 .buttonStyle(PrimaryButtonStyle(tint: submitEnabled ? SteadColors.blue : SteadColors.bg4))
-                .disabled(!submitEnabled)
+                .disabled(!submitEnabled || controller.isPreparingFirstRun)
             }
             .padding(.top, 18)
         }
@@ -1520,6 +1520,10 @@ struct ContainerFormScreen: View {
     }
 
     private func createNow(_ trimmedImage: String, settings: ParsedSettings, imageReady: Bool, start: Bool) {
+        if start && controller.isPreparingFirstRun {
+            controller.operationError = loc("Первый запуск ещё идёт — запускать приложения пока нельзя")
+            return
+        }
         var ports = settings.extraPorts
         if let container = Int(containerPort.trimmingCharacters(in: .whitespaces)) {
             let host = Int(hostPort.trimmingCharacters(in: .whitespaces))

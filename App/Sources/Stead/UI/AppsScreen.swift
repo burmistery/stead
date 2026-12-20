@@ -150,10 +150,18 @@ extension EngineController {
             || ImageNameMatch.normalize(downloading) == ImageNameMatch.normalize(target)
     }
 
-    /// Запуск из UI запрещён, пока образ ещё качается: иначе контейнер
-    /// пытается создаться в Docker до появления образа и падает в логах.
+    /// Идёт первый запуск: холодная загрузка и снятие золотого снимка. Это
+    /// долго, поэтому показываем предупреждение и запрещаем запускать
+    /// приложения, пока Docker не готов.
+    var isPreparingFirstRun: Bool {
+        status.phase == .booting || status.phase == .savingGolden
+    }
+
+    /// Запуск из UI запрещён, пока образ ещё качается или идёт первый запуск:
+    /// иначе контейнер пытается создаться в Docker до появления образа и падает
+    /// в логах.
     func uiCanStartContainer(_ row: ContainerRow) -> Bool {
-        canStartContainer(row) && !isImageDownloading(for: row)
+        !isPreparingFirstRun && canStartContainer(row) && !isImageDownloading(for: row)
     }
 
     /// Строка приложения для UI: работает ли приложение, решает живой Docker,
@@ -295,6 +303,10 @@ struct AppsScreen: View {
             ScrollView {
                 VStack(spacing: 0) {
                     header
+                    if controller.isPreparingFirstRun {
+                        FirstRunBanner()
+                            .padding(.top, 12)
+                    }
                     if isEmpty {
                         emptyState
                     } else {
@@ -891,7 +903,7 @@ struct AppsScreen: View {
             Label(loc(anyRunning ? "Остановить группу" : "Запустить группу"),
                   systemImage: anyRunning ? Glyph.stop.systemName : Glyph.play.systemName)
         }
-        .disabled(togglingGroups.contains(group.name) || members.isEmpty || !controller.canLocalOperate)
+        .disabled(togglingGroups.contains(group.name) || members.isEmpty || !controller.canLocalOperate || controller.isPreparingFirstRun)
         Button {
             groupOverlayHeight = 0
             openGroupName = group.name
@@ -1407,7 +1419,7 @@ struct AppsScreen: View {
     }
 
     private func toggleGroup(_ group: LocalGroup, members: [AppItem]) {
-        guard !togglingGroups.contains(group.name) else { return }
+        guard !togglingGroups.contains(group.name), !controller.isPreparingFirstRun else { return }
         togglingGroups.insert(group.name)
         Haptics.tap()
         Task { @MainActor in
