@@ -6,7 +6,7 @@
 
 ## 2. Бэкенд
 
-- [ ] 2.1 `dev`: `DockerHubCatalog.parseCategoryData` берёт имя/namespace из `slug`/`id`, сохраняет корректный `reference` (`dhi/cilium`, `dhi/external-dns`, `dhi/envoy-gateway`), тесты; после коммита подключить/проверить.
+- [x] 2.1 `dev` (`32d0629`): `DockerHubCatalog.parseCategoryRepositoriesPage` берёт имя/namespace из `slug`/`id`, сохраняет корректный `reference` (`dhi/cilium`, `dhi/external-dns`, `dhi/envoy-gateway`), тесты; проверено по коду и `make test`.
 
 ## Проверка
 
