@@ -145,10 +145,10 @@ button{font-family:inherit}
 .head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .lt{font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.025em;margin:0}
 .head-sub{font-size:13px;color:var(--label2);margin-top:4px}
-.head-actions{display:flex;gap:8px;padding-top:5px}
-#s-apps .head-row{align-items:center;gap:8px}
+.head-actions{display:flex;gap:8px}
+#s-apps .head-row{gap:8px}
 #s-apps .head-row .lt{font-size:29px}
-#s-apps .head-actions{gap:10px;padding-top:0}
+#s-apps .head-actions{gap:10px}
 #s-apps .head-actions .estrip{flex:none;width:auto;height:40px;padding:0 15px;margin-top:0;border-radius:20px;gap:8px;cursor:pointer;transition:transform .12s ease, filter .12s ease;box-shadow:inset 0 .75px 0 rgba(255,255,255,.45),inset 0 0 0 .75px rgba(255,255,255,.14),0 8px 18px -10px rgba(0,0,0,.7)}
 #s-apps .head-actions .estrip:hover{filter:brightness(1.25)}
 #s-apps .head-actions .estrip:active{transform:scale(.93)}
@@ -175,7 +175,7 @@ button{font-family:inherit}
 #s-apps .bgrid + .secl{margin-top:30px;padding-top:26px;position:relative;color:#c8c8d0}
 #s-apps .bgrid + .secl::before{content:'';position:absolute;left:0;right:0;top:0;height:2px;border-radius:1px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.46) 8%,rgba(255,255,255,.46) 92%,rgba(255,255,255,0));box-shadow:0 0 10px rgba(255,255,255,.12)}
 #s-apps .bgrid + .secl::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#6b6b72;margin-left:8px;vertical-align:1px}
-/* s-apps: ядро/Docker выключено — только остановленные приложения, без секции «Работают» и зелёных точек */
+/* s-apps: ядро выключено — только остановленные приложения, без секции «Работают» и зелёных точек */
 #s-apps.engine-off .bgrid + .secl{margin-top:0;padding-top:20px}
 #s-apps.engine-off .bgrid + .secl::before,
 #s-apps.engine-off .bgrid + .secl::after{display:none}
@@ -301,7 +301,7 @@ button{font-family:inherit}
 button.card{font-family:inherit;color:var(--label);text-align:left;cursor:pointer}
 .card.flat{margin-top:0}
 .herodesc{font-size:14px;color:var(--label2);line-height:1.45;margin:14px 0 16px}
-/* rendered Docker Hub markdown in image description */
+/* rendered catalog markdown in image description */
 .imgdesc{font-size:14px;line-height:1.5;color:var(--label2);overflow-wrap:anywhere}
 .imgdesc h1,.imgdesc h2,.imgdesc h3,.imgdesc h4{color:var(--label);margin:14px 0 6px;font-weight:700;line-height:1.25}
 .imgdesc h1{font-size:19px}.imgdesc h2{font-size:16px}.imgdesc h3,.imgdesc h4{font-size:14.5px}
@@ -753,7 +753,7 @@ button.blk-cell{cursor:pointer}
 .spin.pw-spin{width:18px;height:18px;border-width:2px;border-color:rgba(255,255,255,.28);border-top-color:#fff;flex:none}
 .blk-btn.busy{display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);color:#fff;cursor:default;opacity:.85}
 .blk-btn.busy .pw-spin{height:42%;width:auto;aspect-ratio:1/1;box-sizing:border-box}
-.block.is-busy .blk-note{display:block;font-size:9.5px;line-height:1.1;color:#ffb340;margin-top:2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px}
+.block.is-busy .blk-note{display:none}
 .fld-power.busy{opacity:.8;cursor:default}
 .fld-power .pw-spin{width:13px;height:13px;border-width:1.8px;border-color:rgba(255,255,255,.35);border-top-color:#fff}
 .btn.busy{opacity:.78;cursor:default}
@@ -1278,7 +1278,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
               <p class="h-sub">Обычно это занимает пару секунд</p>
               <div class="list steps">
                 <div class="row"><span class="step done"><svg class="ic"><use href="#i-check"/></svg></span><span class="t">Проверил окружение</span><span class="time">0,1 с</span></div>
-                <div class="row"><span class="step done"><svg class="ic"><use href="#i-check"/></svg></span><span class="t">Запустил Linux</span><span class="time">0,4 с</span></div>
+                <div class="row"><span class="step done"><svg class="ic"><use href="#i-check"/></svg></span><span class="t">Запустил систему</span><span class="time">0,4 с</span></div>
                 <div class="row"><span class="step active"><span class="spin"></span></span><span class="t">Запускаю ядро</span><span class="time">1,6 с</span></div>
                 <div class="row dim"><span class="step todo"></span><span class="t">Проверяю готовность</span></div>
               </div>
@@ -1363,7 +1363,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                       </button>
                       <button class="blk-cell tr blk-info" data-goto="shellapp">
                         <span class="blk-port"><span class="dot ok"></span></span>
-                        <span class="blk-note">alpine 3.20</span>
+                        <span class="blk-note">терминал</span>
                       </button>
                       <button class="blk-cell bl blk-btn pw-on" title="Остановить"><svg class="ic fill"><use href="#i-stop"/></svg></button>
                       <button class="blk-cell br blk-btn dim" title="Нет веб-доступа"><svg class="ic"><use href="#i-arrow-ne"/></svg></button>
@@ -1429,11 +1429,11 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                       <button class="blk-cell tl" data-goto="detail">
                         <span class="blk-ico g-teal"><svg class="ic"><use href="#i-folder"/></svg></span>
                       </button>
-                      <button class="blk-cell tr blk-info" data-goto="detail" title="Запускается…">
+                      <button class="blk-cell tr blk-info" data-goto="detail" title="Запуск">
                         <span class="blk-port"><span class="dot busy live"></span>9000</span>
-                        <span class="blk-note">Запускается…</span>
+                        <span class="blk-note"></span>
                       </button>
-                      <button class="blk-cell bl blk-btn pw-off busy" title="Запускается…" disabled><span class="spin pw-spin"></span></button>
+                      <button class="blk-cell bl blk-btn pw-off busy" title="Запуск" disabled><span class="spin pw-spin"></span></button>
                       <button class="blk-cell br blk-btn dim" title="Открыть в браузере"><svg class="ic"><use href="#i-arrow-ne"/></svg></button>
                     </div>
                   </div>
@@ -1534,7 +1534,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
             <div class="scroll center-col">
               <div class="emptyill errill"><svg class="ic"><use href="#i-warn"/></svg></div>
               <h1 class="h-big">Ядро не запустилось</h1>
-              <p class="h-sub">Не хватило памяти: системе не удалось запустить виртуальную машину. Закройте другие приложения и попробуйте снова.</p>
+              <p class="h-sub">Не хватило памяти: системе не удалось запустить ядро. Закройте другие приложения и попробуйте снова.</p>
               <span class="codechip">Код E_MEM · подробности в журнале</span>
               <button class="btn primary" data-act="retry-engine">Повторить</button>
               <button class="btn secondary" style="margin-top:10px" data-goto="enginelog">Показать журнал</button>
@@ -1612,7 +1612,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
               <div class="chips" id="detailDemoChips" style="margin-top:10px">
                 <button class="chip on" data-detail-state="normal">Обычное состояние</button>
                 <button class="chip" data-detail-state="busy">Порт 8080 занят</button>
-                <button class="chip" data-detail-state="starting">Запускается…</button>
+                <button class="chip" data-detail-state="starting">Запуск…</button>
               </div>
               <div class="secl">Открыть</div>
               <div class="list">
@@ -1645,7 +1645,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                   <div class="row plain"><span class="k">Создан</span><span class="v">15 дек, 14:02</span></div>
                   <div class="row plain"><span class="k">Переменные</span><span class="v">1 · TZ</span></div>
                   <div class="row plain"><span class="k">Перезапуск</span><span class="v mono">on-failure:3</span></div>
-                  <div class="row plain"><span class="k">Платформа</span><span class="v">linux/arm64</span></div>
+                  <div class="row plain"><span class="k">Платформа</span><span class="v">arm64</span></div>
                   <div class="row plain"><span class="k">DNS</span><span class="v">по умолчанию</span></div>
                   <div class="row plain"><span class="k">Лимиты</span><span class="v">нет</span></div>
                   <div class="row plain"><span class="k">Логирование</span><span class="v mono">json-file · 10 МБ</span></div>
@@ -1694,7 +1694,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
               <div class="grabber"></div>
               <div class="sheethead" style="padding:2px 12px 8px;gap:6px">
                 <button class="btn ghost small" data-back style="width:auto;flex:none;padding:7px 4px;font-size:12.5px">Готово</button>
-                <span class="st" style="font-size:15px">Журнал контейнера</span>
+                <span class="st" style="font-size:15px">Журнал приложения</span>
                 <div class="navacts" style="display:flex;align-items:center;gap:2px;flex:none">
                   <button class="iconbtn ghost" data-act="container-log-sessions-open" title="Сеансы" aria-label="Сеансы"><svg class="ic"><use href="#i-clocks"/></svg></button>
                   <button class="iconbtn ghost" data-act="container-log-share-open" title="Поделиться" aria-label="Поделиться"><svg class="ic"><use href="#i-share"/></svg></button>
@@ -1706,7 +1706,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                   <div class="ln">14:02:11 Starting Nextcloud 29.0.1 (nextcloud:29)</div>
                   <div class="ln">14:02:12 [apache2] AH00489: Apache/2.4.62 (Unix) configured -- resuming normal operations</div>
                   <div class="ln">14:02:13 [entrypoint] Waiting for database postgres:5432…</div>
-                  <div class="ln ok">14:02:15 Контейнер успешно запущен: nextcloud:29</div>
+                  <div class="ln ok">14:02:15 Приложение успешно запущено: nextcloud:29</div>
                   <div class="ln">14:02:18 [apache2] AH00094: Command line: 'apache2 -D FOREGROUND'</div>
                   <div class="ln">14:02:19 [cron] проверка расписания</div>
                   <div class="ln">14:20:03 10.0.2.2 GET /status.php 200 219b</div>
@@ -1722,14 +1722,14 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                 <div class="logbox pure" id="containerLogBoxPrev" data-session="prev" hidden>
                   <div class="ln">13:12:04 Starting Nextcloud 29.0.1 (nextcloud:29)</div>
                   <div class="ln">13:12:06 [entrypoint] Waiting for database postgres:5432…</div>
-                  <div class="ln ok">13:12:08 Контейнер успешно запущен: nextcloud:29</div>
+                  <div class="ln ok">13:12:08 Приложение успешно запущено: nextcloud:29</div>
                   <div class="ln">13:28:31 10.0.2.2 GET /status.php 200 219b</div>
                   <div class="ln warn">13:46:19 [warn] No memory cache configured, fallback to APCu</div>
                   <div class="ln err">13:58:44 [error] Config file not found, using defaults: /var/www/html/config/config.php</div>
                 </div>
                 <div class="logbox pure" id="containerLogBoxOld" data-session="old" hidden>
                                   <div class="ln">21:38:51 Starting Nextcloud 29.0.1 (nextcloud:29)</div>
-                <div class="ln ok">21:38:54 Контейнер успешно запущен: nextcloud:29</div>
+                <div class="ln ok">21:38:54 Приложение успешно запущено: nextcloud:29</div>
                 <div class="ln">21:52:10 10.0.2.2 GET /status.php 200 219b</div>
                 </div>
                 <div class="qempty" id="containerLogEmpty" hidden>Журнал пуст</div>
@@ -1784,7 +1784,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
           </section>
 
           <!-- ============ LIBRARY ============ -->
-          <!-- §1.33: при докрутке списка категории/поиска до низа — догрузка следующей страницы Docker Hub (30/50) без дублей; внизу ProgressView + «Загружаю ещё…», при ошибке «Не удалось загрузить ещё» + «Повторить»; смена категории/запроса/обновление сбрасывают страницы; «Только установленные» и пустой поиск не догружаются -->
+          <!-- §1.33: при докрутке списка категории/поиска до низа — догрузка следующей страницы каталога (30/50) без дублей; внизу ProgressView + «Загружаю ещё…», при ошибке «Не удалось загрузить ещё» + «Повторить»; смена категории/запроса/обновление сбрасывают страницы; «Только установленные» и пустой поиск не догружаются -->
           <section class="screen" id="s-library">
             <div class="scroll with-tabbar">
               <header class="large-head">
@@ -1807,7 +1807,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                   <span class="tile sm g-indigo logo-nginx"><svg class="ic"><use href="#i-layers"/></svg></span>
                   <div class="grow">
                     <div class="dltitle">Скачиваю nginx:1.27</div>
-                    <div class="dlsize">61 МБ · linux/arm64</div>
+                    <div class="dlsize">61 МБ · arm64</div>
                   </div>
                   <button class="btn ghost small" data-act="cancel-download">Отменить</button>
                 </div>
@@ -1817,7 +1817,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
 
               <div class="searchbox" id="libsearch" style="margin-top:0">
                 <svg class="ic"><use href="#i-search"/></svg>
-                <input id="libqinput" class="qinput" placeholder="Поиск в библиотеке" autocomplete="off">
+                <input id="libqinput" class="qinput" placeholder="Поиск в каталоге" autocomplete="off">
                 <button class="qclear" id="libqclear" hidden><svg class="ic"><use href="#i-x"/></svg></button>
                 <button class="qcancel" id="libqcancel" hidden>Отмена</button>
               </div>
@@ -1842,7 +1842,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
 
               <div class="chips" id="libCats"></div>
 
-              <!-- База популярных образов: родное имя образа крупно + полное namespace/name:tag строкой ниже + встроенная иконка; сетевая иконка Docker Hub приоритетнее встроенной (.logo-nginx скрывает .ic). Порядок — как в Docker Hub: официальные образы → число загрузок. Неизвестные образы показываются под именем образа; порты и переменные не автозаполняются. Только docker-образы. -->
+              <!-- База популярных образов: родное имя образа крупно + полное namespace/name:tag строкой ниже + встроенная иконка; сетевая иконка каталога приоритетнее встроенной (.logo-nginx скрывает .ic). Порядок — как в каталоге: официальные образы → число загрузок. Неизвестные образы показываются под именем образа; порты и переменные не автозаполняются. Только образы. -->
               <!-- Карточки Hub: официальные → число загрузок -->
               <div class="card" data-cat="Operating systems" data-image-detail="alpine" data-tag="3.20" data-official="1" data-stars="18200" data-pulls="5000000000" style="display:flex;align-items:center;gap:12px;padding:13px 14px">
                 <span class="tile g-dark"><svg class="ic"><use href="#i-term"/></svg></span>
@@ -1859,7 +1859,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t" style="font-size:15px;font-weight:600">nginx</div>
                   <div class="sub mono" style="font-size:11.5px">library/nginx:1.27</div>
-                  <div class="sub" style="font-size:12px">веб-сервер и статические сайты<span class="pbadge ok">linux/arm64</span><span class="libtag">установлен</span></div>
+                  <div class="sub" style="font-size:12px">веб-сервер и статические сайты<span class="pbadge ok">arm64</span><span class="libtag">установлен</span></div>
                   <div class="sub2">61 МБ</div>
                 </div>
                 <button class="btn soft small" data-goto="create">Создать</button>
@@ -1869,7 +1869,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t" style="font-size:15px;font-weight:600">postgres</div>
                   <div class="sub mono" style="font-size:11.5px">library/postgres:16</div>
-                  <div class="sub" style="font-size:12px">PostgreSQL<span class="pbadge ok">linux/arm64</span><span class="libtag">установлен</span></div>
+                  <div class="sub" style="font-size:12px">PostgreSQL<span class="pbadge ok">arm64</span><span class="libtag">установлен</span></div>
                   <div class="sub2">428 МБ</div>
                 </div>
                 <button class="btn soft small" data-goto="create">Создать</button>
@@ -1879,7 +1879,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t" style="font-size:15px;font-weight:600">python</div>
                   <div class="sub mono" style="font-size:11.5px">library/python:3.12</div>
-                  <div class="sub" style="font-size:12px">скрипты и разработка<span class="pbadge ok">linux/arm64</span></div>
+                  <div class="sub" style="font-size:12px">скрипты и разработка<span class="pbadge ok">arm64</span></div>
                   <div class="sub2">349 МБ</div>
                 </div>
                 <button class="btn soft small" data-goto="create">Создать</button>
@@ -1889,7 +1889,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t" style="font-size:15px;font-weight:600">nextcloud</div>
                   <div class="sub mono" style="font-size:11.5px">library/nextcloud:29</div>
-                  <div class="sub" style="font-size:12px">файлы и фото<span class="pbadge ok">linux/arm64</span><span class="libtag">установлен</span></div>
+                  <div class="sub" style="font-size:12px">файлы и фото<span class="pbadge ok">arm64</span><span class="libtag">установлен</span></div>
                   <div class="sub2">1,18 ГБ · 12 слоёв</div>
                 </div>
                 <button class="btn soft small" data-goto="create">Создать</button>
@@ -1899,7 +1899,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t" style="font-size:15px;font-weight:600">traefik</div>
                   <div class="sub mono" style="font-size:11.5px">library/traefik:v3.1</div>
-                  <div class="sub" style="font-size:12px">маршрутизация и HTTPS<span class="pbadge ok">linux/arm64</span></div>
+                  <div class="sub" style="font-size:12px">маршрутизация и HTTPS<span class="pbadge ok">arm64</span></div>
                   <div class="sub2">158 МБ</div>
                 </div>
                 <button class="btn soft small" data-goto="create">Создать</button>
@@ -1909,7 +1909,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t" style="font-size:15px;font-weight:600">portainer-ce</div>
                   <div class="sub mono" style="font-size:11.5px">portainer/portainer-ce:latest</div>
-                  <div class="sub" style="font-size:12px">контейнеры<span class="pbadge ok">linux/arm64</span></div>
+                  <div class="sub" style="font-size:12px">приложения<span class="pbadge ok">arm64</span></div>
                   <div class="sub2">85 МБ</div>
                 </div>
                 <button class="btn soft small" data-goto="create">Создать</button>
@@ -1929,7 +1929,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t" style="font-size:15px;font-weight:600">minio</div>
                   <div class="sub mono" style="font-size:11.5px">minio/minio:latest</div>
-                  <div class="sub" style="font-size:12px">S3-совместимое хранилище<span class="pbadge ok">linux/arm64</span></div>
+                  <div class="sub" style="font-size:12px">S3-совместимое хранилище<span class="pbadge ok">arm64</span></div>
                   <div class="sub2">112 МБ</div>
                 </div>
                 <button class="btn soft small" data-goto="create">Создать</button>
@@ -1939,7 +1939,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="grow">
                   <div class="t mono" style="font-size:14px">legacy-admin</div>
                   <div class="sub mono" style="font-size:11.5px">legacy-admin:1.0</div>
-                  <div class="sub">старая панель управления<span class="pbadge bad">linux/amd64</span></div>
+                  <div class="sub">старая панель управления<span class="pbadge bad">amd64</span></div>
                   <div class="sub2" style="color:var(--orange)">Не запустится на iPhone: нужна сборка под arm64</div>
                   <div class="sub2" style="font-size:10.5px;color:var(--label3)">Неизвестный образ · порты и переменные не подставляются</div>
                 </div>
@@ -2129,15 +2129,15 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
 
               <div class="secl">Основа</div>
               <div class="list">
-                <div class="row plain"><span class="k">Образ</span><input class="input mono" id="createImage" value="nginx:alpine" placeholder="ghcr.io/имя/образ:тег" autocomplete="off" style="max-width:215px;font-size:12.5px"></div>
+                <div class="row plain"><span class="k">Образ</span><input class="input mono" id="createImage" value="nginx:1.27" placeholder="ghcr.io/имя/образ:тег" autocomplete="off" style="max-width:215px;font-size:12.5px"></div>
                 <div class="row plain"><span class="k">Имя</span><input class="input" id="createName" value="" placeholder="Имя приложения"></div>
               </div>
               <div class="dlbanner" id="createDlBanner" style="margin-top:10px">
                 <div class="dlhead">
                   <span class="tile sm g-gray"><svg class="ic"><use href="#i-layers"/></svg></span>
                   <div class="grow">
-                    <div class="dltitle">Скачиваю nginx:alpine</div>
-                    <div class="dlsize">размер неизвестен · linux/arm64</div>
+                    <div class="dltitle">Скачиваю nginx:1.27</div>
+                    <div class="dlsize">размер неизвестен · arm64</div>
                   </div>
                   <button class="btn ghost small" data-act="cancel-download">Отменить</button>
                 </div>
@@ -2207,13 +2207,13 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
               <div class="adv-list" id="createAdvRows"></div>
               <div class="list" style="margin-top:10px">
                 <div class="row plain">
-                  <span class="k">Параметр Docker</span>
+                  <span class="k">Параметр</span>
                   <select class="adv-select" id="createAdvSelect" data-adv-add="create">
                 <option value="">Добавить параметр</option>
               </select>
                 </div>
               </div>
-              <button class="btn ghost" style="margin-top:10px" id="createPasteDocker">Вставить из docker run</button>
+              <button class="btn ghost" style="margin-top:10px" id="createPasteCmd">Вставить из команды запуска</button>
             </div>
             </div>
             <div class="btnrow" style="margin-top:0;padding:8px 16px 26px;flex:none">
@@ -2437,7 +2437,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
               <div class="adv-list" id="advSettingsList"></div>
               <div class="list" style="margin-top:10px">
                 <div class="row plain">
-                  <span class="k">Параметр Docker</span>
+                  <span class="k">Параметр</span>
                   <select class="adv-select" id="editAdvSelect" data-adv-add="edit">
                 <option value="">Добавить параметр</option>
               </select>
@@ -2446,7 +2446,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
             <div class="list" style="margin-top:10px">
               <div class="row plain tap" id="editLogRow"><span class="k">Журнал</span><span class="v" style="font-size:12.5px;color:var(--label2)">4,2 МБ · 6 сеансов · Очистить</span></div>
             </div>
-              <button class="btn ghost" style="margin-top:10px" id="editPasteDocker">Вставить из docker run</button>
+              <button class="btn ghost" style="margin-top:10px" id="editPasteCmd">Вставить из команды запуска</button>
             </div>
             </div>
             <div class="list" style="margin-top:14px">
@@ -2503,7 +2503,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                   <span class="tile g-indigo"><svg class="ic"><use href="#i-globe"/></svg></span>
                   <div class="grow">
                     <div class="t" style="font-size:15.5px">Найдено: Веб-сервер</div>
-                    <div class="sub">nginx:alpine · порт 8080 → 80</div>
+                    <div class="sub">nginx:1.27 · порт 8080 → 80</div>
                   </div>
                   <button class="btn soft small" data-goto="found">Добавить</button>
                 </div>
@@ -2531,14 +2531,14 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                   <span class="tile lg g-indigo"><svg class="ic"><use href="#i-globe"/></svg></span>
                   <div class="grow">
                     <div style="font-size:19px;font-weight:700;letter-spacing:-.02em">Веб-сервер</div>
-                    <div class="sub" style="font-size:13.5px">nginx:alpine · найдено в буфере</div>
+                    <div class="sub" style="font-size:13.5px">nginx:1.27 · найдено в буфере</div>
                   </div>
                 </div>
 
                 <div class="mono" style="margin-top:14px;font-size:11px;color:var(--label2);background:#08090b;border-radius:12px;padding:10px 12px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.07);white-space:pre-wrap;word-break:break-word">nginx -g 'daemon off;'  ·  порт 8080 → 80  ·  TZ=Europe/Moscow</div>
 
                 <div class="list" style="margin-top:12px">
-                  <div class="row plain"><span class="k">Образ</span><input class="input mono" id="foundImage" value="nginx:alpine" placeholder="ghcr.io/имя/образ:тег" autocomplete="off" style="max-width:215px;font-size:12.5px"></div>
+                  <div class="row plain"><span class="k">Образ</span><input class="input mono" id="foundImage" value="nginx:1.27" placeholder="ghcr.io/имя/образ:тег" autocomplete="off" style="max-width:215px;font-size:12.5px"></div>
                   <div class="row plain"><span class="k">Порт</span><span class="v">8080 → 80</span></div>
                   <div class="row plain"><span class="k">Переменные</span><span class="v">1 · TZ</span></div>
                   <div class="row plain" aria-readonly="true">
@@ -2597,7 +2597,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                         </span>
                         <span class="blk-cell tr blk-info">
                           <span class="blk-port"><span class="dot ok"></span>sh</span>
-                          <span class="blk-note">alpine 3.20</span>
+                          <span class="blk-note">терминал</span>
                         </span>
                         <span class="blk-cell bl blk-btn pw-on"><svg class="ic"><use href="#i-stop"/></svg></span>
                         <span class="blk-cell br blk-btn dim"><svg class="ic"><use href="#i-arrow-ne"/></svg></span>
@@ -2707,7 +2707,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                   <div class="row plain"><span class="k">Размер окна</span><span class="v mono">120 × 30</span></div>
                   <div class="row plain"><span class="k">Перезапуск</span><span class="v">нет</span></div>
                   <div class="row plain"><span class="k">DNS</span><span class="v">по умолчанию</span></div>
-                  <div class="row plain"><span class="k">Платформа</span><span class="v">linux/arm64</span></div>
+                  <div class="row plain"><span class="k">Платформа</span><span class="v">arm64</span></div>
                 </div>
               </div>
 
@@ -2780,7 +2780,7 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
                   <button data-act="stop-app">Остановить <svg class="ic"><use href="#i-stop"/></svg></button>
                   <button data-goto="ttyapp">Открыть терминал <svg class="ic"><use href="#i-term"/></svg></button>
                   <button data-goto="volfiles">Файлы <svg class="ic"><use href="#i-folder"/></svg></button>
-                  <button data-goto="edit">Настройки контейнера <svg class="ic"><use href="#i-pencil"/></svg></button>
+                  <button data-goto="edit">Настройки приложения <svg class="ic"><use href="#i-pencil"/></svg></button>
                   <button data-act="clone-app">Клонировать <svg class="ic"><use href="#i-copy"/></svg></button>
                   <button class="share-menu-item" data-goto="sharemenu">Поделиться <svg class="ic"><use href="#i-share"/></svg></button>
                   <button data-qact="multi">Выбрать несколько <svg class="ic"><use href="#i-check"/></svg></button>
@@ -2849,15 +2849,14 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
                 <select class="logselect" id="logCatFilter" data-log-filter="cat" aria-label="Категория">
                   <option value="all">Все категории</option>
                   <option value="kernel">Ядро</option>
-                  <option value="linux">Linux</option>
+                  <option value="system">Система</option>
                   <option value="snapshot">Снимок</option>
-                  <option value="guest">Гость</option>
-                  <option value="containers">Контейнеры</option>
+                  <option value="apps">Приложения</option>
                 </select>
               </div>
               <p class="caption-line" id="engineLogCap">Показаны последние 24 строки · «Поделиться»: текст журнала или отчёт об ошибке</p>
 
-              <div class="logbox engine" id="engineLogBox"><div class="ln lvl-d" data-lvl="d" data-src="engine"><span class="lt"><span class="ts">14:20:01.014</span><span class="off">+000.000</span></span><span class="lvl">D</span><span class="cat cat-kernel">ядро</span><span class="msg">проверяю окружение: QEMU 9.0, HVF-ускорение доступно</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:01.050</span><span class="off">+000.036</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">Stead 0.5 (412), iOS 18.2</span></div><div class="ln lvl-i" data-lvl="i" data-src="guest"><span class="lt"><span class="ts">14:20:01.120</span><span class="off">+000.106</span></span><span class="lvl">I</span><span class="cat cat-guest">гость</span><span class="msg">проверяю образ: vmlinuz и guest.img на месте</span></div><div class="ln lvl-i" data-lvl="i" data-src="golden"><span class="lt"><span class="ts">14:20:01.480</span><span class="off">+000.466</span></span><span class="lvl">I</span><span class="cat cat-snap">снимок</span><span class="msg">восстанавливаю ВМ из снимка (vmstate.bin 12,4 МБ)</span></div><div class="ln lvl-i" data-lvl="i" data-src="memory"><span class="lt"><span class="ts">14:20:02.050</span><span class="off">+001.036</span></span><span class="lvl">I</span><span class="cat cat-memory">память</span><span class="msg">свободно 1,2 ГБ, swap 4 ГБ</span></div><div class="ln lvl-i" data-lvl="i" data-src="golden"><span class="lt"><span class="ts">14:20:02.210</span><span class="off">+001.196</span></span><span class="lvl">I</span><span class="cat cat-snap">снимок</span><span class="msg">восстановление 0,73 с, ВМ возобновлена</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:02.240</span><span class="off">+001.226</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">жду ответа ядра на 127.0.0.1:23750</span></div><div class="ln lvl-i" data-lvl="i" data-src="linux"><span class="lt"><span class="ts">14:20:02.402</span><span class="off">+001.388</span></span><span class="lvl">I</span><span class="cat cat-linux">linux</span><span class="msg">alpine 3.20, порт 23750 слушает</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:03.410</span><span class="off">+002.396</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">ответило за 1,2 с (из снимка), снимать снапшот не нужно</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:21:10.008</span><span class="off">+068.994</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">приложение «Веб-сервер» запущено</span></div><div class="ln lvl-e" data-lvl="e" data-src="контейнеры"><span class="lt"><span class="ts">14:21:10.250</span><span class="off">+069.236</span></span><span class="lvl">E</span><span class="cat cat-containers">контейнеры</span><span class="msg">«Домашнее облако»: ошибка запуска — порт 8080 занят</span></div><div class="ln lvl-i" data-lvl="i" data-src="app"><span class="lt"><span class="ts">14:21:10.400</span><span class="off">+069.386</span></span><span class="lvl">I</span><span class="cat cat-app">приложения</span><span class="msg">«Веб-сервер»: контейнер создан, порт 8081</span></div><div class="ln lvl-d" data-lvl="d" data-src="app"><span class="lt"><span class="ts">14:21:10.430</span><span class="off">+069.416</span></span><span class="lvl">D</span><span class="cat cat-app">приложения</span><span class="msg">монтирую том сайт-данные → /usr/share/nginx/html</span></div><div class="ln lvl-w" data-lvl="w" data-src="linux"><span class="lt"><span class="ts">14:21:53.771</span><span class="off">+112.757</span></span><span class="lvl">W</span><span class="cat cat-linux">linux</span><span class="msg">медленный ответ guest-api: 340 мс</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:23:02.515</span><span class="off">+181.501</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">применена настройка «DNS по умолчанию»</span></div></div>
+              <div class="logbox engine" id="engineLogBox"><div class="ln lvl-d" data-lvl="d" data-src="engine"><span class="lt"><span class="ts">14:20:01.014</span><span class="off">+000.000</span></span><span class="lvl">D</span><span class="cat cat-kernel">ядро</span><span class="msg">проверяю окружение: QEMU 9.0, HVF-ускорение доступно</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:01.050</span><span class="off">+000.036</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">Stead 0.5 (412), iOS 18.2</span></div><div class="ln lvl-i" data-lvl="i" data-src="guest"><span class="lt"><span class="ts">14:20:01.120</span><span class="off">+000.106</span></span><span class="lvl">I</span><span class="cat cat-guest">система</span><span class="msg">проверяю образ: vmlinuz и guest.img на месте</span></div><div class="ln lvl-i" data-lvl="i" data-src="golden"><span class="lt"><span class="ts">14:20:01.480</span><span class="off">+000.466</span></span><span class="lvl">I</span><span class="cat cat-snap">снимок</span><span class="msg">восстанавливаю ВМ из снимка (vmstate.bin 12,4 МБ)</span></div><div class="ln lvl-i" data-lvl="i" data-src="memory"><span class="lt"><span class="ts">14:20:02.050</span><span class="off">+001.036</span></span><span class="lvl">I</span><span class="cat cat-memory">память</span><span class="msg">свободно 1,2 ГБ, swap 4 ГБ</span></div><div class="ln lvl-i" data-lvl="i" data-src="golden"><span class="lt"><span class="ts">14:20:02.210</span><span class="off">+001.196</span></span><span class="lvl">I</span><span class="cat cat-snap">снимок</span><span class="msg">восстановление 0,73 с, ВМ возобновлена</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:02.240</span><span class="off">+001.226</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">жду ответа ядра на 127.0.0.1:23750</span></div><div class="ln lvl-i" data-lvl="i" data-src="linux"><span class="lt"><span class="ts">14:20:02.402</span><span class="off">+001.388</span></span><span class="lvl">I</span><span class="cat cat-linux">система</span><span class="msg">alpine 3.20, порт 23750 слушает</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:20:03.410</span><span class="off">+002.396</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">ответило за 1,2 с (из снимка), снимать снапшот не нужно</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:21:10.008</span><span class="off">+068.994</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">приложение «Веб-сервер» запущено</span></div><div class="ln lvl-e" data-lvl="e" data-src="приложения"><span class="lt"><span class="ts">14:21:10.250</span><span class="off">+069.236</span></span><span class="lvl">E</span><span class="cat cat-containers">приложения</span><span class="msg">«Домашнее облако»: ошибка запуска — порт 8080 занят</span></div><div class="ln lvl-i" data-lvl="i" data-src="app"><span class="lt"><span class="ts">14:21:10.400</span><span class="off">+069.386</span></span><span class="lvl">I</span><span class="cat cat-app">приложения</span><span class="msg">«Веб-сервер»: приложение создано, порт 8081</span></div><div class="ln lvl-d" data-lvl="d" data-src="app"><span class="lt"><span class="ts">14:21:10.430</span><span class="off">+069.416</span></span><span class="lvl">D</span><span class="cat cat-app">приложения</span><span class="msg">монтирую том сайт-данные → /usr/share/nginx/html</span></div><div class="ln lvl-w" data-lvl="w" data-src="linux"><span class="lt"><span class="ts">14:21:53.771</span><span class="off">+112.757</span></span><span class="lvl">W</span><span class="cat cat-linux">система</span><span class="msg">медленный ответ guest-api: 340 мс</span></div><div class="ln lvl-i" data-lvl="i" data-src="engine"><span class="lt"><span class="ts">14:23:02.515</span><span class="off">+181.501</span></span><span class="lvl">I</span><span class="cat cat-kernel">ядро</span><span class="msg">применена настройка «DNS по умолчанию»</span></div></div>
 
             </div>
           </section>
@@ -2915,8 +2914,6 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
 
               <div class="secl">Система</div>
               <div class="list">
-                <div class="row plain"><span class="k">Ядро</span><span class="v">0.5 (412)</span></div>
-                <div class="row plain"><span class="k">Система</span><span class="v">Alpine Linux 3.20 · arm64</span></div>
                 <div class="row plain"><span class="k">Процессоры</span><span class="v">Автоматически · все ядра телефона</span></div>
                 <div class="row plain"><span class="k">Память</span><span class="v">2 ГБ</span></div>
                 <div class="row plain"><span class="k">Приложения</span><span class="v">6</span></div>
@@ -2948,11 +2945,6 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
               <button class="btn secondary" id="logSaveBtn" style="margin-top:10px">Сохранить настройки журналов</button>
               <button class="btn secondary" id="logClearBtn" style="margin-top:8px">Очистить журналы сейчас</button>
 
-              <div class="secl">Сеть и доступ</div>
-              <div class="list">
-                <div class="row plain tap" id="dnsRow" role="button"><span class="k">DNS</span><span class="v" style="font-size:13px;color:var(--label2);display:flex;align-items:center;gap:4px"><span id="dnsVal">как у устройства</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></span></div>
-              </div>
-              <p class="caption-line">Порты приложений доступны только на этом iPhone. API ядра и управление ядром — только с этого устройства (127.0.0.1). Доступ к приложению с других устройств включается в его настройках.</p>
               <p class="caption-line">Приложения работают, пока Stead открыт на экране. Если свернуть Stead или заблокировать экран, они останавливаются до возврата.</p>
 
               <div class="secl">Снимок ядра</div>
@@ -2962,7 +2954,7 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
               </div>
               <p class="caption-line">Приложения и данные сохранятся</p>
 
-              <p class="footnote">Stead 0.5 (412) · Alpine Linux 3.20</p>
+              <p class="footnote">Stead 0.5 (412)</p>
             </div>
           </section>
 
@@ -3022,7 +3014,7 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
             </div>
           </section>
 
-          <!-- ============ NEW IMAGE (Dockerfile / Compose) ============ -->
+          <!-- ============ NEW IMAGE (build file / Compose) ============ -->
           <section class="screen" id="s-build">
             <div class="scroll">
               <div class="navbar">
@@ -3039,8 +3031,7 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
                 <button class="chip on" data-build-mode="dockerfile">Dockerfile</button>
                 <button class="chip" data-build-mode="compose">Compose</button>
               </div>
-              <textarea id="buildCode" class="mono" spellcheck="false" style="width:100%;height:230px;margin-top:10px;background:#0c0c10;color:#e9e9ee;border:0;border-radius:16px;padding:12px;font-size:12px;line-height:1.45;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);resize:none;box-sizing:border-box">FROM alpine:3.20
-RUN apk add --no-cache python3
+              <textarea id="buildCode" class="mono" spellcheck="false" style="width:100%;height:230px;margin-top:10px;background:#0c0c10;color:#e9e9ee;border:0;border-radius:16px;padding:12px;font-size:12px;line-height:1.45;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);resize:none;box-sizing:border-box">FROM python:3.12
 COPY app.py /app/app.py
 WORKDIR /app
 EXPOSE 8000
@@ -3204,12 +3195,12 @@ CMD ["python3", "app.py"]</textarea>
                 <div class="row plain"><span class="k">Размер</span><span class="v" id="imgSize">1,18 ГБ</span></div>
                 <div class="row plain"><span class="k">Слоёв</span><span class="v" id="imgLayers">12</span></div>
                 <div class="row plain"><span class="k">Digest</span><span class="v mono" id="imgDigest" style="font-size:11px;word-break:break-all">sha256:5f2e…</span></div>
-                <div class="row plain"><span class="k">Издатель</span><span class="v" id="imgPublisher">library</span></div>
+                <div class="row plain"><span class="k">Издатель</span><span class="v" id="imgPublisher">Официальный</span></div>
                 <div class="row plain"><span class="k">Загрузок</span><span class="v" id="imgPulls">1,2 млрд</span></div>
                 <div class="row plain"><span class="k">Звёзд</span><span class="v" id="imgStars">8,1 тыс.</span></div>
                 <div class="row plain"><span class="k">Обновлён</span><span class="v" id="imgUpdated">5 дней назад</span></div>
               </div>
-              <p class="caption-line" style="margin-top:8px"><a id="imgDocs" href="#" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none;font-weight:600">Открыть на Docker Hub ↗</a></p>
+              <p class="caption-line" style="margin-top:8px"><a id="imgDocs" href="#" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none;font-weight:600">Открыть в каталоге</a></p>
               <div class="secl">Описание</div>
               <div class="card flat" style="margin-top:0"><div class="imgdesc" id="imgDesc"></div></div>
             </div>
@@ -3287,7 +3278,7 @@ CMD ["python3", "app.py"]</textarea>
               </div>
               <div class="chips" id="ingerrorChips" style="margin-top:10px">
                 <button class="chip on" data-ingerror-state="notfound">Не найден</button>
-                <button class="chip" data-ingerror-state="limit">Лимит Docker Hub</button>
+                <button class="chip" data-ingerror-state="limit">Лимит каталога</button>
                 <button class="chip" data-ingerror-state="auth">Нужен вход</button>
               </div>
               <div class="card flat" style="text-align:center;padding:20px;margin-top:12px">
@@ -3300,7 +3291,7 @@ CMD ["python3", "app.py"]</textarea>
                 <button class="btn secondary" data-back style="margin-top:8px">Ввести другой образ</button>
               </div>
               <div id="ingErrorLimit" hidden>
-                <button class="btn primary" data-goto="registries" style="margin-top:14px">Войти в Docker Hub</button>
+                <button class="btn primary" data-goto="registries" style="margin-top:14px">Войти в каталог образов</button>
                 <button class="btn secondary" data-back style="margin-top:8px">Назад</button>
               </div>
               <div id="ingErrorAuth" hidden>
@@ -3319,16 +3310,16 @@ CMD ["python3", "app.py"]</textarea>
                 <button class="iconbtn accent" id="regPlusBtn" title="Добавить реестр"><svg class="ic"><use href="#i-plus"/></svg></button>
               </div>
 
-              <div class="secl">Docker Hub</div>
+              <div class="secl">Каталог образов</div>
               <div class="card flat" style="padding:14px">
                 <div style="display:flex;align-items:center;gap:12px">
                   <span class="tile g-blue"><svg class="ic"><use href="#i-cloud"/></svg></span>
                   <div class="grow">
-                    <div class="t" style="font-size:16px">Docker Hub</div>
-                    <div class="sub" id="dhSub">docker.io · не выполнен вход</div>
+                    <div class="t" style="font-size:16px">Каталог образов</div>
+                    <div class="sub" id="dhSub">не выполнен вход</div>
                   </div>
                 </div>
-                <button class="btn secondary small" id="dhLoginBtn" style="margin-top:10px">Войти в Docker Hub</button>
+                <button class="btn secondary small" id="dhLoginBtn" style="margin-top:10px">Войти в каталог образов</button>
               </div>
 
               <div class="secl">Мои реестры</div>
@@ -3358,7 +3349,7 @@ CMD ["python3", "app.py"]</textarea>
               </div>
               <div class="scroll">
                 <div class="list" style="margin-top:0">
-                  <div class="row plain"><span class="k">Адрес</span><input class="input mono" id="regAddr" placeholder="ghcr.io · 10.0.0.5:5000 · docker.io" autocomplete="off" style="font-size:12px"></div>
+                  <div class="row plain"><span class="k">Адрес</span><input class="input mono" id="regAddr" placeholder="ghcr.io · 10.0.0.5:5000" autocomplete="off" style="font-size:12px"></div>
                   <div class="row plain"><span class="k">Логин</span><input class="input" id="regLogin" placeholder="логин" autocomplete="off"></div>
                   <div class="row plain"><span class="k">Токен или пароль <button class="qhelp" data-help="registry-token">?</button></span><input class="input" id="regToken" type="password" placeholder="••••1f2e" autocomplete="new-password"></div>
                 </div>
@@ -3469,19 +3460,19 @@ CMD ["python3", "app.py"]</textarea>
               <div class="list" data-storage-list="images">
                 <div class="row storage-row" data-storage-row data-storage-kind="images" data-storage-name="nginx:1.27">
                   <span class="tile sm g-gray"><svg class="ic"><use href="#i-layers"/></svg></span>
-                  <div class="grow"><div class="st-name">nginx:1.27</div><div class="st-sub">linux/arm64 · 4 слоя</div></div>
+                  <div class="grow"><div class="st-name">nginx:1.27</div><div class="st-sub">arm64 · 4 слоя</div></div>
                   <span class="st-size">61 МБ</span>
                   <button class="storage-del" data-act="storage-del" data-kind="images" data-name="nginx:1.27" title="Удалить образ" aria-label="Удалить образ"><svg class="ic"><use href="#i-trash"/></svg></button>
                 </div>
                 <div class="row storage-row" data-storage-row data-storage-kind="images" data-storage-name="nextcloud:29">
                   <span class="tile sm g-gray"><svg class="ic"><use href="#i-layers"/></svg></span>
-                  <div class="grow"><div class="st-name">nextcloud:29</div><div class="st-sub">linux/arm64 · 12 слоёв</div></div>
+                  <div class="grow"><div class="st-name">nextcloud:29</div><div class="st-sub">arm64 · 12 слоёв</div></div>
                   <span class="st-size">1,18 ГБ</span>
                   <button class="storage-del" data-act="storage-del" data-kind="images" data-name="nextcloud:29" title="Удалить образ" aria-label="Удалить образ"><svg class="ic"><use href="#i-trash"/></svg></button>
                 </div>
                 <div class="row storage-row" data-storage-row data-storage-kind="images" data-storage-name="postgres:16">
                   <span class="tile sm g-gray"><svg class="ic"><use href="#i-layers"/></svg></span>
-                  <div class="grow"><div class="st-name">postgres:16</div><div class="st-sub">linux/arm64 · 3 слоя</div></div>
+                  <div class="grow"><div class="st-name">postgres:16</div><div class="st-sub">arm64 · 3 слоя</div></div>
                   <span class="st-size">428 МБ</span>
                   <button class="storage-del" data-act="storage-del" data-kind="images" data-name="postgres:16" title="Удалить образ" aria-label="Удалить образ"><svg class="ic"><use href="#i-trash"/></svg></button>
                 </div>
@@ -3546,9 +3537,9 @@ CMD ["python3", "app.py"]</textarea>
           </div>
           <div class="modalback" id="pasteRunModal">
             <div class="modalcard">
-              <h3>Вставить из docker run</h3>
-              <div style="font-size:13px;color:var(--label2);line-height:1.55;margin-bottom:10px">Вставьте команду запуска контейнера — параметры заполнятся сами.</div>
-              <textarea id="pasteRunText" class="mono" spellcheck="false" style="width:100%;height:82px;border-radius:12px;padding:10px;font-size:12px;line-height:1.45;resize:none;box-sizing:border-box;background:rgba(255,255,255,.08);color:#fff;border:0;outline:0">docker run -d -p 8080:80 --name web nginx:alpine</textarea>
+              <h3>Вставить из команды запуска</h3>
+              <div style="font-size:13px;color:var(--label2);line-height:1.55;margin-bottom:10px">Вставьте команду запуска приложения — параметры заполнятся сами.</div>
+              <textarea id="pasteRunText" class="mono" spellcheck="false" style="width:100%;height:82px;border-radius:12px;padding:10px;font-size:12px;line-height:1.45;resize:none;box-sizing:border-box;background:rgba(255,255,255,.08);color:#fff;border:0;outline:0"placeholder="-d -p 8080:80 --name web nginx:1.27">-d -p 8080:80 --name web nginx:1.27</textarea>
               <div class="mrow">
                 <button data-modal-close>Отмена</button>
                 <button id="pasteRunApply">Заполнить</button>
@@ -3569,7 +3560,7 @@ CMD ["python3", "app.py"]</textarea>
             <div class="modalcard">
               <h3>Отчёт об ошибке</h3>
               <div>Отчёт — zip-архив для отправки на почту:</div>
-              <div style="font-size:13px;color:var(--label2);line-height:1.6">zip · журнал ядра, журналы сеансов, состояние ВМ, версия и модель</div>
+              <div style="font-size:13px;color:var(--label2);line-height:1.6">zip · журнал, журналы сеансов, состояние ядра, версия и модель</div>
               <div class="mrow">
                 <button id="reportSave">Сохранить в Файлы</button>
                 <button id="reportMail">Отправить на почту</button>
@@ -3681,49 +3672,49 @@ CMD ["python3", "app.py"]</textarea>
 (function(){
   "use strict";
   var META = {
-    enginelog: ["", "Журнал", "Отдельный экран: каждая запись одной строкой как в консоли — время (бирюзовый `40c8e0`), `+прошедшее`, уровень D/I/W/E (debug серый, info зелёный, warning оранжевый, error красный), категория своим цветом, текст подряд с переносом по словам, без колонок. Два выпадающих фильтра: уровень — только Debug / Info / Warning / Error, по умолчанию Info; Debug — самый низкий и показывает все уровни; категория — «Все категории / Ядро / Linux / Снимок / Гость / Контейнеры»; фильтры применяются вместе. В примерах есть строки уровня D. Шапка с живой пилюлей «Обновляется» и фильтрами закреплена под navbar, прокручивается только лента (снизу отступ 130 px над таб-баром). В навигации — «Сеансы» и «Поделиться» с выпадающим списком «Текстом» / «Отчёт об ошибке» (zip с журналом и диагностикой, системный лист iOS); подпись под фильтрами динамическая: «Показаны последние N строк · „Поделиться“: текст журнала или отчёт об ошибке»; при прокрутке вверх подгружаются более ранние строки, лимита строк нет. Сюда же ведёт «Показать журнал» с экранов запуска и ошибки."],
-    enginesettings: ["", "Ядро", "Ресурсы (память и процессоры автоматически, диск данных, занятое место: Образы, Приложения, Тома, Свободно на диске данных, «Расширить до 32 ГБ…»), Система (Ядро 0.5 (412), Alpine Linux 3.20 · arm64, Процессоры, Память, Приложения, Образы), Журналы (переход «Журнал», «Занято», «Хранить» дни, «Общий лимит», «Сохранить настройки журналов», «Очистить журналы сейчас»), Сеть и доступ (DNS; «Порты приложений доступны только на этом iPhone», API ядра — только 127.0.0.1, доступ с других устройств включается у приложения), Снимок ядра (состояние и «Пересоздать», приложения и данные сохраняются; отдельного сброса ядра нет — приложения и данные на data.img, система RO). При работающем ядре — кнопки «Остановить» и «Журнал» (перезапуск вручную: «Остановить» → «Включить ядро», отдельной кнопки перезапуска нет); при выключенном ядре в карточке состояния скрыты плитка и заголовок/подзаголовок «Ядро…», остаются точка-индикатор и зелёная кнопка «Включить ядро»; демо-состояния «Обычное / Ошибка памяти / Ядро выключено / Первый запуск». Отчёта об ошибке на этом экране нет — он в журнале. В состоянии «выключено» и при ошибке s-apps показывает только остановленные приложения без зелёных точек и секции «Работают», индикаторы ядра не зелёные; после запуска состояние приложений восстанавливается."],
+    enginelog: ["", "Журнал", "Отдельный экран: каждая запись одной строкой как в консоли — время (бирюзовый `40c8e0`), `+прошедшее`, уровень D/I/W/E (debug серый, info зелёный, warning оранжевый, error красный), категория своим цветом, текст подряд с переносом по словам, без колонок. Два выпадающих фильтра: уровень — только Debug / Info / Warning / Error, по умолчанию Info; Debug — самый низкий и показывает все уровни; категория — «Все категории / Ядро / Система / Снимок / Приложения»; фильтры применяются вместе. В примерах есть строки уровня D. Шапка с живой пилюлей «Обновляется» и фильтрами закреплена под navbar, прокручивается только лента (снизу отступ 130 px над платформой вкладок). В навигации — «Сеансы» и «Поделиться» с выпадающим списком «Текстом» / «Отчёт об ошибке» (zip с журналом и диагностикой, системный лист iOS); подпись под фильтрами динамическая: «Показаны последние N строк · „Поделиться“: текст журнала или отчёт об ошибке»; при прокрутке вверх подгружаются более ранние строки, лимита строк нет. Сюда же ведёт «Показать журнал» с экранов запуска и ошибки."],
+    enginesettings: ["", "Ядро", "Ресурсы (память и процессоры автоматически, диск данных, занятое место: Образы, Приложения, Тома, Свободно на диске данных, «Расширить до 32 ГБ…»), Система (Процессоры, Память, Приложения, Образы), Журналы (переход «Журнал», «Занято», «Хранить» дни, «Общий лимит», «Сохранить настройки журналов», «Очистить журналы сейчас»), Снимок ядра (состояние и «Пересоздать», приложения и данные сохраняются; отдельного сброса ядра нет — приложения и данные на data.img, система RO). Подпись «Приложения работают, пока Stead открыт на экране. Если свернуть Stead или заблокировать экран, они останавливаются до возврата.» остаётся. При работающем ядре — кнопки «Остановить» и «Журнал» (перезапуск вручную: «Остановить» → «Включить ядро», отдельной кнопки перезапуска нет); при выключенном ядре в карточке состояния скрыты плитка и заголовок/подзаголовок «Ядро…», остаются точка-индикатор и зелёная кнопка «Включить ядро»; демо-состояния «Обычное / Ошибка памяти / Ядро выключено / Первый запуск». Отчёта об ошибке на этом экране нет — он в журнале. В состоянии «выключено» и при ошибке s-apps показывает только остановленные приложения без зелёных точек и секции «Работают», индикаторы ядра не зелёные; после запуска состояние приложений восстанавливается."],
     drag: ["", "Правка · перетаскивание", "Долгое нажатие — блоки покачиваются. Бросить блок на группу — войдёт в неё; бросить на другой блок — появится новая группа; вытащить из папки на свободное место — выйдет из группы. Изменения сохраняются сразу. Короткое нажатие открывает приложение, долгое без движения — меню."],
     shellapp: ["", "Терминал · интерактивное приложение", "Приложение, которое открывается как терминал: бейдж «>_», плашка «интерактивное». Главный сценарий — браузер, если у приложения есть веб-порт; терминал — неосновной вход и показывается один раз, строкой внизу в разделе «Открыть» (там же журнал и файлы). В «Как запущено» видно команду и режим TTY; в расширенных — TTY, stdin, размер окна."],
     ttyapp: ["", "Терминал · сессия", "Полноэкранная сессия, подключённая к самому приложению: живая плашка «Сеанс подключён», вывод, добавочные клавиши (Esc, Ctrl, Tab, стрелки), строка ввода. «Приложения» — отсоединиться, приложение продолжает работать; красная кнопка — остановить."],
-    appmenu: ["", "Быстрое меню приложения", "Открывается долгим нажатием на блок: открыть в браузере, остановить, открыть терминал, файлы, настройки контейнера, клонировать (data-act, копия сразу с именем «оригинал-1»), поделиться, выбрать несколько, удалить (с подтверждением). Экрана ввода имени копии нет."],
+    appmenu: ["", "Быстрое меню приложения", "Открывается долгим нажатием на блок: открыть в браузере, остановить, открыть терминал, файлы, настройки приложения, клонировать (data-act, копия сразу с именем «оригинал-1»), поделиться, выбрать несколько, удалить (с подтверждением). Экрана ввода имени копии нет."],
     groupmenu: ["", "Меню действий группы", "Открывается долгим нажатием на блок группы: открыть папку, запустить/остановить группу целиком, настройки группы, клонировать группу (data-act, копия сразу «оригинал-1»), поделиться, выбрать несколько, удалить группу (с подтверждением: удаляются группа и её приложения)."],
     boot: ["1", "Запуск ядра", "Первый запуск — четыре понятных шага вместо процентов. Кнопка «Показать журнал» всегда рядом и отвечает на вопрос «что оно так долго». Восстановление из снимка показывается теми же шагами: «Восстанавливаю ядро»."],
     error: ["2", "Ошибка ядра", "Человеческое объяснение, что случилось и что сделать дальше. Машинный код — компактной строкой, подробности — в журнале, а не на экране."],
-    apps: ["3", "Приложения · блоки", "Квадратные виджеты в стиле iOS, название под блоком, цветной фон в тон иконки. У группы в блоке-папке только реально оставшиеся мини-иконки (до 3) и счётчик по фактическому числу; пустых серых ячеек и залипших иконок нет; при одном оставшемся приложении группа распускается («Папка стала приложением»). «+» → «Из буфера» при пустом буфере обмена показывает внизу экрана временное облачко-тост «Буфер пуст» (существующий toast-компонент, исчезает сам через ~1,9 с), экран остаётся s-apps; при непустом буфере открывается s-found. При выключенном ядре/Docker: секции «Работают» нет, все приложения показаны остановленными, зелёных точек и активных стрелок нет, индикатор ядра в шапке не зелёный. Долгое нажатие — быстрое меню; «Выбрать несколько» включает режим мультивыбора: отмечаются и приложения, и группы (бейдж-галочка), действия блоков заблокированы, нижняя панель «Выбрано: N», «Выбрать все/Снять выбор», «Клонировать (N)», «Удалить (N)», «Отмена». Копия создаётся сразу с именем «оригинал-1», «оригинал-2»…; удаление выбранного — с подтверждением, для группы в тексте указано, что удаляются группа и её приложения."],
+    apps: ["3", "Приложения · блоки", "Квадратные виджеты в стиле iOS, название под блоком, цветной фон в тон иконки. У группы в блоке-папке только реально оставшиеся мини-иконки (до 3) и счётчик по фактическому числу; пустых серых ячеек и залипших иконок нет; при одном оставшемся приложении группа распускается («Папка стала приложением»). «+» → «Из буфера» при пустом буфере обмена показывает внизу экрана временное облачко-тост «Буфер пуст» (существующий toast-компонент, исчезает сам через ~1,9 с), экран остаётся s-apps; при непустом буфере открывается s-found. При выключенном ядре: секции «Работают» нет, все приложения показаны остановленными, зелёных точек и активных стрелок нет, индикатор ядра в шапке не зелёный. Долгое нажатие — быстрое меню; «Выбрать несколько» включает режим мультивыбора: отмечаются и приложения, и группы (бейдж-галочка), действия блоков заблокированы, нижняя панель «Выбрано: N», «Выбрать все/Снять выбор», «Клонировать (N)», «Удалить (N)», «Отмена». Копия создаётся сразу с именем «оригинал-1», «оригинал-2»…; удаление выбранного — с подтверждением, для группы в тексте указано, что удаляются группа и её приложения."],
     empty: ["4", "Приложения · пусто", "Первое, что видит человек. Два пути крупными кнопками: установить готовое из библиотеки или добавить то, чем поделились (QR, буфер, вручную)."],
     detail: ["5", "Приложение · обзор", "Пример — «Веб-сервер»: что это, работает ли, что можно сделать. Строка «Доступ» — выпадающий список из двух вариантов: «Всем в локальной сети» / «Только с этого iPhone» (не переход в редактирование); адрес http(s)://192.168.1.10:8081 или http(s)://127.0.0.1:8081 по выбранному протоколу и доступ, подпись «доступно с других устройств» / «только с этого iPhone»; тап по адресу и «Показать QR-код для подключения» показывают QR с этим же адресом. Адреса везде с локальным IP 192.168.1.10. Главная кнопка — «Открыть в браузере» (встроенный браузер), ниже три компактные горизонтальные кнопки (иконка + текст в одну строку): «Остановить», «Изменить», «Поделиться». «Поделиться» всегда активна и открывает меню «Скопировать текст / Показать QR-код / Отправить текст…», даже если доступ выключен. Строка «Группа» — только для чтения (состав меняется перетаскиванием). Строка «Образ» показывает полное имя с тегом (например nginx:latest) и открывает карточку образа как в Библиотеке, но без пары кнопок «Создать приложение» и «Удалить»."],
     browser: ["", "Safari · предпросмотр", "Кнопка ↗ открывает сайт приложения во встроенном предпросмотре Safari (SFSafariViewController), а не в полном браузере: сверху «Готово» и адресная капсула с замком, страница на весь экран, снизу назад / вперёд / «Поделиться» / «Открыть в Safari»."],
-    edit: ["6", "Приложение · изменить", "Основная форма: поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные; внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка внизу формы — только «Сохранить». В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и выпадающий список «Параметр Docker» (30 параметров: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Ещё порты, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением свайпом влево и кнопкой «Вставить из docker run». Журнал остаётся отдельной строкой в расширенных настройках."],
-    logs: ["7", "Журнал контейнера", "Чистое тёмное окно-лист: моноширинные строки без цветных категорий и бейджей; ошибки красным, предупреждения жёлтым, успешный старт зелёным. В панели навигации — выбор сеанса (иконка часов; последний или любой сохранённый сеанс, старые доступны и у остановленного контейнера), «Готово» и «Поделиться» с меню «Текстом» / «ZIP» (системный лист iOS) вместо копирования. Под выбранный сеанс вверху — подпись («Сеанс: сегодня 14:02 · текущий»), ниже — его строки; пусто — «Журнал пуст». Открывается из обзора приложения строкой «Журнал»."],
+    edit: ["6", "Приложение · изменить", "Основная форма: поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные; внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка внизу формы — только «Сохранить». В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и выпадающий список «Параметр» (30 параметров: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Ещё порты, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением свайпом влево и кнопкой «Вставить из команды запуска». Журнал остаётся отдельной строкой в расширенных настройках."],
+    logs: ["7", "Журнал приложения", "Чистое тёмное окно-лист: моноширинные строки без цветных категорий и бейджей; ошибки красным, предупреждения жёлтым, успешный старт зелёным. В панели навигации — выбор сеанса (иконка часов; последний или любой сохранённый сеанс, старые доступны и у остановленного приложения), «Готово» и «Поделиться» с меню «Текстом» / «ZIP» (системный лист iOS) вместо копирования. Под выбранный сеанс вверху — подпись («Сеанс: сегодня 14:02 · текущий»), ниже — его строки; пусто — «Журнал пуст». Открывается из обзора приложения строкой «Журнал»."],
     terminal: ["8", "Приложение · терминал", "Настоящий /bin/sh под капотом, но с подсказками частых команд для новичков. Таб-бар скрыт, ряда быстрых команд нет. В шапке — заголовок «Терминал» и «Очистить». Клавиатурная панель как в Termius: esc, tab, ctrl, alt, стрелки, ⌫, | / - ~; при активном ctrl/alt появляется строка букв A–Z. Поле ввода с «$» и кнопкой отправки."],
     group: ["9", "Группа · окно поверх списка", "Открывается как небольшое окно поверх списка приложений: затемнённый фон (тап по фону закрывает), скруглённая карточка, без отдельного экрана навигации и без стрелки «назад». В шапке — иконка папки, название, состояние и кнопка «Запустить / Остановить» всей группы; ниже строка «Доступ с других устройств» с «?» (групповая настройка приоритетнее индивидуальной). Внутри — те же квадратные блоки, что на s-apps, но без кнопки питания: серый прочерк «—». Кнопок и пунктов добавления в группу, изъятия из группы и изменения состава нет — состав меняется только перетаскиванием (в папку и из окна группы за его пределы). Запущенные и остановленные участники разделены заметной горизонтальной полоской. Высота окна — по содержимому (по числу приложений), при большом числе — прокрутка по доступной высоте. Долгое нажатие на приложение внутри группы — те же пункты, что у приложения вне группы, кроме «Запустить/Остановить» (питание общее в шапке). Закрыть — тап по фону. Индикатор группы зелёный, если запущено хотя бы одно приложение группы (не жёлтый «смешанный»), серый — если остановлены все."],
     newgroup: ["10", "Новая группа", "Одно поле «Название» без ограничений (любые буквы, эмодзи, символы) и честная подпись: цвет рамки выбирается случайно и остаётся за группой. Создать группу можно и из формы нового приложения."],
     scan: ["12", "Сканировать QR", "Камера с рамкой и одна строка подсказки. Как только код распознан — снизу карточка «Найдено» с кнопкой «Добавить». Камера недоступна — есть буфер и ручной ввод."],
     found: ["13", "Из буфера · найдено", "Stead показывает, что распознал в буфере: строка команды, образ, порт, переменные. Ничего не ставится, пока не нажали «Добавить приложение». Не распознал — подсказка, что положить в буфер."],
-    library: ["14", "Библиотека", "Каталог как App Store: карточки только docker-образов (sandbox-образы, compose-стеки и плагины не показываются), кнопка «Создать». Крупно — родное имя образа (nginx, postgres, nextcloud, portainer-ce, minio, alpine, traefik, it-tools), строкой ниже — полное `namespace/name:tag` (library/nginx:1.27, portainer/portainer-ce:latest, corentinth/it-tools:latest); для неизвестных образов крупно имя образа (legacy-admin, my-tool), без автозаполнения портов и переменных. Встроенная иконка; сетевая иконка Docker Hub приоритетнее встроенной. Категории — 16 динамических с Docker Hub в порядке сайта (не по алфавиту); при открытии сразу выбрана первая категория (Networking), список не пустой. В шапке — кнопка сортировки (↓↑): выпадающий список «По загрузкам» / «По звёздам» / «По названию», по умолчанию «По загрузкам»; сортировка меняет порядок карточек и Hub, и установленных. Нажатие на поле поиска (даже с пустой строкой) скрывает категории и показывает единый список всех популярных образов в порядке Docker Hub (официальные → число загрузок); при вводе — результаты Hub; выход из поиска — «Отмена» и крестик в поле. Тумблер «Только установленные» (по умолчанию выкл.): включён — видны только установленные карточки, отфильтрованные поиском, остальные карточки и категории скрыты; пусто — «Нет установленных образов». Поиск: есть на Docker Hub → карточка Hub; иначе скачан на iPhone → карточка установленного образа с «Создать»; иначе — карточка «Создать из неизвестного образа». При скачивании образа — баннер прогресса с линейным баром, «скачано X из Y · N%», фазой и кнопкой «Отменить»; при неизвестном размере — индикатор без делений. Баннер расположен над строкой поиска и скрывается, пока активен поиск (поле в фокусе или введён запрос)."],
+    library: ["14", "Библиотека", "Каталог как App Store: карточки только образов (песочницы, стеки compose и плагины не показываются), кнопка «Создать». Крупно — родное имя образа (nginx, postgres, nextcloud, portainer-ce, minio, alpine, traefik, it-tools), строкой ниже — полное `namespace/name:tag` (library/nginx:1.27, portainer/portainer-ce:latest, corentinth/it-tools:latest); для неизвестных образов крупно имя образа (legacy-admin, my-tool), без автозаполнения портов и переменных. Встроенная иконка; сетевая иконка каталога приоритетнее встроенной. Категории — 16 динамических категорий каталога в порядке сайта (не по алфавиту); при открытии сразу выбрана первая категория (Networking), список не пустой. В шапке — кнопка сортировки (↓↑): выпадающий список «По загрузкам» / «По звёздам» / «По названию», по умолчанию «По загрузкам»; сортировка меняет порядок карточек каталога и установленных. Нажатие на поле поиска (даже с пустой строкой) скрывает категории и показывает единый список всех популярных образов в порядке каталога (официальные → число загрузок); при вводе — результаты каталога; выход из поиска — «Отмена» и крестик в поле. Тумблер «Только установленные» (по умолчанию выкл.): включён — видны только установленные карточки, отфильтрованные поиском, остальные карточки и категории скрыты; пусто — «Нет установленных образов». Поиск: есть в каталоге → карточка каталога; иначе скачан на iPhone → карточка установленного образа с «Создать»; иначе — карточка «Создать из неизвестного образа». При скачивании образа — баннер прогресса с линейным баром, «скачано X из Y · N%», фазой и кнопкой «Отменить»; при неизвестном размере — индикатор без делений. Баннер расположен над строкой поиска и скрывается, пока активен поиск (поле в фокусе или введён запрос)."],
     offline: ["15", "Библиотека · нет сети", "Офлайн ничего не ломает: установленные приложения работают, каталог честно говорит, что недоступен, и предлагает «Повторить». Добавление по QR или из буфера продолжает работать."],
     install: ["16", "Установка · форма", "Одна кнопка и два вопроса, на которые уже даны разумные ответы: имя и порт. «Открыть после установки» включено."],
     installp: ["17", "Установка · прогресс", "Вместо бесконечной крутилки — линейный прогресс-бар по доле, «скачано 512 МБ из 1,2 ГБ · 42%» и статус фазы «скачиваю слои · 1.2 МБ/с · осталось ~3 с», кнопка «Отменить» (скрывает баннер и показывает тост «Загрузка отменена»)."],
-    create: ["18", "Новое приложение", "Форма создания: основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS) рядом с доступом; под блоком доступа — «Адрес для подключения: http(s)://192.168.1.10:<порт>» при «Всем в локальной сети» и http(s)://127.0.0.1:<порт> при «Только с этого iPhone», **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные. Переключателя запуска после создания нет. Внизу формы рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт контейнер и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из каталога). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить»."],
+    create: ["18", "Новое приложение", "Форма создания: основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS) рядом с доступом; под блоком доступа — «Адрес для подключения: http(s)://192.168.1.10:<порт>» при «Всем в локальной сети» и http(s)://127.0.0.1:<порт> при «Только с этого iPhone», **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные. Переключателя запуска после создания нет. Внизу формы рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт приложение и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из каталога). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить»."],
     sharemenu: ["19", "Поделиться · маленькое меню", "Всплывает рядом с кнопкой «Поделиться»: заголовок «Домашнее облако · рецепт · текст» и строки — «Скопировать текст» (в буфер), «Показать QR-код» (лист с QR), «Отправить текст…» (системный лист получает строку, без файла), а для приложения — «Скопировать адрес» и «Отправить адрес…» (адрес http(s)://192.168.1.10:<порт> или 127.0.0.1 с выбранным протоколом)."],
     qr: ["20", "QR-код рецепта", "Большой QR-код на светлой карточке: получатель наведёт камеру: «+» → «Сканировать QR». Только рецепт, текст, без образа. При выключенном доступе с других устройств вместо QR — «Доступ только с этого iPhone» и кнопка «Разрешить доступ с других устройств»."],
-    share: ["21", "Меню «Поделиться»", "Кнопка «Поделиться» всегда активна (даже если доступ с других устройств выключен) и открывает компактное меню: «Скопировать текст», «Показать QR-код», «Отправить текст…» (системный лист iOS получает строку рецепта — только текст, без файла и образа), а у приложения ещё «Скопировать адрес» и «Отправить адрес…» с выбранным протоколом. Для контейнера без доступа в рецепте подпись «только этот iPhone»; QR в этом случае предлагает разрешить доступ. Образом не делимся, данные и пароли не передаются."],
+    share: ["21", "Меню «Поделиться»", "Кнопка «Поделиться» всегда активна (даже если доступ с других устройств выключен) и открывает компактное меню: «Скопировать текст», «Показать QR-код», «Отправить текст…» (системный лист iOS получает строку рецепта — только текст, без файла и образа), а у приложения ещё «Скопировать адрес» и «Отправить адрес…» с выбранным протоколом. Для приложения без доступа в рецепте подпись «только этот iPhone»; QR в этом случае предлагает разрешить доступ. Образом не делимся, данные и пароли не передаются."],
     data: ["", "Образы и данные", "Управление хранилищем: отметка вручную, «Выбрать все», удаление выбранного и отдельно «Удалить неиспользуемые» образы и тома."],
     build: ["", "Новый образ", "Сборка образа из Dockerfile или Compose: название, редактор, «Собрать». Образ попадает в библиотеку и используется для создания приложений."],
-    about: ["", "О программе", "Скрытый раздел с техническими подробностями: версия, ядро контейнеров, гостевая система, устройство. В строке «Устройство» — полное имя модели, например «iPhone 16 Pro» (модель по utsname.machine), а при пользовательском имени — «Имя (iPhone 16 Pro)» (имя из UIDevice.current.name)."],
+    about: ["", "О программе", "Скрытый раздел с техническими подробностями: версия, ядро, устройство. В строке «Устройство» — полное имя модели, например «iPhone 16 Pro» (модель по utsname.machine), а при пользовательском имени — «Имя (iPhone 16 Pro)» (имя из UIDevice.current.name)."],
     ai: ["", "ИИ-помощник", "Чат, через который помощник управляет приложением: поиск образов по описанию, создание приложений, сборка образов из Dockerfile и Compose. Подсказки-действия и кнопки подтверждения."],
-    storage: ["", "Хранилище", "Окно управления памятью: сводка «Занято 2,4 ГБ из 4 ГБ, свободно 1,6 ГБ», подзаголовок «Образы и тома данных»; только два раздела — «Образы» и «Тома» (контейнеров нет). В навбаре «Выбрать» и «Готово». Режим выбора: отметка нажатием на строку (кружок-галочка), нижняя панель «Выделить все/Снять выбор», «Удалить (N)» и «Отмена»; удаление выбранного — через storageDelModal с перечислением выбранных, после подтверждения строки сразу скрываются, пустые состояния «Образов нет» / «Томов нет»."],
-    settings: ["22", "Профиль", "Профиль владельца и настройки: ядро, карточка «Хранилище» (кликабельна — открывает окно s-storage без контейнеров: сводка «Занято … из …, свободно …», разделы «Образы» и «Тома», режим выбора с «Выбрать», «Готово», «Выделить все/Снять выбор», «Удалить (N)», удаление с подтверждением), строка «Реестры и входы» (отдельного экрана установленных образов нет — они живут в Библиотеке по тумблеру «Только установленные»), оформление. Между «Оформлением» и «О программе» — заметный отступ."],
+    storage: ["", "Хранилище", "Окно управления памятью: сводка «Занято 2,4 ГБ из 4 ГБ, свободно 1,6 ГБ», подзаголовок «Образы и тома данных»; только два раздела — «Образы» и «Тома» (приложений нет). В навбаре «Выбрать» и «Готово». Режим выбора: отметка нажатием на строку (кружок-галочка), нижняя панель «Выделить все/Снять выбор», «Удалить (N)» и «Отмена»; удаление выбранного — через storageDelModal с перечислением выбранных, после подтверждения строки сразу скрываются, пустые состояния «Образов нет» / «Томов нет»."],
+    settings: ["22", "Профиль", "Профиль владельца и настройки: ядро, карточка «Хранилище» (кликабельна — открывает окно s-storage без приложений: сводка «Занято … из …, свободно …», разделы «Образы» и «Тома», режим выбора с «Выбрать», «Готово», «Выделить все/Снять выбор», «Удалить (N)», удаление с подтверждением), строка «Реестры и входы» (отдельного экрана установленных образов нет — они живут в Библиотеке по тумблеру «Только установленные»), оформление. Между «Оформлением» и «О программе» — заметный отступ."],
     volumes: ["23", "Тома", "Вкладка и корневой заголовок «Тома»; список томов данных: занятое место, к какому приложению подключён. Тап по тому открывает файлы тома. Долгое нажатие — выбрать несколько и удалить. «+» создаёт новый том. Карточка «Хранилище» в настройках остаётся."],
     volfiles: ["", "Том · файлы", "Просмотр файлов тома: хождение по папкам, чтение и правка файлов, создание папок и текстовых файлов, загрузка из iPhone и скачивание."],
     voledit: ["", "Том · файл", "Чтение и редактирование текстового файла с сохранением в том и кнопкой «Скачать в iPhone»."],
-    image: ["", "Образ · описание", "Порядок сверху вниз: (1) родное имя образа с иконкой и бейджами, без размера рядом с именем; (2) редактируемое моноширинное поле тега #imgTagInput с кнопкой-шевроном #imgTagMenuBtn (список загруженных тегов; служебные *.sig/*.sbom/*.att/sha256-* скрыты; при загрузке — спиннер, при ошибке — «Повторить»; можно ввести любой тег, даже несуществующий); (3) рядом кнопки «Создать приложение» и «Удалить» (destructive, только для установленного образа, с подтверждением); (4) «О образе»: Размер, Слоёв, Digest, Издатель, Загрузок, Звёзд, Обновлён — значения зависят от выбранного тега; (5) «Описание»: отрендеренный markdown (заголовки, абзацы, списки, цитаты, блоки кода, inline-код, жирный/курсив, кликабельные ссылки), без сырых markdown-картинок/бейджей, []() и HTML; ссылка «Открыть на Docker Hub ↗» сразу под блоком «О образе», перед «Описанием». Кнопка «Создать приложение» переносит введённый `repo:tag` в форму создания, не блокируется загрузкой/ошибкой тегов и не проверяет существование тега; окна «Тега нет в образе» нет. При открытии из строки «Образ» в обзоре приложения пара кнопок «Создать приложение» / «Удалить» скрыта (fromDetail)."],
+    image: ["", "Образ · описание", "Порядок сверху вниз: (1) родное имя образа с иконкой и бейджами, без размера рядом с именем; (2) редактируемое моноширинное поле тега #imgTagInput с кнопкой-шевроном #imgTagMenuBtn (список загруженных тегов; служебные *.sig/*.sbom/*.att/sha256-* скрыты; при загрузке — спиннер, при ошибке — «Повторить»; можно ввести любой тег, даже несуществующий); (3) рядом кнопки «Создать приложение» и «Удалить» (destructive, только для установленного образа, с подтверждением); (4) «О образе»: Размер, Слоёв, Digest, Издатель, Загрузок, Звёзд, Обновлён — значения зависят от выбранного тега; (5) «Описание»: отрендеренный markdown (заголовки, абзацы, списки, цитаты, блоки кода, inline-код, жирный/курсив, кликабельные ссылки), без сырых markdown-картинок/бейджей, []() и HTML; ссылка «Открыть в каталоге» сразу под блоком «О образе», перед «Описанием». Кнопка «Создать приложение» переносит введённый `repo:tag` в форму создания, не блокируется загрузкой/ошибкой тегов и не проверяет существование тега; окна «Тега нет в образе» нет. При открытии из строки «Образ» в обзоре приложения пара кнопок «Создать приложение» / «Удалить» скрыта (fromDetail)."],
     portbusy: ["", "Ошибка запуска · порт занят", "Ошибка запуска при занятом порте с кнопкой «Изменить порт»."],
     nospace: ["", "Недостаточно места", "Блокирующая ошибка до старта скачивания при нехватке места на iPhone, переход в «Тома»."],
     ingerror: ["", "Импорт · образ не найден", "Ошибка импорта, когда образа нет локально и скачать его нельзя: переход в Библиотеку или ввод другого образа."],
-    registries: ["", "Реестры образов", "Учётные записи: Docker Hub (вход или «не выполнен вход» с кнопкой «Войти в Docker Hub») и свои реестры (ghcr.io, локальный 10.0.0.5:5000); «+» добавляет реестр, долгое нажатие/контекстное меню — удалить."],
-    registry: ["", "Реестр · вход", "Форма: адрес (ghcr.io, 10.0.0.5:5000, docker.io), логин, токен или пароль (скрытое поле, после сохранения только маска ••••1f2e), «Без TLS (http)» для локальных реестров, «?» про токен Docker Hub, «Сохранить» и «Удалить» с подтверждением."],
+    registries: ["", "Реестры образов", "Учётные записи: «Каталог образов» (вход или «не выполнен вход» с кнопкой «Войти в каталог образов») и свои реестры (ghcr.io, локальный 10.0.0.5:5000); «+» добавляет реестр, долгое нажатие/контекстное меню — удалить."],
+    registry: ["", "Реестр · вход", "Форма: адрес (ghcr.io, 10.0.0.5:5000), логин, токен или пароль (скрытое поле, после сохранения только маска ••••1f2e), «Без TLS (http)» для локальных реестров, «?» про токен каталога, «Сохранить» и «Удалить» с подтверждением."],
     ipad: ["23", "iPad · боковая панель", "Та же модель, адаптивная: сайдбар (ядро всегда внизу), список с группой в цветной рамке и детали рядом. Ложится на iPadOS 18 (sidebarAdaptable)."]
   };
 
@@ -3910,19 +3901,13 @@ CMD ["python3", "app.py"]</textarea>
       if (gblk){
         gblk.classList.add('is-busy');
         gblk.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; });
-        var gn = gblk.querySelector('.blk-note');
-        if (gn){ if (gblk._noteOrig === undefined) gblk._noteOrig = gn.textContent; gn.textContent = label; }
       }
-      var gsub = btn.closest('.folder') && btn.closest('.folder').querySelector('.fld-sub');
-      if (gsub){ if (gsub._origText === undefined) gsub._origText = gsub.textContent; gsub.textContent = label; }
     } else {
       var cell = btn.closest('.bcell');
       var block = cell && cell.querySelector('.block');
       if (block){
         block.classList.add('is-busy');
         block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; });
-        var note = block.querySelector('.blk-note');
-        if (note){ if (block._noteOrig === undefined) block._noteOrig = note.textContent; note.textContent = label; }
       }
     }
     setTimeout(function(){
@@ -4206,7 +4191,7 @@ CMD ["python3", "app.py"]</textarea>
     '<button data-act="stop-app">Остановить <svg class="ic"><use href="#i-stop"/></svg></button>' +
     '<button data-goto="ttyapp">Открыть терминал <svg class="ic"><use href="#i-term"/></svg></button>' +
     '<button data-goto="volfiles">Файлы <svg class="ic"><use href="#i-folder"/></svg></button>' +
-    '<button data-goto="edit">Настройки контейнера <svg class="ic"><use href="#i-pencil"/></svg></button>' +
+    '<button data-goto="edit">Настройки приложения <svg class="ic"><use href="#i-pencil"/></svg></button>' +
     '<button data-act="clone-app">Клонировать <svg class="ic"><use href="#i-copy"/></svg></button>' +
     '<button data-goto="sharemenu">Поделиться <svg class="ic"><use href="#i-share"/></svg></button>' +
     '<button data-qact="multi">Выбрать несколько <svg class="ic"><use href="#i-check"/></svg></button>' +
@@ -4818,7 +4803,7 @@ CMD ["python3", "app.py"]</textarea>
     }
     if (empty){
       if (!libSearchMode && !querying && libActiveCat && hubVisible === 0 && instVisible === 0){
-        empty.innerHTML = 'В категории «' + libActiveCat + '» пока нет примеров<br>Поиск идёт по всему Docker Hub';
+        empty.innerHTML = 'В категории «' + libActiveCat + '» пока нет примеров<br>Поиск идёт по всему каталогу образов';
         empty.hidden = false;
       } else {
         empty.hidden = true;
@@ -5242,48 +5227,48 @@ CMD ["python3", "app.py"]</textarea>
     }
 
     var HELPS = {
-      name: ['Имя', 'Понятное название приложения — видно на главном экране и в списках.', 'https://docs.docker.com/reference/cli/docker/container/run/#name'],
-      port: ['Порт', 'Внешний порт на устройстве → порт внутри контейнера. Нужен, чтобы открыть приложение в браузере или подключиться с других устройств.', 'https://docs.docker.com/reference/cli/docker/container/run/#publish'],
-      data: ['Данные', 'Папка на устройстве, которая подключается внутрь контейнера. Файлы сохраняются между перезапусками.', 'https://docs.docker.com/reference/cli/docker/container/run/#volume'],
-      env: ['Переменные окружения', 'Пары КЛЮЧ=значение, которые передаются приложению при запуске — например, часовой пояс или пароль.', 'https://docs.docker.com/reference/cli/docker/container/run/#env'],
-      tty: ['Интерактивный режим', 'Приложение открывается как терминал: можно вводить команды. Аналог -i -t.', 'https://docs.docker.com/reference/cli/docker/container/run/#interactive'],
-      command: ['Команда', 'Команда, которая запускается внутри контейнера вместо заданной в образе.', 'https://docs.docker.com/reference/cli/docker/container/run/#command'],
-      restart: ['Перезапуск', 'Что делать при остановке или сбое: не перезапускать, при сбое или всегда (--restart).', 'https://docs.docker.com/reference/cli/docker/container/run/#restart-policies'],
-      'registry-token': ['Токен Docker Hub', 'Account settings → Security → New access token. Вход поднимает лимит бесплатных скачиваний.', 'https://hub.docker.com/settings/security'],
-      dns: ['DNS-сервер', 'IP-адрес DNS-сервера для контейнера; можно указать несколько (--dns).', 'https://docs.docker.com/reference/cli/docker/container/run/#dns'],
-      network: ['Сеть', 'Какой сетью подключён контейнер: bridge — обычная изолированная сеть по умолчанию.', 'https://docs.docker.com/reference/cli/docker/container/run/#network'],
+      name: ['Имя', 'Понятное название приложения — видно на главном экране и в списках.'],
+      port: ['Порт', 'Внешний порт на устройстве → порт внутри приложения. Нужен, чтобы открыть приложение в браузере или подключиться с других устройств.'],
+      data: ['Данные', 'Папка на устройстве, которая подключается внутрь приложения. Файлы сохраняются между перезапусками.'],
+      env: ['Переменные окружения', 'Пары КЛЮЧ=значение, которые передаются приложению при запуске — например, часовой пояс или пароль.'],
+      tty: ['Интерактивный режим', 'Приложение открывается как терминал: можно вводить команды. Аналог -i -t.'],
+      command: ['Команда', 'Команда, которая запускается внутри приложения вместо заданной в образе.'],
+      restart: ['Перезапуск', 'Что делать при остановке или сбое: не перезапускать, при сбое или всегда (--restart).'],
+      'registry-token': ['Токен каталога', 'Настройки аккаунта → Security → New access token. Вход поднимает лимит бесплатных скачиваний.'],
+      dns: ['DNS-сервер', 'IP-адрес DNS-сервера для приложения; можно указать несколько (--dns).'],
+      network: ['Сеть', 'Какой сетью подключено приложение: bridge — обычная изолированная сеть по умолчанию.'],
       'lan-access': ['Доступ с других устройств', 'Включено по умолчанию: приложение доступно с других устройств по адресу 192.168.1.10:<порт>. Выключите, если оно нужно только на этом iPhone.'],
       'group-lan-access': ['Доступ группы с других устройств', 'Включено по умолчанию. Групповая настройка приоритетнее индивидуальной: если включено, все приложения группы доступны с других устройств по 192.168.1.10:<порт>, даже если у приложения доступ выключен. Если приложение изъять из группы, снова действует его собственный доступ.'],
-      memory: ['Память, МБ', 'Максимальный объём памяти контейнера в мегабайтах (--memory). Если контейнер превысит лимит, он будет остановлен.', 'https://docs.docker.com/reference/cli/docker/container/run/#memory'],
-      cpus: ['Процессор (ядер)', 'Сколько ядер процессора может использовать контейнер (--cpus).', 'https://docs.docker.com/reference/cli/docker/container/run/#cpus'],
-      cpu: ['Лимит процессора', 'Сколько процессора может занимать контейнер.', 'https://docs.docker.com/reference/cli/docker/container/run/#cpu'],
-      user: ['Пользователь', 'От чьего имени работать внутри контейнера: по умолчанию — из образа (--user).', 'https://docs.docker.com/reference/cli/docker/container/run/#user'],
-      privileged: ['Привилегированный', 'Даёт контейнеру расширенные права на устройстве (--privileged). Используйте только для доверенных образов.', 'https://docs.docker.com/reference/cli/docker/container/run/#privileged'],
-      label: ['Метки', 'Пары ключ=значение для описания и группировки контейнера (--label KEY=value).', 'https://docs.docker.com/reference/cli/docker/container/run/#label'],
-      'shm-size': ['Размер /dev/shm, МБ', 'Размер общей памяти /dev/shm в мегабайтах (--shm-size).', 'https://docs.docker.com/reference/cli/docker/container/run/#shm-size'],
-      'log-driver': ['Драйвер журнала', 'Куда писать журнал контейнера: json-file, local или none (--log-driver).', 'https://docs.docker.com/reference/cli/docker/container/run/#log-driver'],
-      'log-opt': ['Ротация журнала', 'Размер одного файла журнала и число файлов ротации (--log-opt max-size=10m --log-opt max-file=3).', 'https://docs.docker.com/reference/cli/docker/container/run/#log-opt'],
-      volume: ['Тома', 'Подключение тома или папки: имя:/путь[:ro] (--volume). :ro — только для чтения.', 'https://docs.docker.com/reference/cli/docker/container/run/#volume'],
-      ports: ['Ещё порты', 'Дополнительные порты: 8081:80 или 8081:80/udp (--publish).', 'https://docs.docker.com/reference/cli/docker/container/run/#publish'],
-      'memory-swap': ['Лимит swap, МБ', 'Сколько swap-памяти в мегабайтах может использовать контейнер сверх лимита памяти (--memory-swap). -1 — без ограничения swap.', 'https://docs.docker.com/reference/cli/docker/container/run/#memory-swap'],
-      'cpu-shares': ['Вес процессора (cpu shares)', 'Относительный вес процессорного времени по сравнению с другими контейнерами; по умолчанию 1024 (--cpu-shares).', 'https://docs.docker.com/reference/cli/docker/container/run/#cpu-shares'],
-      'read-only': ['Только чтение', 'Корневая файловая система контейнера монтируется только для чтения (--read-only). Для записи остаются тома и tmpfs.', 'https://docs.docker.com/reference/cli/docker/container/run/#read-only'],
-      entrypoint: ['Точка входа (entrypoint)', 'Команда или скрипт, который запускается первым при старте контейнера; переопределяет ENTRYPOINT образа (--entrypoint).', 'https://docs.docker.com/reference/cli/docker/container/run/#entrypoint'],
-      hostname: ['Имя хоста', 'Сетевое имя контейнера внутри сети (--hostname).', 'https://docs.docker.com/reference/cli/docker/container/run/#hostname'],
-      workdir: ['Рабочий каталог', 'Каталог внутри контейнера, в котором выполняются команды (--workdir).', 'https://docs.docker.com/reference/cli/docker/container/run/#workdir'],
-      'add-host': ['Запись /etc/hosts', 'Дополнительная запись в /etc/hosts контейнера в формате хост:IP (--add-host).', 'https://docs.docker.com/reference/cli/docker/container/run/#add-host'],
-      'dns-search': ['Домен поиска DNS', 'Домен, который подставляется при поиске коротких имён (--dns-search).', 'https://docs.docker.com/reference/cli/docker/container/run/#dns-search'],
-      'dns-opt': ['Опция DNS', 'Опция резолвера в формате ключ:значение, например ndots:1 (--dns-opt).', 'https://docs.docker.com/reference/cli/docker/container/run/#dns-opt'],
-      'cap-add': ['Добавить capability', 'Добавляет контейнеру разрешение Linux capability, например NET_ADMIN (--cap-add).', 'https://docs.docker.com/reference/cli/docker/container/run/#cap-add'],
-      'cap-drop': ['Убрать capability', 'Убирает у контейнера Linux capability, например ALL или NET_RAW (--cap-drop).', 'https://docs.docker.com/reference/cli/docker/container/run/#cap-drop'],
-      device: ['Устройство', 'Пробрасывает устройство с iPhone в контейнер: путь_на_телефоне:путь_в_контейнере[:права] (--device).', 'https://docs.docker.com/reference/cli/docker/container/run/#device'],
-      'pids-limit': ['Лимит процессов (pids)', 'Максимальное число процессов в контейнере (--pids-limit); -1 — без лимита.', 'https://docs.docker.com/reference/cli/docker/container/run/#pids-limit'],
-      ulimit: ['Лимит ресурсов (ulimit)', 'Ограничение ресурсов процесса в формате имя=soft[:hard], например nofile=1024:2048 (--ulimit).', 'https://docs.docker.com/reference/cli/docker/container/run/#ulimit'],
-      'stop-signal': ['Сигнал остановки', 'Сигнал, который отправляется контейнеру для остановки: SIGTERM, SIGINT или SIGQUIT (--stop-signal).', 'https://docs.docker.com/reference/cli/docker/container/run/#stop-signal'],
-      'stop-timeout': ['Таймаут остановки, с', 'Сколько секунд ждать остановки контейнера перед принудительным завершением (--stop-timeout).', 'https://docs.docker.com/reference/cli/docker/container/run/#stop-timeout'],
-      healthcheck: ['Проверка состояния (healthcheck)', 'Команда, которая проверяет, что приложение внутри контейнера работает; выполняется не реже указанного интервала (--health-cmd, --health-interval, --health-timeout, --health-retries, --health-start-period).', 'https://docs.docker.com/reference/cli/docker/container/run/#healthcheck'],
-      init: ['Процесс-инициализатор (init)', 'Запускает внутри контейнера небольшой init-процесс, который перенаправляет сигналы и собирает дочерние процессы (--init).', 'https://docs.docker.com/reference/cli/docker/container/run/#init'],
-      expose: ['Открыть порт внутри сети', 'Открывает порт контейнера для других контейнеров в общей сети, не публикуя его на телефоне (--expose).', 'https://docs.docker.com/reference/cli/docker/container/run/#expose']
+      memory: ['Память, МБ', 'Максимальный объём памяти приложения в мегабайтах (--memory). Если приложение превысит лимит, оно будет остановлено.'],
+      cpus: ['Процессор (ядер)', 'Сколько ядер процессора может использовать приложение (--cpus).'],
+      cpu: ['Лимит процессора', 'Сколько процессора может занимать приложение.'],
+      user: ['Пользователь', 'От чьего имени работать внутри приложения: по умолчанию — из образа (--user).'],
+      privileged: ['Привилегированный', 'Даёт приложению расширенные права на устройстве (--privileged). Используйте только для доверенных образов.'],
+      label: ['Метки', 'Пары ключ=значение для описания и группировки приложения (--label KEY=value).'],
+      'shm-size': ['Размер /dev/shm, МБ', 'Размер общей памяти /dev/shm в мегабайтах (--shm-size).'],
+      'log-driver': ['Драйвер журнала', 'Куда писать журнал приложения: json-file, local или none (--log-driver).'],
+      'log-opt': ['Ротация журнала', 'Размер одного файла журнала и число файлов ротации (--log-opt max-size=10m --log-opt max-file=3).'],
+      volume: ['Тома', 'Подключение тома или папки: имя:/путь[:ro] (--volume). :ro — только для чтения.'],
+      ports: ['Ещё порты', 'Дополнительные порты: 8081:80 или 8081:80/udp (--publish).'],
+      'memory-swap': ['Лимит swap, МБ', 'Сколько swap-памяти в мегабайтах может использовать приложение сверх лимита памяти (--memory-swap). -1 — без ограничения swap.'],
+      'cpu-shares': ['Вес процессора (cpu shares)', 'Относительный вес процессорного времени по сравнению с другими приложениями; по умолчанию 1024 (--cpu-shares).'],
+      'read-only': ['Только чтение', 'Корневая файловая система приложения монтируется только для чтения (--read-only). Для записи остаются тома и tmpfs.'],
+      entrypoint: ['Точка входа (entrypoint)', 'Команда или скрипт, который запускается первым при старте приложения; переопределяет ENTRYPOINT образа (--entrypoint).'],
+      hostname: ['Имя хоста', 'Сетевое имя приложения внутри сети (--hostname).'],
+      workdir: ['Рабочий каталог', 'Каталог внутри приложения, в котором выполняются команды (--workdir).'],
+      'add-host': ['Запись /etc/hosts', 'Дополнительная запись в /etc/hosts приложения в формате хост:IP (--add-host).'],
+      'dns-search': ['Домен поиска DNS', 'Домен, который подставляется при поиске коротких имён (--dns-search).'],
+      'dns-opt': ['Опция DNS', 'Опция резолвера в формате ключ:значение, например ndots:1 (--dns-opt).'],
+      'cap-add': ['Добавить capability', 'Добавляет приложению разрешение capability, например NET_ADMIN (--cap-add).'],
+      'cap-drop': ['Убрать capability', 'Убирает у приложения capability, например ALL или NET_RAW (--cap-drop).'],
+      device: ['Проброс устройства', 'Пробрасывает устройство с iPhone в приложение: путь_на_телефоне:путь_в_приложении[:права] (--device).'],
+      'pids-limit': ['Лимит процессов (pids)', 'Максимальное число процессов в приложении (--pids-limit); -1 — без лимита.'],
+      ulimit: ['Лимит ресурсов (ulimit)', 'Ограничение ресурсов процесса в формате имя=soft[:hard], например nofile=1024:2048 (--ulimit).'],
+      'stop-signal': ['Сигнал остановки', 'Сигнал, который отправляется приложению для остановки: SIGTERM, SIGINT или SIGQUIT (--stop-signal).'],
+      'stop-timeout': ['Таймаут остановки, с', 'Сколько секунд ждать остановки приложения перед принудительным завершением (--stop-timeout).'],
+      healthcheck: ['Проверка состояния (healthcheck)', 'Команда, которая проверяет, что приложение работает; выполняется не реже указанного интервала (--health-cmd, --health-interval, --health-timeout, --health-retries, --health-start-period).'],
+      init: ['Процесс-инициализатор (init)', 'Запускает внутри приложения небольшой init-процесс, который перенаправляет сигналы и собирает дочерние процессы (--init).'],
+      expose: ['Открыть порт внутри сети', 'Открывает порт приложения для других приложений в общей сети, не публикуя его на телефоне (--expose).']
     };
     var helpSheet = document.getElementById('helpSheet');
     var helpSheetTitle = document.getElementById('helpSheetTitle');
@@ -5306,7 +5291,7 @@ CMD ["python3", "app.py"]</textarea>
       if (helpSheetScroll) helpSheetScroll.scrollTop = 0;
     });
 
-    function docUrl(a){ return 'https://docs.docker.com/reference/cli/docker/container/run/' + (a || ''); }
+    function docUrl(a){ return ''; }
     var ADV_FIELDS = {
       restart: {label:'Перезапуск', repeat:false, help:'restart', control:'cycle', cycle:['при сбое','нет','всегда'], val:'при сбое'},
       memory: {label:'Память, МБ', repeat:false, help:'memory', control:'num', val:'512'},
@@ -5321,7 +5306,7 @@ CMD ["python3", "app.py"]</textarea>
       'memory-swap': {label:'Лимит swap, МБ', repeat:false, help:'memory-swap', control:'num', val:'1024'},
       'cpu-shares': {label:'Вес процессора (cpu shares)', repeat:false, help:'cpu-shares', control:'num', val:'1024'},
       'read-only': {label:'Только чтение', repeat:false, help:'read-only', control:'switch'},
-      entrypoint: {label:'Точка входа (entrypoint)', repeat:false, help:'entrypoint', control:'text', val:'', placeholder:'/docker-entrypoint.sh'},
+      entrypoint: {label:'Точка входа (entrypoint)', repeat:false, help:'entrypoint', control:'text', val:'', placeholder:'/start.sh'},
       hostname: {label:'Имя хоста', repeat:false, help:'hostname', control:'text', val:'', placeholder:'web'},
       workdir: {label:'Рабочий каталог', repeat:false, help:'workdir', control:'text', val:'', placeholder:'/app'},
       'add-host': {label:'Запись /etc/hosts', repeat:true, help:'add-host', control:'text', val:'', placeholder:'api.local:10.0.0.2'},
@@ -5549,30 +5534,29 @@ CMD ["python3", "app.py"]</textarea>
       addAdvParam('edit', 'restart', 'on-failure:3');
       addAdvParam('edit', 'memory', '512');
     }
-    // «Вставить из docker run» — лист вставки команды и разбор параметров
+    // «Вставить из команды запуска» — лист вставки команды и разбор параметров
     var pasteRunMode = 'create';
     var pasteRunModal = document.getElementById('pasteRunModal');
     var pasteRunText = document.getElementById('pasteRunText');
     var pasteRunApply = document.getElementById('pasteRunApply');
     function openPasteRun(mode){
       pasteRunMode = mode;
-      if (pasteRunText) pasteRunText.value = 'docker run -d -p 8080:80 --name web nginx:alpine';
+      if (pasteRunText) pasteRunText.value = '-d -p 8080:80 --name web nginx:1.27';
       if (pasteRunModal) pasteRunModal.style.display = 'flex';
       if (pasteRunText) setTimeout(function(){ pasteRunText.focus(); }, 60);
     }
-    document.querySelectorAll('#createPasteDocker, #editPasteDocker').forEach(function(b){
-      b.addEventListener('click', function(){ openPasteRun(b.id === 'editPasteDocker' ? 'edit' : 'create'); });
+    document.querySelectorAll('#createPasteCmd, #editPasteCmd').forEach(function(b){
+      b.addEventListener('click', function(){ openPasteRun(b.id === 'editPasteCmd' ? 'edit' : 'create'); });
     });
-    function applyDockerRun(){
+    function applyRunCommand(){
       var cmd = pasteRunText ? pasteRunText.value.trim() : '';
-      if (!cmd){ showToast('Вставьте команду docker run'); return; }
+      if (!cmd){ showToast('Вставьте команду запуска'); return; }
       var tokens = (cmd.match(/"[^"]*"|'[^']*'|\S+/g) || []).map(function(t){
         if ((t[0] === '"' && t[t.length-1] === '"') || (t[0] === "'" && t[t.length-1] === "'")) return t.slice(1, -1);
         return t;
       });
       var start = 0;
-      if (tokens[0] === 'docker' && tokens[1] === 'run') start = 2;
-      else if (tokens[0] === 'run') start = 1;
+      if (tokens[0] === 'run') start = 1;
       var mode = pasteRunMode, image = '', name = '', ports = [], labels = [], volumes = [];
       var restart = '', memory = '', cpus = '', user = '', privileged = false, shm = '', logDriver = '';
       for (var i = start; i < tokens.length; i++){
@@ -5596,7 +5580,7 @@ CMD ["python3", "app.py"]</textarea>
         }
         image = t;
       }
-      if (!image) image = 'nginx:alpine';
+      if (!image) image = 'nginx:1.27';
       var nameInput = document.getElementById(mode === 'create' ? 'createName' : 'editName');
       var imageInput = document.getElementById(mode === 'create' ? 'createImage' : 'editImage');
       if (imageInput) imageInput.value = image;
@@ -5627,7 +5611,7 @@ CMD ["python3", "app.py"]</textarea>
       if (pasteRunModal) pasteRunModal.style.display = 'none';
       showToast('Параметры заполнены из команды');
     }
-    if (pasteRunApply) pasteRunApply.addEventListener('click', applyDockerRun);
+    if (pasteRunApply) pasteRunApply.addEventListener('click', applyRunCommand);
   }
 
   // ---------- доработки UX: свитчи, доступ, порт, сброс, журналы, отчёты ----------
@@ -5843,13 +5827,6 @@ CMD ["python3", "app.py"]</textarea>
     if (typeof applyEngineLogFilters === 'function') applyEngineLogFilters();
     showToast('Журналы очищены');
   });
-  var dnsRow = document.getElementById('dnsRow');
-  if (dnsRow) dnsRow.addEventListener('click', function(){
-    var opts = ['как у устройства', '1.1.1.1', '8.8.8.8', '192.168.1.1'];
-    dnsRow._i = ((dnsRow._i || 0) + 1) % opts.length;
-    setText('dnsVal', opts[dnsRow._i]);
-    showToast('DNS: ' + opts[dnsRow._i]);
-  });
 
   document.addEventListener('click', function(e){
     var r = e.target.closest && e.target.closest('[data-cycle]');
@@ -6062,7 +6039,7 @@ CMD ["python3", "app.py"]</textarea>
       if (banner){
         banner.hidden = false;
         var bt = banner.querySelector('.dltitle'); if (bt) bt.textContent = 'Скачиваю ' + dlKey + ':' + dlTag;
-        var bs = banner.querySelector('.dlsize'); if (bs) bs.textContent = 'размер неизвестен · linux/arm64';
+        var bs = banner.querySelector('.dlsize'); if (bs) bs.textContent = 'размер неизвестен · arm64';
         var bar = banner.querySelector('.dlbar');
         if (bar){ bar.classList.add('indet'); var fill = bar.querySelector('i'); if (fill) fill.style.width = ''; }
         var meta = banner.querySelector('.dlmeta');
@@ -6119,7 +6096,7 @@ CMD ["python3", "app.py"]</textarea>
     }
     else if (a === 'container-log-share'){
       closeQuick();
-      showToast(el.getAttribute('data-format') === 'zip' ? 'Системный лист iOS · журнал контейнера в ZIP' : 'Системный лист iOS · журнал контейнера текстом');
+      showToast(el.getAttribute('data-format') === 'zip' ? 'Системный лист iOS · журнал приложения в ZIP' : 'Системный лист iOS · журнал приложения текстом');
     }
     else if (a === 'storage-del'){
       e.preventDefault();
@@ -6185,12 +6162,11 @@ CMD ["python3", "app.py"]</textarea>
   });
   var LOG_CAT_MAP = {
     engine: 'kernel', memory: 'kernel', qemu: 'kernel', 'диагностика': 'kernel',
-    linux: 'linux',
+    linux: 'system', guest: 'system', 'система': 'system',
     golden: 'snapshot',
-    guest: 'guest',
-    store: 'containers', app: 'containers', 'контейнеры': 'containers', 'образы': 'containers',
-    'сети': 'containers', 'тома': 'containers', 'порты': 'containers', 'реестры': 'containers',
-    'диск': 'containers', 'рецепт': 'containers', docker: 'containers', console: 'containers'
+    store: 'apps', app: 'apps', 'приложения': 'apps', 'образы': 'apps',
+    'сети': 'apps', 'тома': 'apps', 'порты': 'apps', 'реестры': 'apps',
+    'диск': 'apps', 'рецепт': 'apps', docker: 'apps', console: 'apps'
   };
   function applyEngineLogFilters(){
     var sec = document.getElementById('s-enginelog');
@@ -6294,7 +6270,7 @@ CMD ["python3", "app.py"]</textarea>
     var txt = document.getElementById('detailStatusText');
     if (busyText){
       if (dot) dot.className = 'dot busy live';
-      if (txt) txt.textContent = busyText;
+      if (txt) txt.textContent = '';
       if (row) row.style.color = 'var(--orange)';
       return;
     }
@@ -7158,29 +7134,29 @@ CMD ["python3", "app.py"]</textarea>
   });
 
   var IMG_INFO = {
-    nextcloud: { head: 'Nextcloud', defTag: '29', tags: ['29', '28', 'latest'], size: '1,18 ГБ', layers: '12', pulls: '1,2 млрд', stars: '8,1 тыс.', updated: '5 дней назад', docs: 'https://hub.docker.com/_/nextcloud',
-      desc: '# Nextcloud\n\nSelf-hosted **productivity platform**: files, photos, calendars and contacts.\n\n> Runs as a single web container; attach a persistent volume for user data.\n\n## Exposed ports\n\n- `80/tcp` — HTTP web interface\n- `443/tcp` — HTTPS (when configured)\n\n## Volumes\n\n- `/var/www/html` — application files and persistent user data\n\n## Environment variables\n\n- `NEXTCLOUD_ADMIN_USER` — administrator username\n- `NEXTCLOUD_ADMIN_PASSWORD` — administrator password\n- `NEXTCLOUD_TRUSTED_DOMAINS` — trusted domains for reverse proxies\n\n## Quick start\n\n```sh\ncd /var/www/html && php occ status\n```\n\n[Documentation](https://hub.docker.com/_/nextcloud)\n\n[![Nextcloud](https://img.shields.io/badge/nextcloud-official-brightgreen)](https://hub.docker.com/_/nextcloud)' },
-    portainer: { head: 'Portainer CE', defTag: 'latest', tags: ['latest', '2.21', 'lts'], size: '85 МБ', layers: '6', pulls: '1,1 млрд', stars: '9,4 тыс.', updated: '2 дня назад', docs: 'https://hub.docker.com/r/portainer/portainer-ce',
-      desc: 'Portainer CE is a lightweight management UI for containers, images, volumes and networks.\n\nExposed ports\n8000/tcp — Edge agent tunnel\n9000/tcp — HTTP management interface\n9443/tcp — HTTPS management interface\n\nVolumes\n/var/run/docker.sock — Docker socket (mounted into the container)\n/data — Portainer configuration and database\n\nEnvironment variables\n--admin-password — optional password hash for the initial admin user\n\nUsage: publish 9000/tcp (or 9443/tcp) and mount /var/run/docker.sock plus /data.' },
-    nginx: { head: 'nginx', defTag: '1.27', tags: ['1.27', '1.26', '1.27.sig', '1.27.sbom', '1.27.att', 'sha256-9f3c2a1b', 'alpine', 'latest'], size: '61 МБ', layers: '8', pulls: '10 млрд', stars: '21,4 тыс.', updated: '5 дней назад', docs: 'https://hub.docker.com/_/nginx',
-      desc: '# nginx\n\nOfficial **high-performance** HTTP server, reverse proxy and mail proxy.\n\n## Exposed ports\n\n- `80/tcp` — HTTP\n- `443/tcp` — HTTPS\n\n## Volumes\n\n- `/usr/share/nginx/html` — static web content\n- `/etc/nginx/conf.d` — custom configuration\n\n## Quick start\n\n```sh\nnginx -g \'daemon off;\'\n```\n\n[Documentation](https://hub.docker.com/_/nginx)\n\n[![nginx](https://img.shields.io/badge/nginx-official-brightgreen)](https://hub.docker.com/_/nginx)' },
-    alpine: { head: 'Alpine Linux', defTag: '3.20', tags: ['3.20', '3.19', 'latest'], size: '8 МБ', layers: '1', pulls: '10 млрд', stars: '18,2 тыс.', updated: '6 дней назад', docs: 'https://hub.docker.com/_/alpine',
-      desc: 'Alpine Linux is a small, security-oriented Linux distribution based on musl libc and BusyBox.\n\nExposed ports\nNone by default\n\nVolumes\nNone by default\n\nEnvironment variables\nNo special environment variables are required\n\nUsage: use alpine:3.20 as a minimal base for shells, scripts and small services.' },
-    postgres: { head: 'PostgreSQL', defTag: '16', tags: ['16', '15', '17', 'latest'], size: '428 МБ', layers: '9', pulls: '1,5 млрд', stars: '13,7 тыс.', updated: '3 дня назад', docs: 'https://hub.docker.com/_/postgres',
+    nextcloud: { head: 'Nextcloud', defTag: '29', tags: ['29', '28', 'latest'], size: '1,18 ГБ', layers: '12', pulls: '1,2 млрд', stars: '8,1 тыс.', updated: '5 дней назад', docs: 'https://catalog.stead.app/_/nextcloud',
+      desc: '# Nextcloud\n\nSelf-hosted **productivity platform**: files, photos, calendars and contacts.\n\n> Runs as a single web app; attach a persistent volume for user data.\n\n## Exposed ports\n\n- `80/tcp` — HTTP web interface\n- `443/tcp` — HTTPS (when configured)\n\n## Volumes\n\n- `/var/www/html` — application files and persistent user data\n\n## Environment variables\n\n- `NEXTCLOUD_ADMIN_USER` — administrator username\n- `NEXTCLOUD_ADMIN_PASSWORD` — administrator password\n- `NEXTCLOUD_TRUSTED_DOMAINS` — trusted domains for reverse proxies\n\n## Quick start\n\n```sh\ncd /var/www/html && php occ status\n```\n\n[Documentation](https://catalog.stead.app/_/nextcloud)\n\n[![Nextcloud](https://img.shields.io/badge/nextcloud-official-brightgreen)](https://catalog.stead.app/_/nextcloud)' },
+    portainer: { head: 'Portainer CE', defTag: 'latest', tags: ['latest', '2.21', 'lts'], size: '85 МБ', layers: '6', pulls: '1,1 млрд', stars: '9,4 тыс.', updated: '2 дня назад', docs: 'https://catalog.stead.app/r/portainer/portainer-ce',
+      desc: 'Portainer CE is a lightweight management UI for apps, images, volumes and networks.\n\nExposed ports\n8000/tcp — Edge agent tunnel\n9000/tcp — HTTP management interface\n9443/tcp — HTTPS management interface\n\nVolumes\n/var/run/stead.sock — runtime socket (mounted into the app)\n/data — Portainer configuration and database\n\nEnvironment variables\n--admin-password — optional password hash for the initial admin user\n\nUsage: publish 9000/tcp (or 9443/tcp) and mount /var/run/stead.sock plus /data.' },
+    nginx: { head: 'nginx', defTag: '1.27', tags: ['1.27', '1.26', '1.27.sig', '1.27.sbom', '1.27.att', 'sha256-9f3c2a1b', 'alpine', 'latest'], size: '61 МБ', layers: '8', pulls: '10 млрд', stars: '21,4 тыс.', updated: '5 дней назад', docs: 'https://catalog.stead.app/_/nginx',
+      desc: '# nginx\n\nOfficial **high-performance** HTTP server, reverse proxy and mail proxy.\n\n## Exposed ports\n\n- `80/tcp` — HTTP\n- `443/tcp` — HTTPS\n\n## Volumes\n\n- `/usr/share/nginx/html` — static web content\n- `/etc/nginx/conf.d` — custom configuration\n\n## Quick start\n\n```sh\nnginx -g \'daemon off;\'\n```\n\n[Documentation](https://catalog.stead.app/_/nginx)\n\n[![nginx](https://img.shields.io/badge/nginx-official-brightgreen)](https://catalog.stead.app/_/nginx)' },
+    alpine: { head: 'Alpine', defTag: '3.20', tags: ['3.20', '3.19', 'latest'], size: '8 МБ', layers: '1', pulls: '10 млрд', stars: '18,2 тыс.', updated: '6 дней назад', docs: 'https://catalog.stead.app/_/alpine',
+      desc: 'Alpine is a small, security-oriented image based on musl libc and BusyBox.\n\nExposed ports\nNone by default\n\nVolumes\nNone by default\n\nEnvironment variables\nNo special environment variables are required\n\nUsage: use alpine:3.20 as a minimal base for shells, scripts and small services.' },
+    postgres: { head: 'PostgreSQL', defTag: '16', tags: ['16', '15', '17', 'latest'], size: '428 МБ', layers: '9', pulls: '1,5 млрд', stars: '13,7 тыс.', updated: '3 дня назад', docs: 'https://catalog.stead.app/_/postgres',
       desc: 'PostgreSQL is an advanced open-source relational database.\n\nExposed ports\n5432/tcp — PostgreSQL wire protocol\n\nVolumes\n/var/lib/postgresql/data — database files, cluster state and WAL\n\nEnvironment variables\nPOSTGRES_PASSWORD — password for the superuser (required)\nPOSTGRES_USER — custom superuser name (default: postgres)\nPOSTGRES_DB — database created on first start\nPGDATA — optional custom data directory\n\nUsage: set POSTGRES_PASSWORD and mount a volume at /var/lib/postgresql/data.' },
-    python: { head: 'Python', defTag: '3.12', tags: ['3.12', '3.11', 'slim', 'alpine'], size: '349 МБ', layers: '9', pulls: '1,8 млрд', stars: '9,8 тыс.', updated: '4 дня назад', docs: 'https://hub.docker.com/_/python',
+    python: { head: 'Python', defTag: '3.12', tags: ['3.12', '3.11', 'slim', 'alpine'], size: '349 МБ', layers: '9', pulls: '1,8 млрд', stars: '9,8 тыс.', updated: '4 дня назад', docs: 'https://catalog.stead.app/_/python',
       desc: 'Python is an interpreted, high-level programming language used for scripts, bots and web services.\n\nExposed ports\nNone by default\n\nVolumes\nNone by default\n\nEnvironment variables\nPYTHONUNBUFFERED — write stdout and stderr without buffering\nPYTHONDONTWRITEBYTECODE — do not write .pyc files\nPIP_NO_CACHE_DIR — disable pip cache\n\nUsage: mount your source code and set a command such as python app.py.' },
-    minio: { head: 'MinIO', defTag: 'latest', tags: ['latest', 'RELEASE.2025', 'RELEASE.2024'], size: '112 МБ', layers: '4', pulls: '1,4 млрд', stars: '7,2 тыс.', updated: '2 дня назад', docs: 'https://hub.docker.com/r/minio/minio',
+    minio: { head: 'MinIO', defTag: 'latest', tags: ['latest', 'RELEASE.2025', 'RELEASE.2024'], size: '112 МБ', layers: '4', pulls: '1,4 млрд', stars: '7,2 тыс.', updated: '2 дня назад', docs: 'https://catalog.stead.app/r/minio/minio',
       desc: 'MinIO is a high-performance, S3-compatible object storage server.\n\nExposed ports\n9000/tcp — S3 API and the web console\n9001/tcp — dedicated console port (newer releases)\n\nVolumes\n/data — object storage directory\n\nEnvironment variables\nMINIO_ROOT_USER — access key for the root user\nMINIO_ROOT_PASSWORD — secret key for the root user\n\nUsage: run minio server /data --console-address ":9001" with a mounted /data volume.' },
-    memos: { head: 'Memos', defTag: 'latest', tags: ['latest', '0.24', '0.23'], size: '28 МБ', layers: '3', pulls: '400 млн', stars: '3,1 тыс.', updated: '1 неделю назад', docs: 'https://hub.docker.com/r/neosmemo/memos',
+    memos: { head: 'Memos', defTag: 'latest', tags: ['latest', '0.24', '0.23'], size: '28 МБ', layers: '3', pulls: '400 млн', stars: '3,1 тыс.', updated: '1 неделю назад', docs: 'https://catalog.stead.app/r/neosmemo/memos',
       desc: 'Memos is a lightweight, self-hosted note-taking application with a web interface.\n\nExposed ports\n5230/tcp — HTTP web interface\n\nVolumes\n/var/opt/memos — database and memo data\n\nEnvironment variables\nMEMOS_PORT — listening port (default: 5230)\nMEMOS_MODE — application mode (prod or dev)\n\nUsage: mount /var/opt/memos and publish 5230/tcp.' },
-    traefik: { head: 'Traefik', defTag: 'v3.1', tags: ['v3.1', 'v3.0', 'latest'], size: '158 МБ', layers: '4', pulls: '420 млн', stars: '52 тыс.', updated: '3 дня назад', docs: 'https://hub.docker.com/_/traefik',
-      desc: 'Traefik is an official image of the cloud-native application proxy that routes HTTP and TCP traffic and issues certificates.\n\nExposed ports\n80/tcp — HTTP entrypoint\n443/tcp — HTTPS entrypoint\n8080/tcp — dashboard and API\n\nVolumes\n/traefik — configuration file and dynamic providers\n\nUsage: mount /traefik or pass --providers.docker to route traffic to other containers on the same network.' },
-    'corentinth/it-tools': { head: 'it-tools', defTag: 'latest', tags: ['latest', '2.1', '1.9'], size: '18 МБ', layers: '3', pulls: '8 млн', stars: '24 тыс.', updated: 'вчера', docs: 'https://hub.docker.com/r/corentinth/it-tools',
-      desc: '# it-tools\n\nCollection of **handy developer utilities** in one web app.\n\n## Features\n\n- Converters, encoders and formatters\n- Hash, UUID and token generators\n- Network and text tools\n\n## Quick start\n\n```sh\nserve the static bundle on port 80\n```\n\n[Documentation](https://hub.docker.com/r/corentinth/it-tools)' },
-    'my-tool': { head: 'My Tool', defTag: '1.0', tagsError: true, tags: ['1.0', 'latest'], size: '24 МБ', layers: '2', pulls: '—', stars: '—', updated: 'локальный образ', docs: 'https://hub.docker.com',
-      desc: 'My Tool is a locally loaded image that is not present on Docker Hub.\n\nExposed ports\n8080/tcp — HTTP interface\n\nVolumes\n/data — persistent application data\n\nEnvironment variables\nAPP_MODE — application mode (prod or dev)\n\nUsage: run the image with port 8080 and mount /data to keep data between restarts.' },
-    legacy: { head: 'Legacy Admin', defTag: '1.0', tags: ['1.0'], size: '220 МБ', layers: '5', pulls: '2 млн', stars: '12', updated: '2 года назад', platform: 'linux/amd64', docs: 'https://hub.docker.com',
+    traefik: { head: 'Traefik', defTag: 'v3.1', tags: ['v3.1', 'v3.0', 'latest'], size: '158 МБ', layers: '4', pulls: '420 млн', stars: '52 тыс.', updated: '3 дня назад', docs: 'https://catalog.stead.app/_/traefik',
+      desc: 'Traefik is an official image of the cloud-native application proxy that routes HTTP and TCP traffic and issues certificates.\n\nExposed ports\n80/tcp — HTTP entrypoint\n443/tcp — HTTPS entrypoint\n8080/tcp — dashboard and API\n\nVolumes\n/traefik — configuration file and dynamic providers\n\nUsage: mount /traefik or pass --providers.stead to route traffic to other apps on the same network.' },
+    'corentinth/it-tools': { head: 'it-tools', defTag: 'latest', tags: ['latest', '2.1', '1.9'], size: '18 МБ', layers: '3', pulls: '8 млн', stars: '24 тыс.', updated: 'вчера', docs: 'https://catalog.stead.app/r/corentinth/it-tools',
+      desc: '# it-tools\n\nCollection of **handy developer utilities** in one web app.\n\n## Features\n\n- Converters, encoders and formatters\n- Hash, UUID and token generators\n- Network and text tools\n\n## Quick start\n\n```sh\nserve the static bundle on port 80\n```\n\n[Documentation](https://catalog.stead.app/r/corentinth/it-tools)' },
+    'my-tool': { head: 'My Tool', defTag: '1.0', tagsError: true, tags: ['1.0', 'latest'], size: '24 МБ', layers: '2', pulls: '—', stars: '—', updated: 'локальный образ', docs: 'https://catalog.stead.app',
+      desc: 'My Tool is a locally loaded image that is not present in the image catalog.\n\nExposed ports\n8080/tcp — HTTP interface\n\nVolumes\n/data — persistent application data\n\nEnvironment variables\nAPP_MODE — application mode (prod or dev)\n\nUsage: run the image with port 8080 and mount /data to keep data between restarts.' },
+    legacy: { head: 'Legacy Admin', defTag: '1.0', tags: ['1.0'], size: '220 МБ', layers: '5', pulls: '2 млн', stars: '12', updated: '2 года назад', platform: 'linux/amd64', docs: 'https://catalog.stead.app',
       desc: 'Legacy Admin is an older management panel image.\n\nExposed ports\n8080/tcp — HTTP management interface\n\nVolumes\n/opt/legacy-admin/data — application data and settings\n\nEnvironment variables\nADMIN_USER — default administrator login\nADMIN_PASSWORD — default administrator password\n\nUsage: this image is built for linux/amd64 only and will not run on an iPhone without an arm64 build.' }
   };
   var currentImage = 'nextcloud', currentTag = '29';
@@ -7301,7 +7277,7 @@ CMD ["python3", "app.py"]</textarea>
   function isServiceImageTag(t){ return /\.(sig|sbom|att)$/i.test(String(t)) || /^sha256-/i.test(String(t)); }
   function imgInfoFor(key){
     var info = IMG_INFO[key] || IMG_INFO[IMAGE_ALIASES[key]] || IMG_INFO[(IMAGE_ALIASES[key] || '')];
-    if (!info) info = { head: key, defTag: 'latest', tags: ['latest'], size: '—', layers: '—', pulls: '—', stars: '—', updated: '—', docs: 'https://hub.docker.com', desc: 'Image description from Docker Hub.' };
+    if (!info) info = { head: key, defTag: 'latest', tags: ['latest'], size: '—', layers: '—', pulls: '—', stars: '—', updated: '—', docs: 'https://catalog.stead.app', desc: 'Image description from the image catalog.' };
     return info;
   }
   function applyImageTagFields(key, tag){
@@ -7368,7 +7344,7 @@ CMD ["python3", "app.py"]</textarea>
   function openImageDetail(key, tag, fromDetail){
     imageFromDetail = !!fromDetail;
     var info = IMG_INFO[key] || IMG_INFO[IMAGE_ALIASES[key]] || IMG_INFO[(IMAGE_ALIASES[key] || '')];
-    if (!info){ info = { head: key, defTag: 'latest', tags: ['latest'], size: '—', layers: '—', pulls: '—', stars: '—', updated: '—', docs: 'https://hub.docker.com', desc: 'Image description from Docker Hub.' }; }
+    if (!info){ info = { head: key, defTag: 'latest', tags: ['latest'], size: '—', layers: '—', pulls: '—', stars: '—', updated: '—', docs: 'https://catalog.stead.app', desc: 'Image description from the image catalog.' }; }
     if (!tag){
       if (info.tags && info.tags.indexOf('latest') >= 0) tag = 'latest';
       else tag = info.defTag || (info.tags && info.tags[0]) || 'latest';
@@ -7395,7 +7371,7 @@ CMD ["python3", "app.py"]</textarea>
     if (tagInp) tagInp.value = tag;
     applyImageTagFields(key, tag);
     startImageTagsLoad(key);
-    setText('imgPublisher', info.publisher || (key.indexOf('/') >= 0 ? key.split('/')[0] : 'library'));
+    setText('imgPublisher', info.publisher || (OFFICIAL_IMAGES[key] ? 'Официальный' : (key.indexOf('/') >= 0 ? key.split('/')[0] : 'Официальный')));
     setText('imgPulls', info.pulls || '—');
     setText('imgStars', info.stars || '—');
     var descEl = document.getElementById('imgDesc');
@@ -7552,7 +7528,7 @@ CMD ["python3", "app.py"]</textarea>
     }
     var mc = e.target.closest && e.target.closest('[data-goto="create"]');
     if (mc && !mc.closest('#s-library')){
-      var mci = document.getElementById('createImage'); if (mci) mci.value = 'nginx:alpine';
+      var mci = document.getElementById('createImage'); if (mci) mci.value = 'nginx:1.27';
       clearCreateNamePort();
     }
     var cbtn = e.target.closest && e.target.closest('#s-library .btn[data-goto="create"]');
@@ -7652,7 +7628,7 @@ CMD ["python3", "app.py"]</textarea>
   });
   var libPlusBtn = document.getElementById('libPlusBtn');
   var BUILD_SAMPLES = {
-    dockerfile: "FROM alpine:3.20\nRUN apk add --no-cache python3\nCOPY app.py /app/app.py\nWORKDIR /app\nEXPOSE 8000\nCMD [\"python3\", \"app.py\"]",
+    dockerfile: "FROM python:3.12\nCOPY app.py /app/app.py\nWORKDIR /app\nEXPOSE 8000\nCMD [\"python3\", \"app.py\"]",
     compose: "services:\n  app:\n    image: nginx:1.27\n    ports:\n      - \"8080:80\"\n    volumes:\n      - ./site:/usr/share/nginx/html"
   };
   function setBuildMode(m){
@@ -7720,7 +7696,7 @@ CMD ["python3", "app.py"]</textarea>
         return 'Открываю редактор образа — можно вставить Dockerfile или Compose и собрать.<div class="ai-card"><div class="ai-grow"><b>Новый образ</b><small>Dockerfile или Compose</small></div><button class="btn soft small" data-goto="build">Открыть</button></div>';
       if (t.indexOf('найд') >= 0 || t.indexOf('поиск') >= 0 || t.indexOf('образ') >= 0)
         return 'Нашёл подходящий образ:<div class="ai-card"><div class="ai-grow"><b>' + (t.indexOf('замет') >= 0 ? 'memos' : 'nginx:1.27') + '</b><small>' + (t.indexOf('замет') >= 0 ? 'Заметки с веб-интерфейсом · 28 МБ' : 'Веб-сервер · 61 МБ') + '</small></div><button class="btn soft small" data-goto="create">Создать</button></div>';
-      if (t.indexOf('созд') >= 0 || t.indexOf('контейнер') >= 0 || t.indexOf('приложен') >= 0)
+      if (t.indexOf('созд') >= 0 || t.indexOf('приложение') >= 0 || t.indexOf('приложен') >= 0)
         return 'Подготовил приложение.<div class="ai-card"><div class="ai-grow"><b>Веб-сервер</b><small>nginx:1.27 · порт 8080 → 80</small></div><button class="btn soft small" data-goto="create">Создать</button></div>';
       return 'Понял. Могу найти образ по описанию, создать приложение из образа или собрать образ из Dockerfile/Compose — скажите, что сделать.';
     };
@@ -7873,7 +7849,7 @@ CMD ["python3", "app.py"]</textarea>
     if (l) l.value = login || '';
     if (t) t.value = '';
     var title = document.getElementById('regFormTitle');
-    if (title) title.textContent = isDH ? 'Docker Hub' : 'Реестр';
+    if (title) title.textContent = isDH ? 'Каталог образов' : 'Реестр';
     var del = document.getElementById('regDelBtn');
     if (del) del.style.display = row ? '' : 'none';
     go('registry');
@@ -7881,7 +7857,7 @@ CMD ["python3", "app.py"]</textarea>
   var regPlusBtn = document.getElementById('regPlusBtn');
   if (regPlusBtn) regPlusBtn.addEventListener('click', function(){ regOpenForm('', '', null, false); });
   var dhLoginBtn = document.getElementById('dhLoginBtn');
-  if (dhLoginBtn) dhLoginBtn.addEventListener('click', function(){ regOpenForm('docker.io', '', null, true); });
+  if (dhLoginBtn) dhLoginBtn.addEventListener('click', function(){ regOpenForm('', '', null, true); });
   document.addEventListener('click', function(e){
     var row = e.target.closest && e.target.closest('.reg-row');
     if (!row) return;
@@ -7916,15 +7892,16 @@ CMD ["python3", "app.py"]</textarea>
   if (regSave) regSave.addEventListener('click', function(){
     var addr = (document.getElementById('regAddr').value || '').trim();
     var login = (document.getElementById('regLogin').value || '').trim();
-    if (!addr){ showToast('Укажите адрес'); return; }
-    if (addr === 'docker.io'){
+    if (regEditingDH){
       var sub = document.getElementById('dhSub');
-      if (sub) sub.textContent = 'docker.io · ' + (login || 'логин') + ' · токен ••••1f2e';
+      if (sub) sub.textContent = (login || 'логин') + ' · токен ••••1f2e';
       var btn = document.getElementById('dhLoginBtn'); if (btn) btn.style.display = 'none';
+      regEditingDH = false;
       showToast('Вход выполнен');
       back();
       return;
     }
+    if (!addr){ showToast('Укажите адрес'); return; }
     if (regEditingRow){
       regEditingRow.setAttribute('data-reg', addr);
       regEditingRow.setAttribute('data-login', login);
@@ -7951,10 +7928,10 @@ CMD ["python3", "app.py"]</textarea>
     back();
   });
 
-  // ---------- ошибки импорта: не найден / лимит Docker Hub / нужен вход ----------
+  // ---------- ошибки импорта: не найден / лимит каталога / нужен вход ----------
   var ingErrorStates = {
     notfound: ['Образ foo/bar:1.2 не найден', 'Образ foo/bar:1.2 не найден. Скачать его не удалось. Добавьте образ вручную в Библиотеке («Загрузить образ…») и повторите импорт.'],
-    limit: ['Лимит бесплатных скачиваний', 'Docker Hub ограничил бесплатные скачивания. Войдите в Docker Hub, чтобы продолжить.'],
+    limit: ['Лимит бесплатных скачиваний', 'Каталог образов ограничил бесплатные скачивания. Войдите в каталог образов, чтобы продолжить.'],
     auth: ['Нужен вход в реестр', 'Образ закрыт или требует авторизации. Войдите в реестр, где он опубликован.']
   };
   document.querySelectorAll('#ingerrorChips .chip').forEach(function(ch){
