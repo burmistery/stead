@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -57,54 +58,109 @@ func sortedImageVolumes(volumes map[string]struct{}) []string {
 	return out
 }
 
-// newAnonymousVolumeName создаёт имя анонимного тома в стиле Docker: 64
-// шестнадцатеричных символа. Случайность криптографическая (randomHex).
-func newAnonymousVolumeName() (string, error) {
-	if err := ensureVolumesRoot(); err != nil {
-		return "", err
+// imageVolumeBaseName — имя тома по образу: `neosmemo/memos:stable` → `memos`,
+// `localhost:5000/ns/app@sha256:…` → `app`. Недопустимые для имени тома
+// символы заменяются на `-`; пустой результат — `volume`.
+func imageVolumeBaseName(imageRef string) string {
+	ref := strings.TrimSpace(imageRef)
+	if idx := strings.Index(ref, "@"); idx >= 0 {
+		ref = ref[:idx]
 	}
-	for attempt := 0; attempt < 8; attempt++ {
-		name := randomHex(32)
-		if !validVolumeName(name) {
-			continue
-		}
-		_, err := os.Lstat(filepath.Join(volumesDir, name))
-		if os.IsNotExist(err) {
-			return name, nil
-		}
-		if err != nil {
-			return "", err
+	if slash := strings.LastIndex(ref, "/"); slash >= 0 {
+		ref = ref[slash+1:]
+	}
+	if colon := strings.Index(ref, ":"); colon >= 0 {
+		ref = ref[:colon]
+	}
+	var b strings.Builder
+	for _, r := range strings.ToLower(ref) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
 		}
 	}
-	return "", fmt.Errorf("не удалось подобрать свободное имя анонимного тома")
+	name := strings.Trim(b.String(), "-_.")
+	if name == "" {
+		name = "volume"
+	}
+	if len(name) > 64 {
+		sum := sha256.Sum256([]byte(name))
+		name = name[:55] + "-" + fmt.Sprintf("%x", sum[:4])
+	}
+	return name
 }
 
-func createAnonymousVolumeMount(target string) (MountSpec, error) {
-	name, err := newAnonymousVolumeName()
-	if err != nil {
+// imageVolumeNames — детерминированные имена томов для объявленных образом
+// путей: первый путь получает имя образа (`memos`), дополнительные —
+// `<имя>-<8 hex пути>`, чтобы данные разных путей одного образа не смешались.
+func imageVolumeNames(imageRef string, targets []string) []string {
+	base := imageVolumeBaseName(imageRef)
+	out := make([]string, len(targets))
+	for i, target := range targets {
+		if i == 0 {
+			out[i] = base
+			continue
+		}
+		sum := sha256.Sum256([]byte(target))
+		out[i] = base + "-" + fmt.Sprintf("%x", sum[:4])
+	}
+	return out
+}
+
+// ensureImageVolumeMount подключает именованный том к пути контейнера:
+// существующий том с тем же именем переиспользуется (данные приложения
+// сохраняются при пересоздании контейнера), новый создаётся в
+// `/var/lib/stead/volumes/<имя>` с метаданными.
+func ensureImageVolumeMount(target, name string) (MountSpec, error) {
+	if !validVolumeName(name) {
+		return MountSpec{}, fmt.Errorf("недопустимое имя тома %q", name)
+	}
+	if err := ensureVolumesRoot(); err != nil {
 		return MountSpec{}, err
 	}
 	root := filepath.Join(volumesDir, name)
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		return MountSpec{}, fmt.Errorf("каталог анонимного тома %s: %w", root, err)
-	}
-	meta := volumeMeta{
-		Name:      name,
-		CreatedAt: time.Now().UTC().Format(time.RFC3339Nano),
-		Labels:    map[string]string{},
-	}
-	if err := writeVolumeMeta(meta); err != nil {
-		_ = os.RemoveAll(root)
+	if info, err := os.Lstat(root); err == nil {
+		if !info.IsDir() {
+			return MountSpec{}, fmt.Errorf("том %s повреждён: не каталог", name)
+		}
+		if _, err := os.Stat(filepath.Join(volumeMetaDir(), name+".json")); os.IsNotExist(err) {
+			meta := volumeMeta{
+				Name:      name,
+				CreatedAt: time.Now().UTC().Format(time.RFC3339Nano),
+				Labels:    map[string]string{},
+			}
+			if err := writeVolumeMeta(meta); err != nil {
+				return MountSpec{}, err
+			}
+		} else if err != nil {
+			return MountSpec{}, err
+		}
+	} else if os.IsNotExist(err) {
+		if err := os.MkdirAll(root, 0o755); err != nil {
+			return MountSpec{}, fmt.Errorf("каталог тома %s: %w", name, err)
+		}
+		meta := volumeMeta{
+			Name:      name,
+			CreatedAt: time.Now().UTC().Format(time.RFC3339Nano),
+			Labels:    map[string]string{},
+		}
+		if err := writeVolumeMeta(meta); err != nil {
+			_ = os.RemoveAll(root)
+			return MountSpec{}, err
+		}
+	} else {
 		return MountSpec{}, err
 	}
 	return MountSpec{Type: "volume", Name: name, Target: target}, nil
 }
 
-// addImageVolumeMounts добавляет к монтированиям контейнера анонимные тома
-// для объявленных образом VOLUME, которых ещё нет среди явных монтирований:
-// так Docker создаёт том `/var/opt/memos` у neosmemo/memos, и он появляется
-// в списке томов и переживает перезапуск/пересоздание контейнера.
-func addImageVolumeMounts(declared []string, mounts []MountSpec) ([]MountSpec, error) {
+// addImageVolumeMounts добавляет к монтированиям контейнера именованные тома
+// для объявленных образом VOLUME, которых ещё нет среди явных монтирований.
+// Имя берётся по образу (`neosmemo/memos` → том `memos`), поэтому один и тот
+// же том виден во вкладке «Тома» и переживает пересоздание контейнера.
+func addImageVolumeMounts(imageRef string, declared []string, mounts []MountSpec) ([]MountSpec, error) {
 	targets, err := missingImageVolumeTargets(declared, mounts)
 	if err != nil {
 		return nil, err
@@ -112,9 +168,10 @@ func addImageVolumeMounts(declared []string, mounts []MountSpec) ([]MountSpec, e
 	if len(targets) == 0 {
 		return mounts, nil
 	}
+	names := imageVolumeNames(imageRef, targets)
 	out := append([]MountSpec{}, mounts...)
-	for _, target := range targets {
-		mount, err := createAnonymousVolumeMount(target)
+	for i, target := range targets {
+		mount, err := ensureImageVolumeMount(target, names[i])
 		if err != nil {
 			return nil, err
 		}

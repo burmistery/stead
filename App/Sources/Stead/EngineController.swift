@@ -1016,9 +1016,21 @@ struct RegistrySignInPrompt: Identifiable, Equatable, Sendable {
     var isDockerHub: Bool
 }
 
+private struct ReadinessProbeTarget: Sendable {
+    let id: String
+    let port: Int
+}
+
 @MainActor
 final class EngineController: ObservableObject {
-    @Published var status = EngineStatus()
+    @Published var status = EngineStatus() {
+        didSet {
+            guard status.phase != oldValue.phase || status.isReady != oldValue.isReady else { return }
+            if volumesKnown || volumesError != nil {
+                refreshVolumes()
+            }
+        }
+    }
     @Published var logText = ""
     @Published var sessions: [SessionSummary] = []
     @Published var viewedSession: URL?
@@ -1080,7 +1092,10 @@ final class EngineController: ObservableObject {
     @Published var volumes: [DockerVolume] = []
     @Published var volumesKnown = false
     @Published var volumesLoading = false
+    private var volumesReloadPending = false
     @Published var volumesError: String?
+    /// Готовность запущенных контейнеров (порт/healthcheck), ключ — `ContainerRow.id`.
+    @Published private(set) var containerReadinessByRowID: [String: ContainerReadiness] = [:]
     /// Группы контейнеров (сети Docker): одна сеть на группу, изоляция между
     /// группами, резолв имён внутри группы.
     @Published var containerGroups: [LocalGroup] = []
@@ -1195,6 +1210,11 @@ final class EngineController: ObservableObject {
     private static let containerLogSessionLimit = 8
     private var started = false
     private var monitorTask: Task<Void, Never>?
+    private var readinessTask: Task<Void, Never>?
+    private var readinessStartedAt: [String: Date] = [:]
+    private var readinessLastProbe: [String: Date] = [:]
+    private var readinessTick = 0
+    private var readinessRefreshing = false
     /// Порты, которые приложение уже пробросило с телефона в гостя через QEMU.
     private var forwardedPorts: Set<Int> = []
     /// Адрес привязки для каждого проброшенного порта: `0.0.0.0` (из локальной
@@ -1605,6 +1625,10 @@ final class EngineController: ObservableObject {
 
     /// Перечитать список томов (асинхронно, для `.task`/`.refreshable` экрана).
     func refreshVolumes() {
+        if volumesLoading {
+            volumesReloadPending = true
+            return
+        }
         Task { await loadVolumes() }
     }
 
@@ -1613,7 +1637,13 @@ final class EngineController: ObservableObject {
     func loadVolumes() async {
         guard !volumesLoading else { return }
         volumesLoading = true
-        defer { volumesLoading = false }
+        defer {
+            volumesLoading = false
+            if volumesReloadPending {
+                volumesReloadPending = false
+                refreshVolumes()
+            }
+        }
         if dockerVolumeReady {
             do {
                 volumes = try await dockerClient.listVolumes()
@@ -3122,6 +3152,7 @@ final class EngineController: ObservableObject {
         guard !busy, !operationBusy else { return }
         guard status.isReady, let instance = handle.current, QEMU.isAlive(instance) else { return }
         invalidateDockerRefresh()
+        stopReadinessMonitor()
         operationBusy = true
         operationError = nil
         operationStage = "выключаю ВМ"
@@ -4782,6 +4813,7 @@ final class EngineController: ObservableObject {
                     guard let self, self.startAttemptIDs[row.id] == attempt else { return false }
                     self.startAttemptIDs.removeValue(forKey: row.id)
                     self.startingContainerIDs.remove(row.id)
+                    self.resetContainerReadiness(rowID: row.id)
                     if let localID {
                         Self.updateLocalContainer(localID, in: store) { container in
                             container.dockerID = dockerID
@@ -7556,6 +7588,7 @@ final class EngineController: ObservableObject {
     /// остальных контейнеров; если ещё ждёт Docker — создаём только его.
     private func afterEngineReady() {
         startMonitor()
+        startReadinessMonitor()
         guard !pendingStarts.isEmpty else {
             refreshDocker(reason: "после запуска")
             syncWithDocker(reason: "после запуска")
@@ -7572,6 +7605,169 @@ final class EngineController: ObservableObject {
         continuePendingStartIfNeeded()
     }
 
+    // MARK: - Готовность контейнеров (доступность адреса)
+
+    /// Текущая готовность контейнера для строки списка: остановлен,
+    /// запускается (порт ещё не отвечает / healthcheck идёт), готов
+    /// (адрес отвечает) или не отвечает после таймаута.
+    func containerReadiness(for row: ContainerRow) -> ContainerReadiness {
+        guard row.isRunning else {
+            return ContainerReadiness(state: .stopped, detail: "приложение остановлено")
+        }
+        return containerReadinessByRowID[row.id]
+            ?? ContainerReadiness(state: .starting, detail: "проверяю доступность…")
+    }
+
+    /// Можно ли уже открывать адрес контейнера.
+    func isContainerReady(_ row: ContainerRow) -> Bool {
+        containerReadiness(for: row).isReady
+    }
+
+    /// Проверить готовность контейнеров сейчас (не дожидаясь фонового тика).
+    func refreshContainerReadiness() {
+        guard status.isReady, handle.current != nil else { return }
+        Task { await refreshContainerReadinessTick() }
+    }
+
+    private func resetContainerReadiness(rowID: String) {
+        readinessStartedAt.removeValue(forKey: rowID)
+        readinessLastProbe.removeValue(forKey: rowID)
+        containerReadinessByRowID[rowID] = ContainerReadiness(
+            state: .starting,
+            detail: "проверяю доступность…"
+        )
+    }
+
+    private func startReadinessMonitor() {
+        readinessTask?.cancel()
+        readinessTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self, !Task.isCancelled else { return }
+                if self.backgroundSuspended { continue }
+                guard self.status.isReady, self.handle.current != nil else {
+                    if !self.containerReadinessByRowID.isEmpty
+                        || !self.readinessStartedAt.isEmpty
+                        || !self.readinessLastProbe.isEmpty {
+                        self.clearContainerReadiness()
+                    }
+                    continue
+                }
+                if self.busy || self.operationBusy || self.dockerSyncing { continue }
+                await self.refreshContainerReadinessTick()
+            }
+        }
+    }
+
+    private func stopReadinessMonitor() {
+        readinessTask?.cancel()
+        readinessTask = nil
+        clearContainerReadiness()
+    }
+
+    private func clearContainerReadiness() {
+        readinessStartedAt.removeAll()
+        readinessLastProbe.removeAll()
+        readinessTick = 0
+        readinessRefreshing = false
+        if !containerReadinessByRowID.isEmpty {
+            containerReadinessByRowID = [:]
+        }
+    }
+
+    private func refreshContainerReadinessTick() async {
+        guard !readinessRefreshing else { return }
+        guard status.isReady, handle.current != nil, !backgroundSuspended else { return }
+        readinessRefreshing = true
+        defer { readinessRefreshing = false }
+        readinessTick &+= 1
+        if readinessTick % 3 == 0 {
+            refreshDocker(reason: "статус контейнеров")
+        }
+        let now = Date()
+        let reserved = Self.reservedHostPorts()
+        let rows = containerRows
+        let running = dockerContainers.filter(\.isRunning)
+        var active = Set<String>()
+        var next: [String: ContainerReadiness] = [:]
+        var probeTargets: [ReadinessProbeTarget] = []
+        var pendingInputs: [String: ContainerReadinessInput] = [:]
+        for container in running {
+            let rowID = rows.first(where: { $0.dockerID == container.id })?.id
+                ?? "docker:\(container.id)"
+            active.insert(rowID)
+            let started = readinessStartedAt[rowID] ?? now
+            readinessStartedAt[rowID] = started
+            let health = ContainerReadinessPolicy.healthStatus(fromDockerStatus: container.status)
+            let primary = ContainerReadinessPolicy.primaryPublishedTCPPort(
+                ports: container.ports,
+                excluding: reserved
+            )
+            let input = ContainerReadinessInput(
+                running: true,
+                healthStatus: health,
+                primaryPort: primary,
+                primaryReachable: false,
+                runningSince: started,
+                now: now,
+                portTimeout: ContainerReadinessPolicy.portProbeTimeout
+            )
+            if health != nil || primary == nil {
+                next[rowID] = ContainerReadinessPolicy.evaluate(input)
+                continue
+            }
+            let known = containerReadinessByRowID[rowID]
+            let interval: TimeInterval = known?.isReady == true ? 5 : 1
+            if let last = readinessLastProbe[rowID],
+               now.timeIntervalSince(last) < interval {
+                if let known { next[rowID] = known }
+                continue
+            }
+            readinessLastProbe[rowID] = now
+            pendingInputs[rowID] = input
+            if let primary {
+                probeTargets.append(ReadinessProbeTarget(id: rowID, port: primary))
+            }
+        }
+        if !probeTargets.isEmpty {
+            let targets = probeTargets
+            let results: [String: Bool] = await Task.detached(priority: .utility) {
+                var out: [String: Bool] = [:]
+                for target in targets {
+                    out[target.id] = TCPPortProbe.isReachable(port: target.port, timeout: 0.35)
+                }
+                return out
+            }.value
+            guard status.isReady, handle.current != nil, !backgroundSuspended else { return }
+            for target in targets {
+                guard var input = pendingInputs[target.id] else { continue }
+                input.primaryReachable = results[target.id] ?? false
+                input.now = Date()
+                next[target.id] = ContainerReadinessPolicy.evaluate(input)
+            }
+        }
+        let stale = containerReadinessByRowID.keys.filter { !active.contains($0) }
+            + readinessStartedAt.keys.filter { !active.contains($0) }
+            + readinessLastProbe.keys.filter { !active.contains($0) }
+        for id in Set(stale) {
+            readinessStartedAt.removeValue(forKey: id)
+            readinessLastProbe.removeValue(forKey: id)
+        }
+        for (id, value) in next {
+            let previous = containerReadinessByRowID[id]
+            if previous?.state != value.state {
+                let name = rows.first(where: { $0.id == id })?.displayName ?? id
+                log.debug(
+                    "контейнеры",
+                    "готовность \(name): \(previous?.state.rawValue ?? "нет") → \(value.state.rawValue) (\(value.detail))"
+                )
+            }
+        }
+        if next != containerReadinessByRowID {
+            containerReadinessByRowID = next
+        }
+    }
+
     /// Следит за живым движком: если QEMU завершился сам в текущем процессе,
     /// честно сообщает, что нужен перезапуск приложения (второй `qemu_init`
     /// в этом процессе невозможен).
@@ -7586,6 +7782,7 @@ final class EngineController: ObservableObject {
                 guard let instance = self.handle.current else { continue }
                 if !QEMU.isAlive(instance) {
                     self.log.error("engine", "движок QEMU завершился — для запуска перезапустите приложение")
+                    self.stopReadinessMonitor()
                     self.handle.set(nil)
                     self.handle.stopConsole()
                     self.dockerImages = []
@@ -8581,6 +8778,7 @@ extension EngineController {
         foregroundRefreshTask?.cancel()
         foregroundRefreshTask = nil
         invalidateDockerRefresh()
+        stopReadinessMonitor()
         if let instance = handle.current {
             if QEMU.isAlive(instance) {
                 _ = QEMU.pause(instance)
@@ -8678,6 +8876,7 @@ extension EngineController {
         monitorTask?.cancel()
         monitorTask = nil
         invalidateDockerRefresh()
+        stopReadinessMonitor()
         let guestWasRunning = status.isReady
         busy = true
         readySeconds = nil

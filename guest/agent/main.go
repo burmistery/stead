@@ -909,6 +909,9 @@ func (a *Agent) handleListContainers(w http.ResponseWriter, r *http.Request) {
 		switch state {
 		case "running":
 			status = "Up"
+			if mc.Health != nil && mc.Health.Status != "" {
+				status += " (" + mc.Health.Status + ")"
+			}
 		case "exited":
 			status = fmt.Sprintf("Exited (%d)", mc.ExitCode)
 		default:
@@ -1408,7 +1411,7 @@ func (a *Agent) handleCreateContainer(w http.ResponseWriter, r *http.Request) {
 				fmt.Sprintf("образ объявляет том %s: контейнер группы может использовать только существующие тома только для чтения", strings.Join(declaredVolumes, ", ")))
 			return
 		}
-		mounts, err = addImageVolumeMounts(imageDefaults.Volumes, mounts)
+		mounts, err = addImageVolumeMounts(req.Image, imageDefaults.Volumes, mounts)
 		if err != nil {
 			dockerError(w, http.StatusInternalServerError, err.Error())
 			return

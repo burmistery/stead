@@ -1,9 +1,9 @@
 package main
 
 import (
-	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -26,12 +26,28 @@ func TestMissingImageVolumeTargetsRejectsServicePath(t *testing.T) {
 	}
 }
 
-func TestAddImageVolumeMountsCreatesAnonymousVolume(t *testing.T) {
+func TestImageVolumeBaseName(t *testing.T) {
+	cases := map[string]string{
+		"neosmemo/memos:stable":           "memos",
+		"neosmemo/memos":                  "memos",
+		"ghcr.io/Some/App@sha256:abcdef":  "app",
+		"localhost:5000/ns/my_app.v1:tag": "my_app.v1",
+		"":                                "volume",
+		"repo/---":                        "volume",
+	}
+	for ref, want := range cases {
+		if got := imageVolumeBaseName(ref); got != want {
+			t.Errorf("imageVolumeBaseName(%q) = %q, ожидали %q", ref, got, want)
+		}
+	}
+}
+
+func TestAddImageVolumeMountsUsesImageNameAndReusesVolume(t *testing.T) {
 	saved := volumesDir
 	volumesDir = filepath.Join(t.TempDir(), "volumes")
 	t.Cleanup(func() { volumesDir = saved })
 
-	mounts, err := addImageVolumeMounts([]string{"/var/opt/memos"}, nil)
+	mounts, err := addImageVolumeMounts("neosmemo/memos:stable", []string{"/var/opt/memos"}, nil)
 	if err != nil {
 		t.Fatalf("addImageVolumeMounts: %v", err)
 	}
@@ -39,35 +55,45 @@ func TestAddImageVolumeMountsCreatesAnonymousVolume(t *testing.T) {
 		t.Fatalf("ожидали один том, получили %+v", mounts)
 	}
 	m := mounts[0]
-	if m.Type != "volume" || m.Target != "/var/opt/memos" || m.ReadOnly {
+	if m.Type != "volume" || m.Target != "/var/opt/memos" || m.ReadOnly || m.Name != "memos" {
 		t.Fatalf("неверное монтирование: %+v", m)
 	}
-	if len(m.Name) != 64 {
-		t.Fatalf("имя анонимного тома должно быть 64 hex, получили %q (%d)", m.Name, len(m.Name))
-	}
-	if _, err := hex.DecodeString(m.Name); err != nil {
-		t.Fatalf("имя тома не hex: %v", err)
-	}
-	root := filepath.Join(volumesDir, m.Name)
+	root := filepath.Join(volumesDir, "memos")
 	if info, err := os.Stat(root); err != nil || !info.IsDir() {
 		t.Fatalf("каталог тома %s не создан: %v", root, err)
 	}
-
 	names, err := listVolumeNames()
 	if err != nil {
 		t.Fatalf("listVolumeNames: %v", err)
 	}
-	if len(names) != 1 || names[0] != m.Name {
+	if len(names) != 1 || names[0] != "memos" {
 		t.Fatalf("том не виден в списке томов: %v", names)
 	}
-
-	// Повторный вызов для уже смонтированного пути не создаёт новый том.
-	again, err := addImageVolumeMounts([]string{"/var/opt/memos"}, mounts)
+	// Данные тома сохраняются при повторном подключении к новому контейнеру.
+	marker := filepath.Join(root, "memos.db")
+	if err := os.WriteFile(marker, []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	again, err := addImageVolumeMounts("neosmemo/memos:stable", []string{"/var/opt/memos"}, nil)
 	if err != nil {
 		t.Fatalf("повторный addImageVolumeMounts: %v", err)
 	}
-	if len(again) != 1 || again[0].Name != m.Name {
-		t.Fatalf("ожидали то же монтирование, получили %+v", again)
+	if len(again) != 1 || again[0].Name != "memos" {
+		t.Fatalf("ожидали тот же том memos, получили %+v", again)
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "data" {
+		t.Fatalf("данные тома потеряны при повторном подключении: %v", err)
+	}
+}
+
+func TestImageVolumeNamesForMultiplePaths(t *testing.T) {
+	names := imageVolumeNames("registry.example/team/app:1", []string{"/cache", "/data"})
+	if len(names) != 2 || names[0] != "app" || !strings.HasPrefix(names[1], "app-") || names[1] == "app" {
+		t.Fatalf("imageVolumeNames = %v", names)
+	}
+	again := imageVolumeNames("registry.example/team/app:1", []string{"/cache", "/data"})
+	if names[1] != again[1] {
+		t.Fatalf("имена должны быть детерминированными: %v vs %v", names, again)
 	}
 }
 
