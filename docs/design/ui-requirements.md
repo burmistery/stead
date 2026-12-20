@@ -403,8 +403,8 @@
 
 Владелец: «Надо проверить, чтобы в приложении не было упоминания Docker, ВМ и т.д. везде кроме „О программе“. Пользователь не должен знать, что там под капотом кроме „О программе“».
 
-- На всех экранах, кроме `s-about`, убрать «Docker», «Docker Hub», «docker.io», «docker run», «ВМ», «виртуальная машина», «QEMU», «Linux», «Alpine», «containerd», «гость», «контейнер»: подписи, кнопки, диалоги, заглушки, справка `?`, сообщения об ошибках и статусы.
-- Словарь: вместо Docker/ВМ — «ядро», вместо контейнера — «приложение», вместо Docker Hub — «Каталог образов» (в подписях «каталог»), вместо `docker run` — «команда запуска». Кнопка «Вставить из docker run» → «Вставить из команды запуска», «Параметр Docker» → «Параметр»; из справки убрать `(docker run --…)`; в адресах/подписях реестров не показывать `docker.io`.
+- На всех экранах, кроме `s-about` и подписей самого бренда **Docker Hub** («Открыть в Docker Hub», «Войти в Docker Hub», заголовки/подписи Docker Hub в каталоге и реестрах, подсказки о загрузке из Docker Hub), убрать «Docker» (о движке), «docker.io», «docker run», «ВМ», «виртуальная машина», «QEMU», «Linux», «Alpine», «containerd», «гость», «контейнер»: подписи, кнопки, диалоги, заглушки, справка `?`, сообщения об ошибках и статусы.
+- Словарь: вместо Docker/ВМ — «ядро», вместо контейнера — «приложение», вместо `docker run` — «команда запуска». **Название Docker Hub и `docker.io` не скрывать** (владелец вернул бренд 23.12: «Открыть в Docker Hub», «Войти в Docker Hub», заголовки «Docker Hub», «Docker Hub · %@ …», «Docker Hub недоступен…»; в `SteadVocabulary.neutralize` бренд защищается маркером до замены `Docker`→`ядро`). Кнопка «Вставить из docker run» → «Вставить из команды запуска», «Параметр Docker» → «Параметр»; из справки убрать `(docker run --…)`.
 - `s-enginesettings`: раздел «Система» без строк «Система — Alpine Linux …» и «Ядро — <версия Docker Engine>» (только Процессоры, Память, Приложения, Образы); подвал — «Stead <версия>».
 - «О программе» остаётся исключением; технический журнал и сырой вывод консоли Linux/QEMU не переписываются.
 
@@ -446,6 +446,14 @@
 - **Вызов и результат.** Подтверждение вызывает `await controller.clearContainerData(row)`: `nil` — тост «Данные очищены»; непустая строка — баннер ошибки в экране (`controller.operationError`), текст возвращается как есть (например, «Дождитесь…»). После очистки приложение остаётся остановленным; если очистка невозможна для контейнера, созданного не в Stead, показывается ошибка движка.
 - **Локализация.** Новые строки диалога/кнопки/тоста/ошибки — через `loc(...)`, английские ключи в `en.lproj`.
 - **Макет.** `designer` добавляет строку и диалог в `s-detail`/`ui-concept.md`; до его отчёта используется стиль `DeleteAppRow` с оранжевым акцентом.
+
+### 1.54. Возврат названия Docker Hub в UI (23.12)
+
+Владелец попросил вернуть название Docker Hub вместо «Открыть в каталоге»/«Каталог образов»; бэкенд возвращён dev `043fbfc`, внутренние детали движка (Docker-контейнеры, ВМ, QEMU, containerd) остаются скрыты.
+
+- Кнопка «Открыть в Docker Hub» в карточке образа (`ImageCardContent`), «Войти в Docker Hub» в реестрах (`RegistriesScreen`), заголовки/подписи «Docker Hub» в `LibraryScreen`, `SettingsScreen`, `RegistriesScreen`, справке формы и строках состояния («Docker Hub недоступен…», «Docker Hub · %@ …», «Ищу на Docker Hub…», «Docker Hub временно ограничил запросы…»).
+- `SteadVocabulary`: бренд «Docker Hub»/`docker.io` защищается маркером и не заменяется на «ядро»/«каталог»; категория логов «реестры» показывается как «Docker Hub». Остальные замены (Docker→ядро, контейнер→приложение, ВМ/QEMU/containerd) сохранены.
+- Локализация `en.lproj` обновлена новыми ключами Docker Hub; старые ключи «Каталог образов…» удалены. Макет `stead-ui.html` синхронизирует `designer`.
 
 ## 2. Требования к движку и API (dev)
 
@@ -556,16 +564,17 @@
 - **Теги Docker Hub (`Sources/SteadCore/DockerHubCatalog.swift`)**: запросы тегов идут с коротким жёстким таймаутом `tagTimeout` (по умолчанию 3 с) и одним повтором при HTTP 429; описание репозитория возвращается, даже если теги не успели (с прежними тегами из кэша или ошибкой без кэширования пустого ответа). `page_size=100`, из модели и парсера отфильтрованы `*.sig`/`*.sbom`/`*.att`/`sha256-*`; при шумной первой странице (`debug-dev-*`, `tools-dev-*` и т.п.) модель параллельно спрашивает `name=latest` и `name=stable`, отбрасывает сборочные варианты и сортирует теги: `latest` → `stable` → `v1.40-latest`/стабильные версии по убыванию → пре-релизы → прочие, с ограничением 80. Для Envoy первым отдаётся `v1.40-latest`, для Cilium — `stable` и стабильные `v1.*`; ответ кэшируется. Тесты: `DockerHubImageTagsStabilityTests` (Envoy, Cilium, зависшие теги, повтор 429), `./scripts/test.sh` — 167 тестов, 0 failures.
 - **Пакетное удаление образов (`App/Sources/Stead/EngineController.swift`)**: публичный `@discardableResult func removeImages(_ rows: [ImageRow]) async -> String?` — ждёт завершения чужой операции (до 30 с), один раз занимает `operationBusy`, при готовом Docker останавливает связанные контейнеры, параллельно в `TaskGroup` удаляет образы из Docker (404 считается успехом), в фоне чистит хранилище iPhone, при выключенной ВМ добавляет все образы в очередь и одним `ContainerdStore.sync` убирает их с `images.img`, в конце один `refreshDocker`/`syncWithDocker`; ошибки собираются через `"; "` и публикуются в `operationError`. Сигнатура для UI: `let error = await controller.removeImages(rows)`.
 
-### 2.34. Задача dev — пользовательские строки бэкенда без внутренних деталей
+### 2.34. Сделано (dev) — пользовательские строки бэкенда: «ядро»/«приложение», бренд Docker Hub возвращён (23.12)
 
-Владелец: «чтобы в приложении не было упоминания Docker, ВМ и т.д. везде кроме „О программе“». UI и `EngineController` чистятся параллельно; на стороне `dev`:
+Владелец: «чтобы в приложении не было упоминания Docker, ВМ и т.д. везде кроме „О программе“»; позднее (23.12) владелец попросил вернуть название **Docker Hub** вместо «Открыть в каталоге»/«Каталог образов». Итог:
 
 - `Sources/SteadCore/EngineStatus.swift`: `title` — без «ВМ выключена», «Холодная загрузка виртуалки», «Жду Docker», «Docker работает …» (например «Ядро выключено», «Запускаю ядро», «Ядро готово»).
-- `Sources/SteadCore/RegistryAccounts.swift` — название/подпись учётной записи «Войти в Docker Hub» → «Войти в каталог образов» (или оставить служебное поле сервера `docker.io`, но не показывать его пользователю).
-- `.packages/DockerAPIKit/Sources/DockerAPIKit/DockerErrorText.swift`, `DockerClient.swift`: пользовательские `description`/`errorDescription` без «Docker», «ВМ», «виртуальной машине», «контейнера», «Docker Hub»; примеры — «Не удалось связаться с ядром. Перезапустите ядро», «Ядро не приняло параметры приложения…», «Каталог ограничил скачивания…».
-- `.packages/OCIKit/Sources/OCIKit/RegistryClient.swift`, `RegistryAuth.swift`: «Docker Hub» → «Каталог образов», «Войдите в каталог…», без `docker.io` в пользовательских сообщениях.
-- `App/Support/Info.template.plist` (и генератор `scripts/gen_config.py`, если он подставляет строку): `NSLocalNetworkUsageDescription` — без «Docker-контейнеры»: «Stead открывает порты приложений для доступа из локальной сети.» Локализацию `App/Localization/{ru,en}.lproj/InfoPlist.strings` правит frontend.
-- Внутренние имена, логи и технические сообщения не трогать. Проверки: `./scripts/test.sh` — 0 failures, `./scripts/ios.sh build` — без предупреждений.
+- `Sources/SteadCore/RegistryAccounts.swift`: `displayHost` → «Docker Hub», `signInTitle` → «Войти в Docker Hub» (служебный `host` `docker.io` в UI не показывается). Возвращено dev `043fbfc`, `RegistryAccountsTests` проверяет.
+- `.packages/DockerAPIKit/Sources/DockerAPIKit/DockerErrorText.swift`, `DockerClient.swift`: пользовательские `description`/`errorDescription` без «Docker» (о движке), «ВМ», «виртуальной машине», «контейнера»; **«Docker Hub» и «Войти в Docker Hub» разрешены и возвращены** (dev `043fbfc`); примеры — «Не удалось связаться с ядром. Перезапустите ядро», «Ядро не приняло параметры приложения…», «Docker Hub ограничил скачивания…».
+- `.packages/OCIKit/Sources/OCIKit/RegistryClient.swift`, `RegistryAuth.swift`: «Docker Hub» и «Войти в Docker Hub», без `docker.io` в пользовательских сообщениях; сырые ответы реестра чистятся от внутренних деталей (dev `043fbfc`).
+- `App/Support/Info.template.plist` (и генератор `scripts/gen_config.py`): `NSLocalNetworkUsageDescription` — «Stead открывает порты приложений для доступа из локальной сети.» Локализацию `InfoPlist.strings` правит frontend.
+- UI (`App/Sources/Stead/UI/*`, `App/Localization/*`, frontend 23.12): возвращены «Открыть в Docker Hub», «Войти в Docker Hub», заголовки и подписи «Docker Hub» в `LibraryScreen`, `ImageCardContent`, `SettingsScreen`, `RegistriesScreen`, `ContainerFormScreen` (справка), `Vocabulary` (бренд не нейтрализуется, `реестры` → «Docker Hub»), английские ключи `en.lproj`; движок/ВМ/контейнер по-прежнему скрыты.
+- Внутренние имена, логи и технические сообщения не трогать. Проверки: `make test` — 0 failures, `make build` — без предупреждений.
 
 ### 2.35. Задача dev — произвольные отображаемые имена томов (22.12)
 
