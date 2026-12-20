@@ -440,8 +440,10 @@ body.firstrun .fld-power:disabled{opacity:.42;cursor:not-allowed}
 #s-enginelog #engineLogCap{flex:none}
 #s-enginelog #engineLogBox{flex:1;min-height:0;overflow-y:auto;padding-bottom:130px;scrollbar-width:none}
 #s-enginelog #engineLogBox::-webkit-scrollbar{display:none}
-.btn.engine-start{background:var(--green);color:#fff}
+.btn.engine-start{background:var(--green);color:#fff;width:auto;padding:10px 18px;font-size:14.5px;border-radius:14px;flex:none}
 .btn.engine-start:hover{filter:brightness(1.08)}
+.engine-start-row{display:flex;align-items:center;gap:10px;margin-top:10px}
+.engine-off-detail{font-size:13.5px;color:var(--label2);line-height:1.35}
 
 .logbox.engine .ln{display:block;padding:1px 0;white-space:pre-wrap;word-break:normal;overflow-wrap:break-word}
 .logbox .lt{display:inline}
@@ -916,7 +918,7 @@ body.light .ai-sugg button{background:rgba(255,255,255,.75);color:#111;box-shado
 .vf-bcell[data-vf-file] .vf-square{background-image:linear-gradient(160deg,#70E2E8,#0C8A94)}
 .vf-square svg{width:46px;height:46px;color:#fff}
 .vf-name{font-size:11.5px;font-weight:500;margin-top:5px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
-.vf-size{font-size:10.5px;color:var(--label2);margin-top:1px}
+.vf-size{font-size:10.5px;color:var(--label2)}
 #s-volfiles.selmode .vf-bcell::after{content:'';position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.92);background:rgba(0,0,0,.35);z-index:6;pointer-events:none;box-sizing:border-box}
 #s-volfiles.selmode .vf-bcell.sel::after{content:'✓';background:var(--blue);border-color:#fff;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;line-height:1}
 #s-volfiles.selmode .vf-bcell.sel .vf-square{outline:2px solid var(--blue);outline-offset:2px}
@@ -950,8 +952,65 @@ body.light .vf-big-input::placeholder{color:rgba(0,0,0,.35)}
 .vf-sheet-hint.on{display:block}
 .vf-sheet-row{display:flex;gap:8px;margin-top:2px}
 .vf-sheet-row .btn{flex:1}
+.clear-progress{height:3px;border-radius:2px;background:rgba(255,159,10,.22);margin-top:7px;overflow:hidden}
+.clear-fill{display:block;height:100%;width:0;border-radius:2px;background:var(--orange)}
+#clearDataRow[aria-disabled="true"]{pointer-events:none;opacity:.78}
+#clearDataRow.is-busy .tile{position:relative}
+.clear-spin{position:absolute;width:16px!important;height:16px!important;border-width:2px!important;border-color:rgba(255,255,255,.35)!important;border-top-color:#fff!important}
 .vf-banner{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(255,69,58,.14);box-shadow:inset 0 0 0 1px rgba(255,69,58,.3);color:#ff6b61;font-size:12.5px;line-height:1.35}
 body.light .vf-banner{background:rgba(215,0,21,.1);color:#d70015;box-shadow:inset 0 0 0 1px rgba(215,0,21,.25)}
+.ios-search{background:rgba(118,118,128,.24);border-radius:12px;padding:8px 10px;margin:10px 0 4px;box-shadow:none}
+.ios-search>.ic{width:17px;height:17px;color:rgba(235,235,245,.6)}
+.ios-search .qinput{font-size:17px}
+.ios-search .qclear{color:rgba(235,235,245,.6)}
+body.light .ios-search{background:rgba(118,118,128,.16);box-shadow:none}
+body.light .ios-search>.ic,body.light .ios-search .qclear{color:rgba(60,60,67,.55)}
+#vfSearchBox{margin:0 0 12px}
+.vf-search-spin{width:16px;height:16px;flex:none;border-width:2px}
+.vf-search-state{font-size:12px;color:var(--label2);padding:0 4px 10px;line-height:1.3}
+.vf-empty{text-align:center;padding:30px 16px 20px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.vf-empty-title{font-size:15px;font-weight:600;color:var(--label2)}
+.vf-info{min-width:0}
+.vf-meta{font-size:10.5px;color:var(--label2);margin-top:1px;line-height:1.25}
+.vf-date{display:none}
+.vf-chev{display:none}
+.vf-list{display:flex;flex-direction:column;padding:0;gap:0;background:rgba(255,255,255,.06);border-radius:20px;overflow:hidden;box-shadow:inset 0 .5px 0 rgba(255,255,255,.12),inset 0 0 0 .5px rgba(255,255,255,.06);margin-bottom:16px}
+body.light .vf-list{background:rgba(255,255,255,.72);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.06),0 4px 12px -8px rgba(31,61,107,.18)}
+.vf-list .vf-bcell{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;min-height:62px;box-sizing:border-box;border-bottom:.5px solid rgba(255,255,255,.1);border-radius:0}
+body.light .vf-list .vf-bcell{border-bottom-color:rgba(0,0,0,.08)}
+.vf-list .vf-bcell:last-child{border-bottom:0}
+.vf-list .vf-bcell.sel{background:rgba(10,132,255,.14)}
+.vf-list .vf-square{width:40px;height:40px;flex:none;aspect-ratio:auto;border-radius:11px;box-shadow:inset 0 1px 1px rgba(255,255,255,.4),inset 0 0 0 .5px rgba(255,255,255,.18),0 4px 10px -5px rgba(0,0,0,.5)}
+.vf-list .vf-square svg{width:22px;height:22px}
+.vf-list .vf-info{flex:1;min-width:0}
+.vf-list .vf-name{margin:0;font-size:15px;font-weight:600;line-height:1.25;-webkit-line-clamp:2}
+.vf-list .vf-meta{margin-top:2px;font-size:12px;line-height:1.25}
+.vf-list .vf-date{display:inline}
+.vf-list .vf-size{font-size:12px;margin:0;display:inline}
+.vf-list .vf-chev{display:grid;place-items:center;width:16px;height:16px;flex:none;color:var(--label2)}
+.vf-list .vf-chev svg{width:16px;height:16px}
+#s-volfiles.selmode .vf-list .vf-bcell::after{top:50%;right:12px;margin-top:-11px}
+#s-volfiles.selmode .vf-list .vf-chev{opacity:0}
+#s-volfiles.selmode .vf-bcell.sel .vf-square{outline:2px solid var(--blue);outline-offset:2px}
+.vf-search-hit .vf-result-path{display:none}
+.vf-search-hit.vf-nested .vf-result-path{display:inline}
+.vf-search-hit .vf-result-sep{display:none}
+.vf-search-hit.vf-nested .vf-result-sep{display:inline}
+.vf-search-hit .vf-size{font-size:10.5px;color:var(--label2)}
+.vf-grid .vf-bcell[data-vf-dir] .vf-meta{display:none}
+.vf-grid .vf-search-hit .vf-meta{display:block;font-size:10px;line-height:1.2}
+.vf-grid .vf-search-hit.vf-nested .vf-result-path{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--label2)}
+.vf-list .vf-search-hit .vf-result-path{display:inline}
+.vf-list .vf-search-hit .vf-result-sep{display:inline}
+.vf-list .vf-search-hit .vf-size{font-size:12px}
+.vf-list .vf-search-hit.vf-search-file .vf-square{background-image:linear-gradient(160deg,#70E2E8,#0C8A94)}
+.vf-grid .vf-search-hit.vf-search-file .vf-square{background-image:linear-gradient(160deg,#70E2E8,#0C8A94)}
+#s-volfiles.dragging .vf-list.drop-hover{outline:2px dashed var(--blue);outline-offset:4px;border-radius:20px}
+#s-volfiles.dragging .vf-list .vf-bcell[data-vf-dir].drop-hover{outline:2px solid var(--blue);outline-offset:-2px;background:rgba(10,132,255,.14)}
+.vf-view-btn{width:36px;height:36px;flex:none;border-radius:12px;color:var(--blue)}
+.vf-view-btn svg{width:19px;height:19px}
+#s-volfiles.searching #vfSelectBtn,#s-volfiles.searching #vfPlusBtn{display:none}
+
 #s-voledit .scroll{display:flex;flex-direction:column;height:100%;overflow:hidden;padding:58px 16px 12px !important}
 #s-voledit .navbar,#s-voledit .vf-path{flex:none}
 #s-voledit #veText{flex:none;height:auto;min-height:48px;max-height:calc(var(--sh,852px) - 170px);resize:none;overflow-y:auto;margin-bottom:0!important}
@@ -1196,6 +1255,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 5.5A2.5 2.5 0 0 0 13 3H6a2.5 2.5 0 0 0-2.5 2.5v7A2.5 2.5 0 0 0 6 15"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.6h5V7M6.4 7l.9 12.9h9.4L17.6 7"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.4" y="3.4" width="7.2" height="7.2" rx="2"/><rect x="13.4" y="3.4" width="7.2" height="7.2" rx="2"/><rect x="3.4" y="13.4" width="7.2" height="7.2" rx="2"/><rect x="13.4" y="13.4" width="7.2" height="7.2" rx="2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8.5 6h11.5M8.5 12h11.5M8.5 18h11.5"/><circle cx="4.4" cy="6" r="1.25" fill="currentColor" stroke="none"/><circle cx="4.4" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="4.4" cy="18" r="1.25" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.2 21 8l-9 4.8L3 8Z"/><path d="m3 12.6 9 4.8 9-4.8"/><path d="m3 16.4 9 4.8 9-4.8"/></symbol>
   <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5.5"/><path d="m6.5 11 5.5-5.5L17.5 11"/></symbol>
   <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4.6V9.2h-4.6"/></symbol>
@@ -1204,6 +1264,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
   <symbol id="i-wifioff" viewBox="0 0 24 24"><path d="M4.2 8.6a13 13 0 0 1 4.6-2.5M15.2 6.1a13 13 0 0 1 4.6 2.5"/><path d="M7.4 12.1a9.5 9.5 0 0 1 2.8-1.5M13.8 10.6a9.5 9.5 0 0 1 2.8 1.5"/><path d="M10.2 15.5a4.5 4.5 0 0 1 3.6 0"/><circle cx="12" cy="18.7" r=".9"/><path d="M4 3.5 20 20.5"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5 13.8 8.2 18.5 10 13.8 11.8 12 16.5 10.2 11.8 5.5 10l4.7-1.8Z"/></symbol>
   <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4.2L19 9.2a2.3 2.3 0 0 0-3.2-3.2L5 16.8V20Z"/><path d="m14.3 7.5 3.2 3.2"/></symbol>
+  <symbol id="i-clean" viewBox="0 0 24 24"><path d="M4.5 19.5h7.3l7.7-7.7a2.4 2.4 0 0 0-3.4-3.4L8.4 16.1"/><path d="m13.2 10.3 3.4 3.4"/><path d="M4 21h8.5"/><path d="M18.6 5.2V2.8M21 7.6h-2.4"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="4.6" y="4.6" width="14.8" height="14.8" rx="2.4"/></symbol>
   <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><path d="M14 14.2h2.4v2.4H14zM18.9 14.2h1.6M18.9 18.9h1.6M14 19.4h2.4"/></symbol>
   <symbol id="i-clip" viewBox="0 0 24 24"><rect x="6" y="4.8" width="12" height="15.7" rx="2.5"/><path d="M9.6 4.8v-.6a1.3 1.3 0 0 1 1.3-1.3h2.2a1.3 1.3 0 0 1 1.3 1.3v.6"/><path d="M9.6 10.6h4.8M9.6 14.4h3.2"/></symbol>
@@ -1309,15 +1370,15 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
           <section class="screen" id="s-boot">
             <div class="scroll center-col">
               <div class="bootmark"><svg class="ic"><use href="#i-box"/></svg></div>
-              <h1 class="h-big">Запускаю ядро</h1>
-              <p class="h-sub">Обычно это занимает пару секунд</p>
+              <h1 class="h-big">Первичная настройка</h1>
+              <p class="h-sub">Однократная подготовка системы — это может занять несколько минут</p>
               <div class="list steps">
                 <div class="row"><span class="step done"><svg class="ic"><use href="#i-check"/></svg></span><span class="t">Проверил окружение</span><span class="time">0,1 с</span></div>
-                <div class="row"><span class="step done"><svg class="ic"><use href="#i-check"/></svg></span><span class="t">Запустил систему</span><span class="time">0,4 с</span></div>
-                <div class="row"><span class="step active"><span class="spin"></span></span><span class="t">Запускаю ядро</span><span class="time">1,6 с</span></div>
-                <div class="row dim"><span class="step todo"></span><span class="t">Проверяю готовность</span></div>
+                <div class="row"><span class="step done"><svg class="ic"><use href="#i-check"/></svg></span><span class="t">Подготовил систему</span><span class="time">0,4 с</span></div>
+                <div class="row"><span class="step active"><span class="spin"></span></span><span class="t">Готовлю быстрый запуск</span><span class="time">1,6 с</span></div>
+                <div class="row dim"><span class="step todo"></span><span class="t">Система подготовлена</span></div>
               </div>
-              <p class="footnote">Первый запуск дольше обычного</p>
+              <p class="footnote">После подготовки ядро останется выключенным — включите его кнопкой «Включить ядро»</p>
               <button class="btn ghost" style="margin-top:14px" data-goto="enginelog">Показать журнал</button>
             </div>
           </section>
@@ -1340,7 +1401,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
 
               <div class="banner" id="firstRunBannerApps" hidden>
                 <svg class="ic"><use href="#i-warn"/></svg>
-                <div class="grow"><b>Первый запуск дольше обычного</b><br>Это может занять несколько минут. Приложения пока нельзя запускать.</div>
+                <div class="grow"><b class="fr-title">Первичная настройка</b><br>Однократная подготовка системы. Приложения пока нельзя запускать; после неё ядро останется выключенным — включите его кнопкой «Включить ядро».</div>
               </div>
 
               <div id="appsearch" style="flex:1">
@@ -1551,7 +1612,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
               </header>
               <div class="banner" id="firstRunBannerEmpty" hidden>
                 <svg class="ic"><use href="#i-warn"/></svg>
-                <div class="grow"><b>Первый запуск дольше обычного</b><br>Это может занять несколько минут. Приложения пока нельзя запускать.</div>
+                <div class="grow"><b class="fr-title">Первичная настройка</b><br>Однократная подготовка системы. Приложения пока нельзя запускать; после неё ядро останется выключенным — включите его кнопкой «Включить ядро».</div>
               </div>
               <div class="emptyblock">
                 <div class="emptyill"><svg class="ic"><use href="#i-box"/></svg></div>
@@ -1574,7 +1635,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
               <button class="btn primary" data-act="retry-engine">Повторить</button>
               <button class="btn secondary" style="margin-top:10px" data-goto="enginelog">Показать журнал</button>
               <button class="btn secondary" id="errorReport" style="margin-top:8px">Отправить отчёт об ошибке</button>
-              <button class="btn ghost" style="margin-top:6px" data-act="reset-snap">Сбросить снимок ядра</button>
+              <button class="btn ghost" style="margin-top:6px" data-act="reset-snap">Сбросить системный снимок</button>
             </div>
           </section>
 
@@ -1608,7 +1669,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
 
               <div class="banner" id="firstRunBannerDetail" hidden>
                 <svg class="ic"><use href="#i-warn"/></svg>
-                <div class="grow"><b>Первый запуск дольше обычного</b><br>Это может занять несколько минут. Приложения пока нельзя запускать.</div>
+                <div class="grow"><b class="fr-title">Первичная настройка</b><br>Однократная подготовка системы. Приложения пока нельзя запускать; после неё ядро останется выключенным — включите его кнопкой «Включить ядро».</div>
               </div>
 
               <div class="mgrid">
@@ -1648,6 +1709,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                 <button class="chip on" data-detail-state="normal">Обычное состояние</button>
                 <button class="chip" data-detail-state="busy">Порт 8080 занят</button>
                 <button class="chip" data-detail-state="starting">Запуск…</button>
+                <button class="chip" data-detail-state="clear-error">Ошибка очистки</button>
               </div>
               <div class="secl">Открыть</div>
               <div class="list">
@@ -1688,7 +1750,19 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                 </div>
               </div>
 
+              <div class="banner" id="detailClearError" hidden>
+                <svg class="ic"><use href="#i-warn"/></svg>
+                <div id="detailClearErrorText"></div>
+              </div>
               <div class="list" style="margin-top:14px">
+                <div class="row tiled tap" id="clearDataRow" data-act="clear-app-data" role="button">
+                  <span class="tile sm g-orange" id="clearDataTile"><svg class="ic" id="clearDataIcon"><use href="#i-clean"/></svg><span class="spin clear-spin" id="clearDataSpin" hidden></span></span>
+                  <div class="grow">
+                    <div class="t" id="clearDataTitle" style="font-size:15.5px;color:var(--orange)">Очистить данные приложения</div>
+                    <div class="sub" id="clearDataSub">Настройки сохранятся</div>
+                    <div class="clear-progress" id="clearProgress" hidden><span class="clear-fill" id="clearProgressFill"></span></div>
+                  </div>
+                </div>
                 <div class="row tiled tap" data-delapp>
                   <span class="tile sm g-red"><svg class="ic"><use href="#i-trash"/></svg></span>
                   <div class="grow"><div class="t" style="font-size:15.5px;color:var(--red)">Удалить приложение</div><div class="sub">Данные сохранятся</div></div>
@@ -1819,7 +1893,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
           </section>
 
           <!-- ============ LIBRARY ============ -->
-          <!-- §1.33: при докрутке списка категории/поиска до низа — догрузка следующей страницы каталога (30/50) без дублей; внизу ProgressView + «Загружаю ещё…», при ошибке «Не удалось загрузить ещё» + «Повторить»; смена категории/запроса/обновление сбрасывают страницы; «Только установленные» и пустой поиск не догружаются -->
+          <!-- §1.33: при докрутке списка категории/поиска до низа — догрузка следующей страницы Docker Hub (30/50) без дублей; внизу ProgressView + «Загружаю ещё…», при ошибке «Не удалось загрузить ещё» + «Повторить»; смена категории/запроса/обновление сбрасывают страницы; «Только установленные» и пустой поиск не догружаются -->
           <section class="screen" id="s-library">
             <div class="scroll with-tabbar">
               <header class="large-head">
@@ -1852,11 +1926,11 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
 
               <div class="searchbox" id="libsearch" style="margin-top:0">
                 <svg class="ic"><use href="#i-search"/></svg>
-                <input id="libqinput" class="qinput" placeholder="Поиск в каталоге" autocomplete="off">
+                <input id="libqinput" class="qinput" placeholder="Поиск на Docker Hub" autocomplete="off">
                 <button class="qclear" id="libqclear" hidden><svg class="ic"><use href="#i-x"/></svg></button>
                 <button class="qcancel" id="libqcancel" hidden>Отмена</button>
               </div>
-              <div class="qempty" id="libqempty" hidden>Ничего не найдено<br>Попробуйте другое название</div>
+              <div class="qempty" id="libqempty" hidden>На Docker Hub пусто<br>Попробуйте другое название</div>
 
               <div class="list" style="margin-top:10px">
                 <div class="row plain">
@@ -1877,7 +1951,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
 
               <div class="chips" id="libCats"></div>
 
-              <!-- База популярных образов: родное имя образа крупно + полное namespace/name:tag строкой ниже + встроенная иконка; сетевая иконка каталога приоритетнее встроенной (.logo-nginx скрывает .ic). Порядок — как в каталоге: официальные образы → число загрузок. Неизвестные образы показываются под именем образа; порты и переменные не автозаполняются. Только образы. -->
+              <!-- База популярных образов: родное имя образа крупно + полное namespace/name:tag строкой ниже + встроенная иконка; сетевая иконка Docker Hub приоритетнее встроенной (.logo-nginx скрывает .ic). Порядок — как на Docker Hub: официальные образы → число загрузок. Неизвестные образы показываются под именем образа; порты и переменные не автозаполняются. Только образы. -->
               <!-- Карточки Hub: официальные → число загрузок -->
               <div class="card" data-cat="Operating systems" data-image-detail="alpine" data-tag="3.20" data-official="1" data-stars="18200" data-pulls="5000000000" style="display:flex;align-items:center;gap:12px;padding:13px 14px">
                 <span class="tile g-dark"><svg class="ic"><use href="#i-term"/></svg></span>
@@ -2057,7 +2131,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
               </header>
               <div class="banner">
                 <svg class="ic"><use href="#i-wifioff"/></svg>
-                <div class="grow"><b>Нет подключения к интернету</b><br>Каталог образов недоступен. Ваши приложения работают.</div>
+                <div class="grow"><b>Нет подключения к интернету</b><br>Docker Hub недоступен. Ваши приложения работают.</div>
               </div>
               <button class="btn secondary small" style="margin-top:10px" data-act="lib-retry">Повторить</button>
 
@@ -2331,7 +2405,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
 
                   <div class="banner" id="firstRunBannerGroup" hidden>
                     <svg class="ic"><use href="#i-warn"/></svg>
-                    <div class="grow"><b>Первый запуск дольше обычного</b><br>Это может занять несколько минут. Приложения пока нельзя запускать.</div>
+                    <div class="grow"><b class="fr-title">Первичная настройка</b><br>Однократная подготовка системы. Приложения пока нельзя запускать; после неё ядро останется выключенным — включите его кнопкой «Включить ядро».</div>
                   </div>
 
                   <div class="list" style="margin:10px 12px 0">
@@ -2909,7 +2983,7 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
                 <button class="chip on" data-engine-state="ok">Обычное состояние</button>
                 <button class="chip" data-engine-state="err">Ошибка памяти</button>
                 <button class="chip" data-engine-state="off">Ядро выключено</button>
-                <button class="chip" data-engine-state="firstrun">Первый запуск</button>
+                <button class="chip" data-engine-state="firstrun">Первичная настройка</button>
               </div>
               <div class="card flat" id="engineStateCard" style="margin-top:10px">
                 <div id="engineStateHead" style="display:flex;align-items:center;gap:12px">
@@ -2920,11 +2994,15 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
                   </div>
                   <span class="dot ok" id="engineStatusDot"></span>
                 </div>
+                <div class="engine-off-detail" id="engineOffDetail" hidden>система подготовлена — ядро не запущено; нажмите «Включить ядро»</div>
                 <div class="btnrow" id="engineMainBtns" style="margin-top:12px">
                   <button class="btn secondary" id="engineStop" style="padding:10px 6px;font-size:13px" data-act="engine-stop"><svg class="ic"><use href="#i-stop"/></svg>Остановить</button>
                   <button class="btn secondary" style="padding:10px 6px;font-size:13px" data-goto="enginelog"><svg class="ic"><use href="#i-doc"/></svg>Журнал</button>
                 </div>
-                <button class="btn engine-start" id="engineStart" hidden style="margin-top:12px">Включить ядро</button>
+                <div class="engine-start-row" id="engineStartRow" hidden>
+                  <span class="dot" id="engineStartDot"></span>
+                  <button class="btn engine-start" id="engineStart">Включить ядро</button>
+                </div>
               </div>
               <div class="warnbox" id="engineErrorBox" hidden style="background:rgba(255,69,58,.1);box-shadow:inset 0 0 0 1px rgba(255,69,58,.35)">
                 <div class="wt" style="color:var(--red)">Последний запуск завершился ошибкой</div>
@@ -2936,20 +3014,20 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
 
               <div class="secl">Ресурсы</div>
               <div class="list">
-                <div class="row plain"><span class="k">Память</span><span class="v">Автоматически · 2 ГБ</span></div>
-                <div class="row plain"><span class="k">Процессоры</span><span class="v">Автоматически · все ядра телефона</span></div>
-                <div class="row plain"><span class="k">Диск данных</span><span class="v" id="diskVal">24 ГБ · занято 2,2 ГБ</span></div>
+                <div class="row plain"><span class="k">Память</span><span class="v">2 ГБ</span></div>
+                <div class="row plain"><span class="k">Процессоры</span><span class="v">6</span></div>
+                <div class="row plain"><span class="k">Диск данных</span><span class="v" id="diskVal">всего 16 ГБ · занято 2,2 ГБ</span></div>
                 <div class="row plain"><span class="k">Занятое место</span><span class="v">2,2 ГБ</span></div>
                 <div class="row plain"><span class="k" style="padding-left:12px">Образы</span><span class="v">1,5 ГБ</span></div>
                 <div class="row plain"><span class="k" style="padding-left:12px">Приложения</span><span class="v">400 МБ</span></div>
                 <div class="row plain"><span class="k" style="padding-left:12px">Тома</span><span class="v">300 МБ</span></div>
-                <div class="row plain"><span class="k">Свободно на диске данных</span><span class="v" id="freeDiskVal">21,8 ГБ</span></div>
-                <div class="row plain tap" id="diskExpandRow"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Расширить до 32 ГБ…</span></div>
+                <div class="row plain"><span class="k">Свободно на диске данных</span><span class="v" id="freeDiskVal">13,8 ГБ</span></div>
+                <div class="row plain tap" id="diskExpandRow"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Расширить до 17 ГБ…</span></div>
               </div>
 
               <div class="secl">Система</div>
               <div class="list">
-                <div class="row plain"><span class="k">Процессоры</span><span class="v">Автоматически · все ядра телефона</span></div>
+                <div class="row plain"><span class="k">Процессоры</span><span class="v">6</span></div>
                 <div class="row plain"><span class="k">Память</span><span class="v">2 ГБ</span></div>
                 <div class="row plain"><span class="k">Приложения</span><span class="v">6</span></div>
                 <div class="row plain"><span class="k">Образы</span><span class="v">4</span></div>
@@ -2982,10 +3060,10 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
 
               <p class="caption-line">Приложения работают, пока Stead открыт на экране. Если свернуть Stead или заблокировать экран, они останавливаются до возврата.</p>
 
-              <div class="secl">Снимок ядра</div>
+              <div class="secl">Системный снимок</div>
               <div class="list">
                 <div class="row plain"><span class="k">Состояние</span><span class="v" id="snapState">готов · 180 МБ · 12 дек</span></div>
-                <div class="row plain tap" id="snapRecreate"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Пересоздать</span></div>
+                <div class="row plain tap" id="snapRecreate"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Пересоздать системный снимок</span></div>
               </div>
               <p class="caption-line">Приложения и данные сохранятся</p>
 
@@ -3136,6 +3214,11 @@ CMD ["python3", "app.py"]</textarea>
                   </div>
                 </div>
               </header>
+              <div class="searchbox ios-search" id="volSearchBox">
+                <svg class="ic"><use href="#i-search"/></svg>
+                <input class="qinput" id="volSearchInput" placeholder="Поиск по томам" autocomplete="off" aria-label="Поиск по томам">
+                <button class="qclear" id="volSearchClear" hidden aria-label="Очистить поиск" title="Очистить"><svg class="ic"><use href="#i-x"/></svg></button>
+              </div>
               <p class="caption-line" style="padding-top:8px">Свободно на iPhone: 1,8 ГБ · Журналы: 4,2 МБ</p>
               <div class="secl">Тома</div>
               <div class="vol-grid" id="volList">
@@ -3163,6 +3246,9 @@ CMD ["python3", "app.py"]</textarea>
               <div class="vol-empty" id="volEmpty" hidden>
                 <div class="vol-empty-title">Томов нет</div>
                 <button class="btn primary" id="newVolEmptyBtn">Новый том</button>
+              </div>
+              <div class="vol-empty" id="volSearchEmpty" hidden>
+                <div class="vol-empty-title">Ничего не найдено</div>
               </div>
             </div>
             <nav class="tabbar"></nav>
@@ -3210,7 +3296,7 @@ CMD ["python3", "app.py"]</textarea>
                 <div class="row plain"><span class="k">Звёзд</span><span class="v" id="imgStars">8,1 тыс.</span></div>
                 <div class="row plain"><span class="k">Обновлён</span><span class="v" id="imgUpdated">5 дней назад</span></div>
               </div>
-              <p class="caption-line" style="margin-top:8px"><a id="imgDocs" href="#" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none;font-weight:600">Открыть в каталоге</a></p>
+              <p class="caption-line" style="margin-top:8px"><a id="imgDocs" href="#" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none;font-weight:600">Открыть в Docker Hub</a></p>
               <div class="secl">Описание</div>
               <div class="card flat" style="margin-top:0"><div class="imgdesc" id="imgDesc"></div></div>
             </div>
@@ -3223,13 +3309,22 @@ CMD ["python3", "app.py"]</textarea>
                 <button class="back iconback" data-back title="Назад" aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button>
                 <span class="navtitle" id="vfTitle">Файлы</span>
                 <div class="vf-nactions">
+                  <button class="iconbtn ghost vf-view-btn" id="vfViewBtn" title="Показать списком" aria-label="Показать списком"><svg class="ic"><use href="#i-list" id="vfViewIcon"/></svg></button>
                   <button class="navdone on" id="vfSelectBtn">Выбрать</button>
                   <button class="iconbtn accent" id="vfPlusBtn" title="Добавить"><svg class="ic"><use href="#i-plus"/></svg></button>
                 </div>
               </div>
               <div class="vf-crumbs" id="vfPath">web-data</div>
+              <div class="searchbox ios-search" id="vfSearchBox">
+                <svg class="ic"><use href="#i-search"/></svg>
+                <input class="qinput" id="vfSearchInput" placeholder="Поиск по файлам" autocomplete="off" aria-label="Поиск по файлам">
+                <span class="spin vf-search-spin" id="vfSearchSpin" hidden aria-label="Идёт поиск"></span>
+                <button class="qclear" id="vfSearchClear" hidden aria-label="Очистить поиск" title="Очистить"><svg class="ic"><use href="#i-x"/></svg></button>
+              </div>
+              <div class="vf-search-state" id="vfSearchState" hidden></div>
               <div class="vf-banner" id="vfBanner" hidden></div>
               <div class="vf-grid" id="vfList"></div>
+              <div class="vf-empty" id="vfSearchEmpty" hidden><div class="vf-empty-title">Ничего не найдено</div></div>
             </div>
             <div class="vf-multibar" id="vfMultiBar">
               <span class="vfm-count" id="vfSelCount">Выделено: 0</span>
@@ -3302,7 +3397,7 @@ CMD ["python3", "app.py"]</textarea>
               </div>
               <div class="chips" id="ingerrorChips" style="margin-top:10px">
                 <button class="chip on" data-ingerror-state="notfound">Не найден</button>
-                <button class="chip" data-ingerror-state="limit">Лимит каталога</button>
+                <button class="chip" data-ingerror-state="limit">Лимит Docker Hub</button>
                 <button class="chip" data-ingerror-state="auth">Нужен вход</button>
               </div>
               <div class="card flat" style="text-align:center;padding:20px;margin-top:12px">
@@ -3315,7 +3410,7 @@ CMD ["python3", "app.py"]</textarea>
                 <button class="btn secondary" data-back style="margin-top:8px">Ввести другой образ</button>
               </div>
               <div id="ingErrorLimit" hidden>
-                <button class="btn primary" data-goto="registries" style="margin-top:14px">Войти в каталог образов</button>
+                <button class="btn primary" data-goto="registries" style="margin-top:14px">Войти в Docker Hub</button>
                 <button class="btn secondary" data-back style="margin-top:8px">Назад</button>
               </div>
               <div id="ingErrorAuth" hidden>
@@ -3334,16 +3429,16 @@ CMD ["python3", "app.py"]</textarea>
                 <button class="iconbtn accent" id="regPlusBtn" title="Добавить реестр"><svg class="ic"><use href="#i-plus"/></svg></button>
               </div>
 
-              <div class="secl">Каталог образов</div>
+              <div class="secl">Docker Hub</div>
               <div class="card flat" style="padding:14px">
                 <div style="display:flex;align-items:center;gap:12px">
                   <span class="tile g-blue"><svg class="ic"><use href="#i-cloud"/></svg></span>
                   <div class="grow">
-                    <div class="t" style="font-size:16px">Каталог образов</div>
+                    <div class="t" style="font-size:16px">Docker Hub</div>
                     <div class="sub" id="dhSub">не выполнен вход</div>
                   </div>
                 </div>
-                <button class="btn secondary small" id="dhLoginBtn" style="margin-top:10px">Войти в каталог образов</button>
+                <button class="btn secondary small" id="dhLoginBtn" style="margin-top:10px">Войти в Docker Hub</button>
               </div>
 
               <div class="secl">Мои реестры</div>
@@ -3424,7 +3519,7 @@ CMD ["python3", "app.py"]</textarea>
                 </div>
                 <div class="lg-row"><span><i class="lgd" style="background:var(--blue)"></i>Образы</span><span class="lgv">1,9 ГБ</span></div>
                 <div class="lg-row"><span><i class="lgd" style="background:var(--green)"></i>Данные приложений</span><span class="lgv">340 МБ</span></div>
-                <div class="lg-row"><span><i class="lgd" style="background:var(--purple)"></i>Снимок ядра</span><span class="lgv">180 МБ</span></div>
+                <div class="lg-row"><span><i class="lgd" style="background:var(--purple)"></i>Системный снимок</span><span class="lgv">180 МБ</span></div>
                 <div class="lg-row"><span><i class="lgd" style="background:#8e8e93"></i>Журналы</span><span class="lgv">12 МБ</span></div>
               </div>
               <div class="list" style="margin-top:10px">
@@ -3556,6 +3651,16 @@ CMD ["python3", "app.py"]</textarea>
               <div class="mrow">
                 <button data-modal-close>Отмена</button>
                 <button class="danger" id="appDelConfirm">Удалить</button>
+              </div>
+            </div>
+          </div>
+          <div class="modalback" id="clearDataModal">
+            <div class="modalcard">
+              <h3 id="clearDataModalTitle">Очистить данные приложения?</h3>
+              <div id="clearDataModalText">Данные приложения будут удалены, приложение остановится. Настройки сохранятся.</div>
+              <div class="mrow">
+                <button data-modal-close id="clearDataCancel">Отмена</button>
+                <button class="danger" id="clearDataConfirm">Очистить</button>
               </div>
             </div>
           </div>
@@ -3697,17 +3802,17 @@ CMD ["python3", "app.py"]</textarea>
   "use strict";
   var META = {
     enginelog: ["", "Журнал", "Отдельный экран: каждая запись одной строкой как в консоли — время (бирюзовый `40c8e0`), `+прошедшее`, уровень D/I/W/E (debug серый, info зелёный, warning оранжевый, error красный), категория своим цветом, текст подряд с переносом по словам, без колонок. Два выпадающих фильтра: уровень — только Debug / Info / Warning / Error, по умолчанию Info; Debug — самый низкий и показывает все уровни; категория — «Все категории / Ядро / Система / Снимок / Приложения»; фильтры применяются вместе. В примерах есть строки уровня D. Шапка с живой пилюлей «Обновляется» и фильтрами закреплена под navbar, прокручивается только лента (снизу отступ 130 px над платформой вкладок). В навигации — «Сеансы» и «Поделиться» с выпадающим списком «Текстом» / «Отчёт об ошибке» (zip с журналом и диагностикой, системный лист iOS); подпись под фильтрами динамическая: «Показаны последние N строк · „Поделиться“: текст журнала или отчёт об ошибке»; при прокрутке вверх подгружаются более ранние строки, лимита строк нет. Сюда же ведёт «Показать журнал» с экранов запуска и ошибки."],
-    enginesettings: ["", "Ядро", "Ресурсы (память и процессоры автоматически, диск данных, занятое место: Образы, Приложения, Тома, Свободно на диске данных, «Расширить до 32 ГБ…»), Система (Процессоры, Память, Приложения, Образы), Журналы (переход «Журнал», «Занято», «Хранить» дни, «Общий лимит», «Сохранить настройки журналов», «Очистить журналы сейчас»), Снимок ядра (состояние и «Пересоздать», приложения и данные сохраняются; отдельного сброса ядра нет — приложения и данные на data.img, система RO). Подпись «Приложения работают, пока Stead открыт на экране. Если свернуть Stead или заблокировать экран, они останавливаются до возврата.» остаётся. При работающем ядре — кнопки «Остановить» и «Журнал» (перезапуск вручную: «Остановить» → «Включить ядро», отдельной кнопки перезапуска нет); при выключенном ядре в карточке состояния скрыты плитка и заголовок/подзаголовок «Ядро…», остаются точка-индикатор и зелёная кнопка «Включить ядро»; демо-состояния «Обычное / Ошибка памяти / Ядро выключено / Первый запуск». Отчёта об ошибке на этом экране нет — он в журнале. В состоянии «выключено» и при ошибке s-apps показывает только остановленные приложения без зелёных точек и секции «Работают», индикаторы ядра не зелёные; после запуска состояние приложений восстанавливается."],
+    enginesettings: ["", "Ядро", "Карточка состояния: при работающем ядре «Работает» и кнопки «Остановить»/«Журнал»; во время первичной настройки заголовки «Первичная настройка»/«Готовлю быстрый запуск» (однократная подготовка системы, приложения пока нельзя запускать); после неё ядро остаётся выключенным — в карточке скрыты плитка/заголовок, над компактной зелёной кнопкой «Включить ядро» detail «система подготовлена — ядро не запущено; нажмите «Включить ядро»», слева от кнопки на одной линии точка-индикатор. «Ядро недоступно» и офлайн-блокировки нет: «Система» и «Журналы» работают при выключенном ядре. «Ресурсы»: Память «2 ГБ», Процессоры «6» (без «Автоматически» и «все ядра телефона»), Диск данных в двоичных единицах «всего 16 ГБ · занято 2,2 ГБ», Занятое место (Образы 1,5 ГБ, Приложения 400 МБ, Тома 300 МБ), «Свободно на диске данных 13,8 ГБ», действие «Расширить до 17 ГБ…» (после — всего 17 ГБ/свободно 14,8 ГБ). «Система»: Процессоры 6, Память 2 ГБ, Приложения 6, Образы 4. «Журналы»: вход «Журнал», «Занято», «Хранить» дни, «Общий лимит», «Сохранить настройки журналов», «Очистить журналы сейчас» — все контролы живые и при выключенном ядре. «Системный снимок»: состояние и «Пересоздать системный снимок» (тосты «Системный снимок пересоздаётся…»/«Системный снимок пересоздан»; приложения и данные сохраняются; отдельного сброса ядра нет). Подпись «Приложения работают, пока Stead открыт на экране. Если свернуть Stead или заблокировать экран, они останавливаются до возврата.» остаётся. Демо-состояния: «Обычное / Ошибка памяти / Ядро выключено / Первичная настройка» (последнее проигрывает booting → savingGolden → выключено). Отчёта об ошибке на этом экране нет — он в журнале. В состоянии «выключено» и при ошибке s-apps показывает только остановленные приложения без зелёных точек и секции «Работают», индикаторы ядра не зелёные; после запуска состояние приложений восстанавливается."],
     drag: ["", "Правка · перетаскивание", "Долгое нажатие — блоки покачиваются. Бросить блок на группу — войдёт в неё; бросить на другой блок — появится новая группа; вытащить из папки на свободное место — выйдет из группы. Изменения сохраняются сразу. Короткое нажатие открывает приложение, долгое без движения — меню."],
     shellapp: ["", "Терминал · интерактивное приложение", "Приложение, которое открывается как терминал: бейдж «>_», плашка «интерактивное». Главный сценарий — браузер, если у приложения есть веб-порт; терминал — неосновной вход и показывается один раз, строкой внизу в разделе «Открыть» (там же журнал и файлы). В «Как запущено» видно команду и режим TTY; в расширенных — TTY, stdin, размер окна."],
     ttyapp: ["", "Терминал · сессия", "Полноэкранная сессия, подключённая к самому приложению: живая плашка «Сеанс подключён», вывод, добавочные клавиши (Esc, Ctrl, Tab, стрелки), строка ввода. «Приложения» — отсоединиться, приложение продолжает работать; красная кнопка — остановить."],
     appmenu: ["", "Быстрое меню приложения", "Открывается долгим нажатием на блок: открыть в браузере, остановить, открыть терминал, файлы, настройки приложения, клонировать (data-act, копия сразу с именем «оригинал-1»), поделиться, выбрать несколько, удалить (с подтверждением). Экрана ввода имени копии нет."],
     groupmenu: ["", "Меню действий группы", "Открывается долгим нажатием на блок группы: открыть папку, запустить/остановить группу целиком, настройки группы, клонировать группу (data-act, копия сразу «оригинал-1»), поделиться, выбрать несколько, удалить группу (с подтверждением: удаляются группа и её приложения)."],
-    boot: ["1", "Запуск ядра", "Первый запуск — четыре понятных шага вместо процентов. Кнопка «Показать журнал» всегда рядом и отвечает на вопрос «что оно так долго». Восстановление из снимка показывается теми же шагами: «Восстанавливаю ядро»."],
+    boot: ["1", "Первичная настройка", "Однократная подготовка системы вместо процентов: шаги «Проверил окружение» → «Подготовил систему» → «Готовлю быстрый запуск» → «Система подготовлена». После подготовки ядро остаётся выключенным — включите его кнопкой «Включить ядро»; кнопка «Показать журнал» рядом."],
     error: ["2", "Ошибка ядра", "Человеческое объяснение, что случилось и что сделать дальше. Машинный код — компактной строкой, подробности — в журнале, а не на экране."],
     apps: ["3", "Приложения · блоки", "Квадратные виджеты в стиле iOS, название под блоком, цветной фон в тон иконки. У группы в блоке-папке только реально оставшиеся мини-иконки (до 3) и счётчик по фактическому числу; пустых серых ячеек и залипших иконок нет; при одном оставшемся приложении группа распускается («Папка стала приложением»). «+» → «Из буфера» при пустом буфере обмена показывает внизу экрана временное облачко-тост «Буфер пуст» (существующий toast-компонент, исчезает сам через ~1,9 с), экран остаётся s-apps; при непустом буфере открывается s-found. При выключенном ядре: секции «Работают» нет, все приложения показаны остановленными, зелёных точек и активных стрелок нет, индикатор ядра в шапке не зелёный. Долгое нажатие — быстрое меню; «Выбрать несколько» включает режим мультивыбора: отмечаются и приложения, и группы (бейдж-галочка), действия блоков заблокированы, нижняя панель «Выбрано: N», «Выбрать все/Снять выбор», «Клонировать (N)», «Удалить (N)», «Отмена». Копия создаётся сразу с именем «оригинал-1», «оригинал-2»…; удаление выбранного — с подтверждением, для группы в тексте указано, что удаляются группа и её приложения."],
     empty: ["4", "Приложения · пусто", "Первое, что видит человек. Два пути крупными кнопками: установить готовое из библиотеки или добавить то, чем поделились (QR, буфер, вручную)."],
-    detail: ["5", "Приложение · обзор", "Пример — «Веб-сервер»: что это, работает ли, что можно сделать. Строка «Доступ» — выпадающий список из двух вариантов: «Всем в локальной сети» / «Только с этого iPhone» (не переход в редактирование); адрес http(s)://192.168.1.10:8081 или http(s)://127.0.0.1:8081 по выбранному протоколу и доступ, подпись «доступно с других устройств» / «только с этого iPhone»; тап по адресу и «Показать QR-код для подключения» показывают QR с этим же адресом. Адреса везде с локальным IP 192.168.1.10. Главная кнопка — «Открыть в браузере» (встроенный браузер), ниже три компактные горизонтальные кнопки (иконка + текст в одну строку): «Остановить», «Изменить», «Поделиться». «Поделиться» всегда активна и открывает меню «Скопировать текст / Показать QR-код / Отправить текст…», даже если доступ выключен. Строка «Группа» — только для чтения (состав меняется перетаскиванием). Строка «Образ» показывает полное имя с тегом (например nginx:latest) и открывает карточку образа как в Библиотеке, но без пары кнопок «Создать приложение» и «Удалить»."],
+    detail: ["5", "Приложение · обзор", "Пример — «Веб-сервер»: что это, работает ли, что можно сделать. Строка «Доступ» — выпадающий список из двух вариантов: «Всем в локальной сети» / «Только с этого iPhone» (не переход в редактирование); адрес http(s)://192.168.1.10:8081 или http(s)://127.0.0.1:8081 по выбранному протоколу и доступ, подпись «доступно с других устройств» / «только с этого iPhone»; тап по адресу и «Показать QR-код для подключения» показывают QR с этим же адресом. Адреса везде с локальным IP 192.168.1.10. Главная кнопка — «Открыть в браузере» (встроенный браузер), ниже три компактные горизонтальные кнопки (иконка + текст в одну строку): «Остановить», «Изменить», «Поделиться». «Поделиться» всегда активна и открывает меню «Скопировать текст / Показать QR-код / Отправить текст…», даже если доступ выключен. Строка «Группа» — только для чтения (состав меняется перетаскиванием). Строка «Образ» показывает полное имя с тегом (например nginx:latest) и открывает карточку образа как в Библиотеке, но без пары кнопок «Создать приложение» и «Удалить». В нижнем блоке над «Удалить приложение» — строка «Очистить данные приложения» (#clearDataRow, data-act=clear-app-data) с подписью «Настройки сохранятся» и оранжевой иконкой очистки; видна всегда, независимо от состояния ядра. Нажатие открывает диалог #clearDataModal «Очистить данные приложения?» с текстом «Данные приложения будут удалены, приложение остановится. Настройки сохранятся.» и кнопками «Отмена»/«Очистить» (destructive). Во время очистки строка показывает «Очищаю данные…», спиннер и полосу прогресса, неактивна; по завершении — тост «Данные очищены», приложение остановлено. Ошибка — баннер #detailClearError с текстом ошибки."],
     browser: ["", "Safari · предпросмотр", "Кнопка ↗ открывает сайт приложения во встроенном предпросмотре Safari (SFSafariViewController), а не в полном браузере: сверху «Готово» и адресная капсула с замком, страница на весь экран, снизу назад / вперёд / «Поделиться» / «Открыть в Safari»."],
     edit: ["6", "Приложение · изменить", "Основная форма: поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные; внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка внизу формы — только «Сохранить». В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и выпадающий список «Параметр» (30 параметров: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Ещё порты, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением свайпом влево и кнопкой «Вставить из команды запуска». Журнал остаётся отдельной строкой в расширенных настройках."],
     logs: ["7", "Журнал приложения", "Чистое тёмное окно-лист: моноширинные строки без цветных категорий и бейджей; ошибки красным, предупреждения жёлтым, успешный старт зелёным. В панели навигации — выбор сеанса (иконка часов; последний или любой сохранённый сеанс, старые доступны и у остановленного приложения), «Готово» и «Поделиться» с меню «Текстом» / «ZIP» (системный лист iOS) вместо копирования. Под выбранный сеанс вверху — подпись («Сеанс: сегодня 14:02 · текущий»), ниже — его строки; пусто — «Журнал пуст». Открывается из обзора приложения строкой «Журнал»."],
@@ -3716,11 +3821,11 @@ CMD ["python3", "app.py"]</textarea>
     newgroup: ["10", "Новая группа", "Одно поле «Название» без ограничений (любые буквы, эмодзи, символы) и честная подпись: цвет рамки выбирается случайно и остаётся за группой. Создать группу можно и из формы нового приложения."],
     scan: ["12", "Сканировать QR", "Камера с рамкой и одна строка подсказки. Как только код распознан — снизу карточка «Найдено» с кнопкой «Добавить». Камера недоступна — есть буфер и ручной ввод."],
     found: ["13", "Из буфера · найдено", "Stead показывает, что распознал в буфере: строка команды, образ, порт, переменные. Ничего не ставится, пока не нажали «Добавить приложение». Не распознал — подсказка, что положить в буфер."],
-    library: ["14", "Библиотека", "Каталог как App Store: карточки только образов (песочницы, стеки compose и плагины не показываются), кнопка «Создать». Крупно — родное имя образа (nginx, postgres, nextcloud, portainer-ce, minio, alpine, traefik, it-tools), строкой ниже — полное `namespace/name:tag` (library/nginx:1.27, portainer/portainer-ce:latest, corentinth/it-tools:latest); для неизвестных образов крупно имя образа (legacy-admin, my-tool), без автозаполнения портов и переменных. Встроенная иконка; сетевая иконка каталога приоритетнее встроенной. Категории — 16 динамических категорий каталога в порядке сайта (не по алфавиту); при открытии сразу выбрана первая категория (Networking), список не пустой. В шапке — кнопка сортировки (↓↑): выпадающий список «По загрузкам» / «По звёздам» / «По названию», по умолчанию «По загрузкам»; сортировка меняет порядок карточек каталога и установленных. Нажатие на поле поиска (даже с пустой строкой) скрывает категории и показывает единый список всех популярных образов в порядке каталога (официальные → число загрузок); при вводе — результаты каталога; выход из поиска — «Отмена» и крестик в поле. Тумблер «Только установленные» (по умолчанию выкл.): включён — видны только установленные карточки, отфильтрованные поиском, остальные карточки и категории скрыты; пусто — «Нет установленных образов». Поиск: есть в каталоге → карточка каталога; иначе скачан на iPhone → карточка установленного образа с «Создать»; иначе — карточка «Создать из неизвестного образа». При скачивании образа — баннер прогресса с линейным баром, «скачано X из Y · N%», фазой и кнопкой «Отменить»; при неизвестном размере — индикатор без делений. Баннер расположен над строкой поиска и скрывается, пока активен поиск (поле в фокусе или введён запрос)."],
-    offline: ["15", "Библиотека · нет сети", "Офлайн ничего не ломает: установленные приложения работают, каталог честно говорит, что недоступен, и предлагает «Повторить». Добавление по QR или из буфера продолжает работать."],
+    library: ["14", "Библиотека", "Docker Hub как App Store: карточки только образов (песочницы, стеки compose и плагины не показываются), кнопка «Создать». Крупно — родное имя образа (nginx, postgres, nextcloud, portainer-ce, minio, alpine, traefik, it-tools), строкой ниже — полное `namespace/name:tag` (library/nginx:1.27, portainer/portainer-ce:latest, corentinth/it-tools:latest); для неизвестных образов крупно имя образа (legacy-admin, my-tool), без автозаполнения портов и переменных. Встроенная иконка; сетевая иконка Docker Hub приоритетнее встроенной. Категории — 16 динамических категорий Docker Hub в порядке сайта (не по алфавиту); при открытии сразу выбрана первая категория (Networking), список не пустой. В шапке — кнопка сортировки (↓↑): выпадающий список «По загрузкам» / «По звёздам» / «По названию», по умолчанию «По загрузкам»; сортировка меняет порядок карточек Docker Hub и установленных. Нажатие на поле поиска (даже с пустой строкой) скрывает категории и показывает единый список всех популярных образов в порядке Docker Hub (официальные → число загрузок); при вводе — результаты Docker Hub; выход из поиска — «Отмена» и крестик в поле. Тумблер «Только установленные» (по умолчанию выкл.): включён — видны только установленные карточки, отфильтрованные поиском, остальные карточки и категории скрыты; пусто — «Нет установленных образов». Поиск: есть на Docker Hub → карточка Docker Hub; иначе скачан на iPhone → карточка установленного образа с «Создать»; иначе — карточка «Создать из неизвестного образа». При скачивании образа — баннер прогресса с линейным баром, «скачано X из Y · N%», фазой и кнопкой «Отменить»; при неизвестном размере — индикатор без делений. Баннер расположен над строкой поиска и скрывается, пока активен поиск (поле в фокусе или введён запрос)."],
+    offline: ["15", "Библиотека · нет сети", "Офлайн ничего не ломает: установленные приложения работают, Docker Hub честно говорит, что недоступен, и предлагает «Повторить». Добавление по QR или из буфера продолжает работать."],
     install: ["16", "Установка · форма", "Одна кнопка и два вопроса, на которые уже даны разумные ответы: имя и порт. «Открыть после установки» включено."],
     installp: ["17", "Установка · прогресс", "Вместо бесконечной крутилки — линейный прогресс-бар по доле, «скачано 512 МБ из 1,2 ГБ · 42%» и статус фазы «скачиваю слои · 1.2 МБ/с · осталось ~3 с», кнопка «Отменить» (скрывает баннер и показывает тост «Загрузка отменена»)."],
-    create: ["18", "Новое приложение", "Форма создания: основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS) рядом с доступом; под блоком доступа — «Адрес для подключения: http(s)://192.168.1.10:<порт>» при «Всем в локальной сети» и http(s)://127.0.0.1:<порт> при «Только с этого iPhone», **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные. Переключателя запуска после создания нет. Внизу формы рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт приложение и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из каталога). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить»."],
+    create: ["18", "Новое приложение", "Форма создания: основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS) рядом с доступом; под блоком доступа — «Адрес для подключения: http(s)://192.168.1.10:<порт>» при «Всем в локальной сети» и http(s)://127.0.0.1:<порт> при «Только с этого iPhone», **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные. Переключателя запуска после создания нет. Внизу формы рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт приложение и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из Docker Hub). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить»."],
     sharemenu: ["19", "Поделиться · маленькое меню", "Всплывает рядом с кнопкой «Поделиться»: заголовок «Домашнее облако · рецепт · текст» и строки — «Скопировать текст» (в буфер), «Показать QR-код» (лист с QR), «Отправить текст…» (системный лист получает строку, без файла), а для приложения — «Скопировать адрес» и «Отправить адрес…» (адрес http(s)://192.168.1.10:<порт> или 127.0.0.1 с выбранным протоколом)."],
     qr: ["20", "QR-код рецепта", "Большой QR-код на светлой карточке: получатель наведёт камеру: «+» → «Сканировать QR». Только рецепт, текст, без образа. При выключенном доступе с других устройств вместо QR — «Доступ только с этого iPhone» и кнопка «Разрешить доступ с других устройств»."],
     share: ["21", "Меню «Поделиться»", "Кнопка «Поделиться» всегда активна (даже если доступ с других устройств выключен) и открывает компактное меню: «Скопировать текст», «Показать QR-код», «Отправить текст…» (системный лист iOS получает строку рецепта — только текст, без файла и образа), а у приложения ещё «Скопировать адрес» и «Отправить адрес…» с выбранным протоколом. Для приложения без доступа в рецепте подпись «только этот iPhone»; QR в этом случае предлагает разрешить доступ. Образом не делимся, данные и пароли не передаются."],
@@ -3730,15 +3835,15 @@ CMD ["python3", "app.py"]</textarea>
     ai: ["", "ИИ-помощник", "Чат, через который помощник управляет приложением: поиск образов по описанию, создание приложений, сборка образов из Dockerfile и Compose. Подсказки-действия и кнопки подтверждения."],
     storage: ["", "Хранилище", "Окно управления памятью: сводка «Занято 2,4 ГБ из 4 ГБ, свободно 1,6 ГБ», подзаголовок «Образы и тома данных»; только два раздела — «Образы» и «Тома» (приложений нет). В навбаре «Выбрать» и «Готово». Режим выбора: отметка нажатием на строку (кружок-галочка), нижняя панель «Выделить все/Снять выбор», «Удалить (N)» и «Отмена»; удаление выбранного — через storageDelModal с перечислением выбранных, после подтверждения строки сразу скрываются, пустые состояния «Образов нет» / «Томов нет»."],
     settings: ["22", "Профиль", "Профиль владельца и настройки: ядро, карточка «Хранилище» (кликабельна — открывает окно s-storage без приложений: сводка «Занято … из …, свободно …», разделы «Образы» и «Тома», режим выбора с «Выбрать», «Готово», «Выделить все/Снять выбор», «Удалить (N)», удаление с подтверждением), строка «Реестры и входы» (отдельного экрана установленных образов нет — они живут в Библиотеке по тумблеру «Только установленные»), оформление. Между «Оформлением» и «О программе» — заметный отступ."],
-    volumes: ["23", "Тома", "Квадратная сетка квадратных плиток томов (меньше карточек приложений): иконка, имя (до 2 строк), краткая занятость/размер. Тап открывает файлы тома. Долгое нажатие/контекстное меню — «Открыть», «Удалить» (подтверждение «Удалить том «имя»?»). «+» в шапке открывает лист создания тома: крупное поле «Имя тома», кнопки «Отмена»/«Создать»; имя любое непустое (кириллица, пробелы, регистр, эмодзи), пустое имя не создаётся — подсказка только при ошибке. Пустое состояние — «Томов нет» и кнопка «Новый том». Карточка «Хранилище» в настройках остаётся."],
-    volfiles: ["", "Том · файлы", "Файлы тома: квадратная сетка квадратных плиток папок и файлов (меньше блоков приложений), сверху заголовок-путь «том / папка / …», обновляется при входе; «Назад» — на уровень выше. «+» — «Новая папка», «Новый файл», «Импорт файла». Тап по папке открывает её, по файлу — редактор; долгое нажатие/контекстное меню: файл — «Открыть», «Копировать», «Переместить», «Переименовать», «Экспорт», «Удалить»; папка — без «Экспорт». «Выбрать» включает режим выделения: галочки на плитках, нижняя панель «Выделено: N», «Выделить все/Снять выбор», «Копировать», «Переместить», «Удалить» (с подтверждением), «Отмена». Копирование/перемещение — плашка «Копировать/Переместить „имя“» с «Вставить сюда»/«Переместить сюда» и «Отмена», остаётся при переходе по папкам; совпадение имени — суффикс « 2», « 3»; перемещение в ту же папку и папку внутрь себя запрещено с ошибкой-баннером. Перетаскивание после долгого нажатия: плитка едет за пальцем, папка/фон подсвечиваются; другим пальцем можно перейти в папку и отпустить туда. Листы «Новый файл»/«Новая папка»/«Переименовать» — с крупным полем ввода; ошибки — баннером."],
+    volumes: ["23", "Тома", "Квадратная сетка квадратных плиток томов (меньше карточек приложений): иконка, имя (до 2 строк), краткая занятость/размер. Под заголовком — поле поиска в нативном стиле iOS (#volSearchInput, placeholder «Поиск по томам», лупа и крестик очистки): фильтрует плитки по отображаемому имени без учёта регистра (кириллица, пробелы, регистр, эмодзи); пустой результат — «Ничего не найдено» (#volSearchEmpty), «+» остаётся доступной. Тап открывает файлы тома. Долгое нажатие/контекстное меню — «Открыть», «Удалить» (подтверждение «Удалить том «имя»?»). «+» в шапке открывает лист создания тома: крупное поле «Имя тома», кнопки «Отмена»/«Создать»; имя любое непустое (кириллица, пробелы, регистр, эмодзи), пустое имя не создаётся — подсказка только при ошибке. Пустое состояние — «Томов нет» и кнопка «Новый том». Карточка «Хранилище» в настройках остаётся."],
+    volfiles: ["", "Том · файлы", "Файлы тома: квадратная сетка квадратных плиток папок и файлов (меньше блоков приложений) по умолчанию; в шапке переключатель вида #vfViewBtn (блоками/списком, доступная подпись, выбор сохраняется в @AppStorage/локально; по умолчанию блоками). Сверху заголовок-путь «том / папка / …», под ним поле поиска #vfSearchInput «Поиск по файлам» (лупа, спиннер #vfSearchSpin, очистка #vfSearchClear). Вид списком — строки в карточке: цветной квадратный значок 40 pt, имя до 2 строк, под ним «размер · дата изменения», у папки шеврон; в режиме выделения галочка; все действия работают в обоих видах. Поиск рекурсивный по именам в текущей и вложенных папках: индикатор и «Поиск…», результаты показывают имя, путь родительской папки (если вложенный) и размер, «Найдено: N»; пусто — «Ничего не найдено» (#vfSearchEmpty). Во время поиска «Выбрать» и «+» скрыты, переключатель вида доступен; изменение/очистка запроса или переход в папку прерывают поиск. Тап по результату-папке открывает её и очищает поиск, по файлу — редактор; бинарный файл — тост «Этот файл нельзя открыть». «Назад» — на уровень выше (в поиске — сначала очищает поиск). «+» — «Новая папка», «Новый файл», «Импорт файла». Тап по папке открывает её, по файлу — редактор; долгое нажатие/контекстное меню: файл — «Открыть», «Копировать», «Переместить», «Переименовать», «Экспорт», «Удалить»; папка — без «Экспорт». «Выбрать» включает режим выделения: галочки на плитках/строках, нижняя панель «Выделено: N», «Выделить все/Снять выбор», «Копировать», «Переместить», «Удалить» (с подтверждением), «Отмена». Копирование/перемещение — плашка «Копировать/Переместить „имя“» с «Вставить сюда»/«Переместить сюда» и «Отмена», остаётся при переходе по папкам; совпадение имени — суффикс « 2», « 3»; перемещение в ту же папку и папку внутрь себя запрещено с ошибкой-баннером. Перетаскивание после долгого нажатия: плитка/строка едет за пальцем, папка/фон подсвечиваются; другим пальцем можно перейти в папку и отпустить туда. Листы «Новый файл»/«Новая папка»/«Переименовать» — с крупным полем ввода; ошибки — баннером."],
     voledit: ["", "Том · файл", "Редактор текстового файла тома: «Назад», имя файла, «Сохранить», путь к файлу, моноширинное поле по содержимому; сохранение обновляет размер и возвращает к списку файлов."],
-    image: ["", "Образ · описание", "Порядок сверху вниз: (1) родное имя образа с иконкой и бейджами, без размера рядом с именем; (2) редактируемое моноширинное поле тега #imgTagInput с кнопкой-шевроном #imgTagMenuBtn (список загруженных тегов; служебные *.sig/*.sbom/*.att/sha256-* скрыты; при загрузке — спиннер, при ошибке — «Повторить»; можно ввести любой тег, даже несуществующий); (3) рядом кнопки «Создать приложение» и «Удалить» (destructive, только для установленного образа, с подтверждением); (4) «О образе»: Размер, Слоёв, Digest, Издатель, Загрузок, Звёзд, Обновлён — значения зависят от выбранного тега; (5) «Описание»: отрендеренный markdown (заголовки, абзацы, списки, цитаты, блоки кода, inline-код, жирный/курсив, кликабельные ссылки), без сырых markdown-картинок/бейджей, []() и HTML; ссылка «Открыть в каталоге» сразу под блоком «О образе», перед «Описанием». Кнопка «Создать приложение» переносит введённый `repo:tag` в форму создания, не блокируется загрузкой/ошибкой тегов и не проверяет существование тега; окна «Тега нет в образе» нет. При открытии из строки «Образ» в обзоре приложения пара кнопок «Создать приложение» / «Удалить» скрыта (fromDetail)."],
+    image: ["", "Образ · описание", "Порядок сверху вниз: (1) родное имя образа с иконкой и бейджами, без размера рядом с именем; (2) редактируемое моноширинное поле тега #imgTagInput с кнопкой-шевроном #imgTagMenuBtn (список загруженных тегов; служебные *.sig/*.sbom/*.att/sha256-* скрыты; при загрузке — спиннер, при ошибке — «Повторить»; можно ввести любой тег, даже несуществующий); (3) рядом кнопки «Создать приложение» и «Удалить» (destructive, только для установленного образа, с подтверждением); (4) «О образе»: Размер, Слоёв, Digest, Издатель, Загрузок, Звёзд, Обновлён — значения зависят от выбранного тега; (5) «Описание»: отрендеренный markdown (заголовки, абзацы, списки, цитаты, блоки кода, inline-код, жирный/курсив, кликабельные ссылки), без сырых markdown-картинок/бейджей, []() и HTML; ссылка «Открыть в Docker Hub» сразу под блоком «О образе», перед «Описанием». Кнопка «Создать приложение» переносит введённый `repo:tag` в форму создания, не блокируется загрузкой/ошибкой тегов и не проверяет существование тега; окна «Тега нет в образе» нет. При открытии из строки «Образ» в обзоре приложения пара кнопок «Создать приложение» / «Удалить» скрыта (fromDetail)."],
     portbusy: ["", "Ошибка запуска · порт занят", "Ошибка запуска при занятом порте с кнопкой «Изменить порт»."],
     nospace: ["", "Недостаточно места", "Блокирующая ошибка до старта скачивания при нехватке места на iPhone, переход в «Тома»."],
     ingerror: ["", "Импорт · образ не найден", "Ошибка импорта, когда образа нет локально и скачать его нельзя: переход в Библиотеку или ввод другого образа."],
-    registries: ["", "Реестры образов", "Учётные записи: «Каталог образов» (вход или «не выполнен вход» с кнопкой «Войти в каталог образов») и свои реестры (ghcr.io, локальный 10.0.0.5:5000); «+» добавляет реестр, долгое нажатие/контекстное меню — удалить."],
-    registry: ["", "Реестр · вход", "Форма: адрес (ghcr.io, 10.0.0.5:5000), логин, токен или пароль (скрытое поле, после сохранения только маска ••••1f2e), «Без TLS (http)» для локальных реестров, «?» про токен каталога, «Сохранить» и «Удалить» с подтверждением."],
+    registries: ["", "Реестры образов", "Учётные записи: «Docker Hub» (вход или «не выполнен вход» с кнопкой «Войти в Docker Hub») и свои реестры (ghcr.io, локальный 10.0.0.5:5000); «+» добавляет реестр, долгое нажатие/контекстное меню — удалить."],
+    registry: ["", "Реестр · вход", "Форма: адрес (ghcr.io, 10.0.0.5:5000), логин, токен или пароль (скрытое поле, после сохранения только маска ••••1f2e), «Без TLS (http)» для локальных реестров, «?» про токен Docker Hub, «Сохранить» и «Удалить» с подтверждением."],
     ipad: ["23", "iPad · боковая панель", "Та же модель, адаптивная: сайдбар (ядро всегда внизу), список с группой в цветной рамке и детали рядом. Ложится на iPadOS 18 (sidebarAdaptable)."]
   };
 
@@ -4827,7 +4932,7 @@ CMD ["python3", "app.py"]</textarea>
     }
     if (empty){
       if (!libSearchMode && !querying && libActiveCat && hubVisible === 0 && instVisible === 0){
-        empty.innerHTML = 'В категории «' + libActiveCat + '» пока нет примеров<br>Поиск идёт по всему каталогу образов';
+        empty.innerHTML = 'В категории «' + libActiveCat + '» пока нет примеров<br>Поиск идёт по всему Docker Hub';
         empty.hidden = false;
       } else {
         empty.hidden = true;
@@ -5258,7 +5363,7 @@ CMD ["python3", "app.py"]</textarea>
       tty: ['Интерактивный режим', 'Приложение открывается как терминал: можно вводить команды. Аналог -i -t.'],
       command: ['Команда', 'Команда, которая запускается внутри приложения вместо заданной в образе.'],
       restart: ['Перезапуск', 'Что делать при остановке или сбое: не перезапускать, при сбое или всегда (--restart).'],
-      'registry-token': ['Токен каталога', 'Настройки аккаунта → Security → New access token. Вход поднимает лимит бесплатных скачиваний.'],
+      'registry-token': ['Токен Docker Hub', 'Настройки аккаунта Docker Hub → Security → New access token. Вход поднимает лимит бесплатных скачиваний.'],
       dns: ['DNS-сервер', 'IP-адрес DNS-сервера для приложения; можно указать несколько (--dns).'],
       network: ['Сеть', 'Какой сетью подключено приложение: bridge — обычная изолированная сеть по умолчанию.'],
       'lan-access': ['Доступ с других устройств', 'Включено по умолчанию: приложение доступно с других устройств по адресу 192.168.1.10:<порт>. Выключите, если оно нужно только на этом iPhone.'],
@@ -5821,19 +5926,19 @@ CMD ["python3", "app.py"]</textarea>
   if (snapRecreate) snapRecreate.addEventListener('click', function(){
     var st = document.getElementById('snapState');
     if (st) st.textContent = 'создаётся…';
-    showToast('Снимок пересоздаётся…');
+    showToast('Системный снимок пересоздаётся…');
     setTimeout(function(){
       if (st) st.textContent = 'готов · 180 МБ · только что';
-      showToast('Снимок пересоздан');
+      showToast('Системный снимок пересоздан');
     }, 600);
   });
 
   var diskExpandRow = document.getElementById('diskExpandRow');
   if (diskExpandRow) diskExpandRow.addEventListener('click', function(){
-    setText('diskVal', '32 ГБ · занято 2,2 ГБ');
-    setText('freeDiskVal', '29,8 ГБ');
+    setText('diskVal', 'всего 17 ГБ · занято 2,2 ГБ');
+    setText('freeDiskVal', '14,8 ГБ');
     diskExpandRow.style.display = 'none';
-    showToast('Диск расширяется · снимок пересоздаётся');
+    showToast('Диск расширяется до 17 ГБ · системный снимок пересоздаётся');
   });
   var logDaysSelect = document.getElementById('logDaysSelect');
   var logLimitSelect = document.getElementById('logLimitSelect');
@@ -6045,7 +6150,12 @@ CMD ["python3", "app.py"]</textarea>
     if (!el) return;
     var a = el.getAttribute('data-act');
     if (a === 'retry-engine'){ showToast('Ядро запускается…'); setTimeout(function(){ go('apps'); }, 400); }
-    else if (a === 'reset-snap'){ showToast('Снимок ядра сброшен · ядро запускается'); setTimeout(function(){ go('apps'); }, 500); }
+    else if (a === 'reset-snap'){ showToast('Системный снимок сброшен · ядро запускается'); setTimeout(function(){ go('apps'); }, 500); }
+    else if (a === 'clear-app-data'){
+      if (typeof clearDataBusy !== 'undefined' && clearDataBusy) return;
+      hideDetailClearError();
+      var clearModal = document.getElementById('clearDataModal'); if (clearModal) clearModal.style.display = 'flex';
+    }
     else if (a === 'stop-app'){ if (document.body.classList.contains('firstrun') || el.disabled) return; if (el.id === 'detailPowerBtn') return; var qpb = quickPowerTargetBtn(); if (qpb){ closeQuick(); beginPowerBusy(qpb); return; } showToast('Приложение остановлено'); }
     else if (a === 'clone-app'){ cloneFromMenu(false); }
     else if (a === 'clone-group'){ cloneFromMenu(true); }
@@ -6112,7 +6222,7 @@ CMD ["python3", "app.py"]</textarea>
       var delCb = document.getElementById('imageDelConfirm'); if (delCb) delCb.textContent = 'Удалить';
       var delM = document.getElementById('imageDelModal'); if (delM) delM.style.display = 'flex';
     }
-    else if (a === 'lib-retry'){ showToast('Каталог обновляется…'); setTimeout(function(){ go('library'); }, 400); }
+    else if (a === 'lib-retry'){ showToast('Загружаю Docker Hub…'); setTimeout(function(){ go('library'); }, 400); }
     else if (a === 'cancel-run'){ showToast('Установка отменена'); setTimeout(function(){ go('image'); }, 300); }
     else if (a === 'cancel-download'){ var db = el.closest('.dlbanner'); if (db) db.hidden = true; showToast('Загрузка отменена'); }
     else if (a === 'paste-buffer'){
@@ -6158,7 +6268,7 @@ CMD ["python3", "app.py"]</textarea>
     else if (a === 'open-ios-settings'){ showToast('Открываем Настройки iPhone…'); }
     else if (a === 'add-app'){ go('create'); }
     else if (a === 'logs-sessions'){ var lg = document.getElementById('s-logs'); if (lg) go('logs'); showToast('Сеанс: 3 · сегодня 14:02'); }
-    else if (a === 'engine-stop'){ applyEngineState('off'); document.querySelectorAll('#engineDemoChips .chip').forEach(function(c, i){ c.classList.toggle('on', i === 2); }); showToast('Ядро остановлено'); }
+    else if (a === 'engine-stop'){ if (typeof clearFirstRunTimers === 'function') clearFirstRunTimers(); enginePrepared = true; applyEngineState('off'); setEngineChipActive('off'); showToast('Ядро остановлено'); }
     else if (a === 'lib-sort'){
       libSortMode = el.getAttribute('data-sort') || 'pulls';
       sortLibCards();
@@ -6355,12 +6465,67 @@ CMD ["python3", "app.py"]</textarea>
       }, 1400);
     });
   }
+  var clearDataBusy = false;
+  function hideDetailClearError(){ var b = document.getElementById('detailClearError'); if (b) b.hidden = true; }
+  function showDetailClearError(msg){
+    var b = document.getElementById('detailClearError'), t = document.getElementById('detailClearErrorText');
+    if (t) t.textContent = msg || 'Не удалось очистить данные приложения.';
+    if (b) b.hidden = false;
+  }
+  function setClearDataBusyView(on){
+    clearDataBusy = !!on;
+    var row = document.getElementById('clearDataRow');
+    var title = document.getElementById('clearDataTitle');
+    var spin = document.getElementById('clearDataSpin');
+    var icon = document.getElementById('clearDataIcon');
+    var prog = document.getElementById('clearProgress');
+    var fill = document.getElementById('clearProgressFill');
+    if (row){ row.setAttribute('aria-disabled', on ? 'true' : 'false'); row.classList.toggle('is-busy', !!on); }
+    if (title) title.textContent = on ? 'Очищаю данные…' : 'Очистить данные приложения';
+    if (spin) spin.hidden = !on;
+    if (icon) icon.style.display = on ? 'none' : '';
+    if (prog) prog.hidden = !on;
+    if (fill){
+      if (on){
+        fill.style.transition = 'none'; fill.style.width = '0%';
+        setTimeout(function(){ if (!clearDataBusy) return; fill.style.transition = 'width 1.2s linear'; fill.style.width = '100%'; }, 30);
+      } else {
+        fill.style.transition = 'none'; fill.style.width = '0%';
+      }
+    }
+  }
+  function startClearData(){
+    if (clearDataBusy) return;
+    hideDetailClearError();
+    var m = document.getElementById('clearDataModal'); if (m) m.style.display = 'none';
+    setClearDataBusyView(true);
+    setTimeout(function(){
+      if (!clearDataBusy) return;
+      setClearDataBusyView(false);
+      hideDetailClearError();
+      detailRunning = false;
+      if (typeof setDetailPowerIdle === 'function') setDetailPowerIdle(false);
+      if (typeof setDetailStatus === 'function') setDetailStatus(false);
+      showToast('Данные очищены');
+    }, 1500);
+  }
+  var clearDataConfirmBtn = document.getElementById('clearDataConfirm');
+  if (clearDataConfirmBtn) clearDataConfirmBtn.addEventListener('click', startClearData);
   document.querySelectorAll('#detailDemoChips .chip').forEach(function(ch){
     ch.addEventListener('click', function(){
       document.querySelectorAll('#detailDemoChips .chip').forEach(function(c){ c.classList.remove('on'); });
       ch.classList.add('on');
       var st = ch.getAttribute('data-detail-state');
       var pv = document.getElementById('detailPortVal');
+      if (st === 'clear-error'){
+        detailRunning = true;
+        setDetailPowerIdle(true);
+        setDetailStatus(true);
+        showDetailClearError('Дождитесь остановки приложения и повторите.');
+        if (pv){ pv.textContent = '8081 · свободен'; pv.style.color = ''; }
+        return;
+      }
+      hideDetailClearError();
       if (st === 'starting'){
         detailRunning = true;
         setDetailPowerBusy('Запускается…');
@@ -6391,7 +6556,7 @@ CMD ["python3", "app.py"]</textarea>
       if (on){
         if (b._titleBeforeLock === undefined) b._titleBeforeLock = b.title;
         b.disabled = true;
-        b.title = 'Первый запуск — запуск приложений недоступен';
+        b.title = 'Идёт первичная настройка — запуск приложений недоступен';
       } else {
         b.disabled = b.classList.contains('busy');
         if (b._titleBeforeLock !== undefined){ b.title = b._titleBeforeLock; b._titleBeforeLock = undefined; }
@@ -6402,7 +6567,7 @@ CMD ["python3", "app.py"]</textarea>
       if (on){
         if (fp._titleBeforeLock === undefined) fp._titleBeforeLock = fp.title;
         fp.disabled = true;
-        fp.title = 'Первый запуск — запуск приложений недоступен';
+        fp.title = 'Идёт первичная настройка — запуск приложений недоступен';
       } else {
         fp.disabled = fp.classList.contains('busy');
         if (fp._titleBeforeLock !== undefined){ fp.title = fp._titleBeforeLock; fp._titleBeforeLock = undefined; }
@@ -6413,7 +6578,7 @@ CMD ["python3", "app.py"]</textarea>
       if (on){
         if (dp._titleBeforeLock === undefined) dp._titleBeforeLock = dp.title;
         dp.disabled = true;
-        dp.title = 'Первый запуск — запуск приложений недоступен';
+        dp.title = 'Идёт первичная настройка — запуск приложений недоступен';
       } else {
         dp.disabled = dp.classList.contains('busy');
         if (dp._titleBeforeLock !== undefined){ dp.title = dp._titleBeforeLock; dp._titleBeforeLock = undefined; }
@@ -6423,7 +6588,7 @@ CMD ["python3", "app.py"]</textarea>
     if (cr){
       cr.disabled = on;
       cr.classList.toggle('disabled', on);
-      if (on) cr.title = 'Первый запуск — запуск приложений недоступен'; else cr.removeAttribute('title');
+      if (on) cr.title = 'Идёт первичная настройка — запуск приложений недоступен'; else cr.removeAttribute('title');
     }
     document.querySelectorAll('#s-appmenu [data-act="stop-app"], #s-groupmenu [data-act="stop-group"]').forEach(function(b){
       if (on){
@@ -6485,63 +6650,103 @@ CMD ["python3", "app.py"]</textarea>
     }
     var gscr = document.getElementById('s-group');
     if (gscr) gscr.classList.toggle('engine-off', off || mode === 'err');
-    var firstRun = mode === 'firstrun';
+    var firstRun = mode === 'firstrun' || mode === 'booting' || mode === 'savingGolden';
+    var frTitle = mode === 'savingGolden' ? 'Готовлю быстрый запуск' : 'Первичная настройка';
     var headerDot = firstRun ? 'dot warm live' : (off ? (mode === 'err' ? 'dot err' : 'dot') : 'dot ok');
-    var headerTitle = firstRun ? 'Первый запуск — параметры' : (off ? (mode === 'err' ? 'Ядро остановлено — параметры' : 'Ядро не запущено — параметры') : 'Ядро работает — параметры');
-    var headerLabel = firstRun ? 'Первый запуск, параметры' : (off ? (mode === 'err' ? 'Ядро остановлено, параметры' : 'Ядро не запущено, параметры') : 'Ядро работает, параметры');
+    var headerTitle = firstRun ? frTitle + ' — параметры' : (off ? (mode === 'err' ? 'Ядро остановлено — параметры' : 'Ядро не запущено — параметры') : 'Ядро работает — параметры');
+    var headerLabel = firstRun ? frTitle + ', параметры' : (off ? (mode === 'err' ? 'Ядро остановлено, параметры' : 'Ядро не запущено, параметры') : 'Ядро работает, параметры');
     document.querySelectorAll('.estrip').forEach(function(e){
       var dt = e.querySelector('.dot'); if (dt) dt.className = headerDot;
       e.title = headerTitle; e.setAttribute('aria-label', headerLabel);
       e.querySelectorAll('span').forEach(function(sp){
-        if (sp.textContent === 'Ядро работает' || sp.textContent === 'Ядро не запущено' || sp.textContent === 'Ядро остановлено' || sp.textContent === 'Первый запуск') sp.textContent = firstRun ? 'Первый запуск' : (off ? (mode === 'err' ? 'Ядро остановлено' : 'Ядро не запущено') : 'Ядро работает');
+        if (['Ядро работает','Ядро не запущено','Ядро остановлено','Первичная настройка','Готовлю быстрый запуск'].indexOf(sp.textContent) >= 0) sp.textContent = firstRun ? frTitle : (off ? (mode === 'err' ? 'Ядро остановлено' : 'Ядро не запущено') : 'Ядро работает');
       });
     });
+  }
+  var enginePrepared = true;
+  var firstRunTimers = [];
+  function clearFirstRunTimers(){
+    firstRunTimers.forEach(function(t){ clearTimeout(t); });
+    firstRunTimers = [];
+  }
+  function setEngineChipActive(state){
+    document.querySelectorAll('#engineDemoChips .chip').forEach(function(c){ c.classList.toggle('on', c.getAttribute('data-engine-state') === state); });
   }
   function applyEngineState(state){
     if (state === true) state = 'err';
     if (state === false) state = 'ok';
-    var firstRun = state === 'firstrun' || state === 'booting' || state === 'savingGolden';
+    if (state === 'firstrun') state = 'booting';
+    var firstRun = state === 'booting' || state === 'savingGolden';
     var err = state === 'err', off = state === 'off';
-    engineMode = firstRun ? 'firstrun' : state;
+    var frTitle = state === 'savingGolden' ? 'Готовлю быстрый запуск' : 'Первичная настройка';
+    engineMode = state;
     var dot = document.getElementById('engineStatusDot');
     var title = document.getElementById('engineStatusTitle');
     var sub = document.getElementById('engineStatusSub');
     var box = document.getElementById('engineErrorBox');
+    var head = document.getElementById('engineStateHead');
+    var offDetail = document.getElementById('engineOffDetail');
+    var startRow = document.getElementById('engineStartRow');
+    var startDot = document.getElementById('engineStartDot');
     if (dot){ dot.className = firstRun ? 'dot warm live' : (err ? 'dot err' : off ? 'dot' : 'dot ok'); }
-    if (title) title.textContent = firstRun ? 'Первый запуск' : (err ? 'Ядро остановлено системой' : off ? 'Ядро не запущено' : 'Работает');
-    if (sub) sub.textContent = firstRun ? 'Готовлю быстрый запуск · это может занять несколько минут' : (err ? 'Телефону не хватило памяти · 14:32' : off ? 'Приложения остановлены · запустите ядро снова' : 'Из снимка · 1,2 с · запущен 14:20');
+    if (title) title.textContent = firstRun ? frTitle : (err ? 'Ядро остановлено системой' : off ? 'Ядро не запущено' : 'Работает');
+    if (sub) sub.textContent = firstRun ? 'Однократная подготовка системы · это может занять несколько минут' : (err ? 'Телефону не хватило памяти · 14:32' : off ? 'Приложения остановлены · включите ядро, чтобы их запустить' : 'Из снимка · 1,2 с · запущен 14:20');
     if (box) box.hidden = !err;
     var stopBtn = document.getElementById('engineStop');
-    if (stopBtn) stopBtn.style.display = (err || off) ? 'none' : '';
+    if (stopBtn) stopBtn.style.display = (err || off || firstRun) ? 'none' : '';
     var eTile = document.getElementById('engineStateTile');
     var eText = document.getElementById('engineStateText');
     var eMain = document.getElementById('engineMainBtns');
     var eStart = document.getElementById('engineStart');
-    if (eTile) eTile.hidden = off;
+    if (eTile){ eTile.hidden = off; eTile.className = 'tile ' + (firstRun ? 'g-orange' : 'g-green'); }
     if (eText) eText.hidden = off;
+    if (head) head.hidden = off;
     if (eMain) eMain.hidden = off;
     if (eStart) eStart.hidden = !off;
-    applyAppsEngineState(off || err, firstRun ? 'firstrun' : state);
+    if (offDetail){
+      offDetail.hidden = !off;
+      offDetail.textContent = enginePrepared
+        ? 'система подготовлена — ядро не запущено; нажмите «Включить ядро»'
+        : 'Приложения остановлены · включите ядро, чтобы их запустить';
+    }
+    if (startRow) startRow.hidden = !off;
+    if (startDot) startDot.className = 'dot';
+    document.querySelectorAll('.fr-title').forEach(function(t){ t.textContent = firstRun ? frTitle : 'Первичная настройка'; });
+    applyAppsEngineState(off || err, state);
     applyFirstRunLock(firstRun);
   }
   document.querySelectorAll('#engineDemoChips .chip').forEach(function(ch){
     ch.addEventListener('click', function(){
-      document.querySelectorAll('#engineDemoChips .chip').forEach(function(c){ c.classList.remove('on'); });
-      ch.classList.add('on');
-      applyEngineState(ch.getAttribute('data-engine-state'));
+      clearFirstRunTimers();
+      var st = ch.getAttribute('data-engine-state');
+      if (st === 'firstrun'){
+        enginePrepared = false;
+        setEngineChipActive('firstrun');
+        applyEngineState('booting');
+        firstRunTimers.push(setTimeout(function(){ applyEngineState('savingGolden'); }, 1400));
+        firstRunTimers.push(setTimeout(function(){ enginePrepared = true; applyEngineState('off'); setEngineChipActive('off'); }, 2800));
+        return;
+      }
+      if (st === 'off') enginePrepared = true;
+      setEngineChipActive(st);
+      applyEngineState(st);
     });
   });
   applyEngineState('ok');
   var engineStart = document.getElementById('engineStart');
   if (engineStart) engineStart.addEventListener('click', function(){
+    clearFirstRunTimers();
+    enginePrepared = true;
     showToast('Ядро запускается…');
     applyEngineState('ok');
-    document.querySelectorAll('#engineDemoChips .chip').forEach(function(c){ c.classList.toggle('on', c.getAttribute('data-engine-state') === 'ok'); });
+    setEngineChipActive('ok');
   });
   var engineRestart = document.getElementById('engineRestart');
   if (engineRestart) engineRestart.addEventListener('click', function(){
+    clearFirstRunTimers();
+    enginePrepared = true;
     applyEngineState('ok');
-    document.querySelectorAll('#engineDemoChips .chip').forEach(function(c, i){ c.classList.toggle('on', i === 0); });
+    setEngineChipActive('ok');
     showToast('Ядро запускается');
   });
   var TAB_DEFS = [['apps','Приложения','i-box'],['library','Библиотека','i-grid'],['ai','Помощник','i-ai'],['volumes','Тома','i-drive'],['settings','Профиль','i-user']];
@@ -6735,13 +6940,29 @@ CMD ["python3", "app.py"]</textarea>
     return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
   var volList = document.getElementById('volList');
+  var volSearchInput = document.getElementById('volSearchInput');
+  var volSearchClear = document.getElementById('volSearchClear');
   var volMenuTile = null;
   var volSheetBuilt = false;
   function volTiles(){ return volList ? Array.prototype.slice.call(volList.querySelectorAll('.vol-tile')) : []; }
-  function syncVolEmpty(){
+  function volFilter(){
+    var raw = volSearchInput ? (volSearchInput.value || '') : '';
+    var q = raw.trim().toLowerCase();
+    var tiles = volTiles(), visible = 0;
+    tiles.forEach(function(t){
+      var nmEl = t.querySelector('.vol-name');
+      var nm = nmEl ? nmEl.textContent : (t.getAttribute('data-volume') || '');
+      var ok = !q || String(nm).toLowerCase().indexOf(q) >= 0;
+      t.hidden = !ok;
+      if (ok) visible++;
+    });
+    if (volSearchClear) volSearchClear.hidden = !raw;
     var em = document.getElementById('volEmpty');
-    if (em) em.hidden = volTiles().length > 0;
+    var se = document.getElementById('volSearchEmpty');
+    if (se) se.hidden = !(q && visible === 0);
+    if (em) em.hidden = !(!q && tiles.length === 0);
   }
+  function syncVolEmpty(){ volFilter(); }
   function volSetPendingDelete(tile){
     if (!tile) return;
     var nm = tile.getAttribute('data-volume') || 'том';
@@ -6811,18 +7032,31 @@ CMD ["python3", "app.py"]</textarea>
       '<div class="vol-name">' + vfEscape(nm) + '</div><div class="vol-sub">0 Б · пустой</div>';
     volList.appendChild(tile);
     if (typeof VOL_FS !== 'undefined' && VOL_FS && !VOL_FS[nm]) VOL_FS[nm] = { type: 'dir', children: {} };
+    if (volSearchInput) volSearchInput.value = '';
+    if (volSearchClear) volSearchClear.hidden = true;
     syncVolEmpty();
     var pop = byId('volPop'); if (pop) pop.style.display = 'none';
     showToast('Том «' + nm + '» создан');
   }
   if (volList){
     syncVolEmpty();
+    if (volSearchInput){
+      volSearchInput.addEventListener('input', function(){ syncVolEmpty(); });
+      volSearchInput.addEventListener('keydown', function(e){
+        if (e.key === 'Escape'){ volSearchInput.value = ''; syncVolEmpty(); volSearchInput.blur(); }
+      });
+    }
+    if (volSearchClear) volSearchClear.addEventListener('click', function(){
+      if (volSearchInput) volSearchInput.value = '';
+      syncVolEmpty();
+      if (volSearchInput) volSearchInput.focus();
+    });
     var volSuppressClickUntil = 0;
     var volPress = null;
     function clearVolPress(){ if (volPress && volPress.timer) clearTimeout(volPress.timer); volPress = null; }
     volList.addEventListener('click', function(e){
       var tile = e.target.closest && e.target.closest('.vol-tile');
-      if (!tile || Date.now() < volSuppressClickUntil) return;
+      if (!tile) return;
       var nm = tile.getAttribute('data-volume');
       if (nm) openVolumeFileBrowser(nm);
     });
@@ -6896,6 +7130,12 @@ CMD ["python3", "app.py"]</textarea>
     'build-cache': { type: 'dir', children: { 'cache': { type: 'dir', children: {} } } }
   };
   var vfVol = 'web-data', vfPath = [], vfFileName = '';
+  var vfViewMode = 'grid';
+  try {
+    var vfSavedView = localStorage.getItem('stead.volfiles.view');
+    if (vfSavedView === 'list' || vfSavedView === 'grid') vfViewMode = vfSavedView;
+  } catch (e) {}
+  var vfSearchQuery = '', vfSearchTimer = null, vfSearchResults = [], vfSearchBusy = false;
   var vfSuppressClickUntil = 0;
   var vfSelMode = false, vfSelNames = {};
   var vfPending = null;
@@ -6903,6 +7143,7 @@ CMD ["python3", "app.py"]</textarea>
   var vfCtxName = '', vfCtxIsDir = false;
   var vfScreenEl = document.getElementById('s-volfiles');
   var vfList = document.getElementById('vfList');
+  var vfSearchInput = document.getElementById('vfSearchInput');
   var vfBannerTimer = null;
   function vfNode(){
     var n = VOL_FS[vfVol] || (VOL_FS[vfVol] = { type: 'dir', children: {} });
@@ -6917,7 +7158,101 @@ CMD ["python3", "app.py"]</textarea>
     if (vfBannerTimer) clearTimeout(vfBannerTimer);
     vfBannerTimer = setTimeout(function(){ banner.hidden = true; }, 3200);
   }
-  function vfRender(){
+  function vfListClass(){ return vfViewMode === 'list' ? 'vf-list' : 'vf-grid'; }
+  function vfSyncViewUI(){
+    var btn = byId('vfViewBtn'), use = byId('vfViewIcon');
+    var toList = vfViewMode === 'grid';
+    if (use) use.setAttribute('href', toList ? '#i-list' : '#i-grid');
+    if (btn){
+      var lbl = toList ? 'Показать списком' : 'Показать блоками';
+      btn.title = lbl;
+      btn.setAttribute('aria-label', lbl);
+    }
+  }
+  function vfSetView(mode){
+    vfViewMode = mode === 'list' ? 'list' : 'grid';
+    try { localStorage.setItem('stead.volfiles.view', vfViewMode); } catch (e) {}
+    vfSyncViewUI();
+    vfRender();
+  }
+  function vfResetSearchUI(){
+    if (vfSearchTimer){ clearTimeout(vfSearchTimer); vfSearchTimer = null; }
+    vfSearchBusy = false; vfSearchQuery = ''; vfSearchResults = [];
+    var inp = byId('vfSearchInput'); if (inp) inp.value = '';
+    var clr = byId('vfSearchClear'); if (clr) clr.hidden = true;
+    var spin = byId('vfSearchSpin'); if (spin) spin.hidden = true;
+    var st = byId('vfSearchState'); if (st){ st.hidden = true; st.textContent = ''; }
+    var se = byId('vfSearchEmpty'); if (se) se.hidden = true;
+    if (vfScreenEl) vfScreenEl.classList.remove('searching');
+  }
+  function vfSearchCollect(node, q, path, out){
+    if (!node || !node.children || out.length >= 200) return out;
+    var keys = Object.keys(node.children).sort();
+    keys.forEach(function(k){
+      var e = node.children[k];
+      if (String(k).toLowerCase().indexOf(q) >= 0){
+        out.push({ name: k, node: e, parentPath: path.slice(), isDir: e.type === 'dir' });
+      }
+      if (e.type === 'dir' && path.length < 6) vfSearchCollect(e, q, path.concat([k]), out);
+    });
+    return out;
+  }
+  function vfRenderSearch(){
+    var list = vfList || byId('vfList');
+    if (!list) return;
+    list.className = vfListClass();
+    var pt = byId('vfPath'); if (pt) pt.textContent = [vfVol].concat(vfPath).join(' / ');
+    var tt = byId('vfTitle'); if (tt) tt.textContent = 'Файлы';
+    var se = byId('vfSearchEmpty'), st = byId('vfSearchState');
+    if (vfSearchBusy){
+      list.innerHTML = '';
+      if (se) se.hidden = true;
+      return;
+    }
+    if (st){ st.hidden = false; st.textContent = 'Найдено: ' + vfSearchResults.length; }
+    if (!vfSearchResults.length){
+      list.innerHTML = '';
+      if (se) se.hidden = false;
+      return;
+    }
+    if (se) se.hidden = true;
+    list.innerHTML = '';
+    vfSearchResults.forEach(function(res, idx){
+      var isDir = res.isDir, e = res.node;
+      var nested = res.parentPath && res.parentPath.length > 0;
+      var div = document.createElement('div');
+      div.className = 'vf-bcell vf-search-hit' + (isDir ? '' : ' vf-search-file') + (nested ? ' vf-nested' : '');
+      div.setAttribute('data-vf-hit', String(idx));
+      var pathLabel = [vfVol].concat(res.parentPath).join(' / ');
+      var sizeLabel = isDir ? 'Папка' : (e.size || '—');
+      div.innerHTML = '<div class="vf-square"><svg class="ic"><use href="#' + (isDir ? 'i-folder' : 'i-doc') + '"/></svg></div>' +
+        '<div class="vf-info"><div class="vf-name">' + vfEscape(res.name) + '</div>' +
+        '<div class="vf-meta"><span class="vf-result-path">' + vfEscape(pathLabel) + '</span><span class="vf-result-sep"> · </span><span class="vf-size">' + vfEscape(sizeLabel) + '</span></div></div>' +
+        (isDir ? '<span class="vf-chev"><svg class="ic"><use href="#i-chev"/></svg></span>' : '');
+      list.appendChild(div);
+    });
+  }
+  function vfRunSearch(q){
+    vfSearchQuery = q; vfSearchBusy = true;
+    if (vfSelMode) vfExitSelect();
+    if (vfScreenEl) vfScreenEl.classList.add('searching');
+    var clr = byId('vfSearchClear'); if (clr) clr.hidden = false;
+    var spin = byId('vfSearchSpin'); if (spin) spin.hidden = false;
+    var st = byId('vfSearchState'); if (st){ st.hidden = false; st.textContent = 'Поиск…'; }
+    var se = byId('vfSearchEmpty'); if (se) se.hidden = true;
+    var list = vfList || byId('vfList');
+    if (list){ list.className = vfListClass(); list.innerHTML = ''; }
+    if (vfSearchTimer) clearTimeout(vfSearchTimer);
+    vfSearchTimer = setTimeout(function(){
+      vfSearchTimer = null;
+      if (vfSearchQuery !== q) return;
+      vfSearchBusy = false;
+      var spin2 = byId('vfSearchSpin'); if (spin2) spin2.hidden = true;
+      vfSearchResults = vfSearchCollect(vfNode(), q, [], []);
+      vfRenderSearch();
+    }, 260);
+  }
+  function vfRenderFolder(){
     var node = vfNode();
     var list = vfList || document.getElementById('vfList');
     var pt = document.getElementById('vfPath');
@@ -6925,7 +7260,9 @@ CMD ["python3", "app.py"]</textarea>
     if (tt) tt.textContent = 'Файлы';
     if (pt) pt.textContent = [vfVol].concat(vfPath).join(' / ');
     if (!list) return;
+    list.className = vfListClass();
     list.innerHTML = '';
+    var se = byId('vfSearchEmpty'); if (se) se.hidden = true;
     var keys = Object.keys(node.children || {});
     if (vfSelMode){
       Object.keys(vfSelNames).forEach(function(k){ if (!node.children || !node.children[k]) delete vfSelNames[k]; });
@@ -6946,14 +7283,20 @@ CMD ["python3", "app.py"]</textarea>
       div.className = 'vf-bcell';
       if (vfSelMode && vfSelNames[k]) div.classList.add('sel');
       div.setAttribute(isDir ? 'data-vf-dir' : 'data-vf-file', k);
-      var safe = vfEscape(k);
+      var sizeLabel = isDir ? '—' : (e.size || '—');
+      var dateLabel = e.date || '12 дек';
       div.innerHTML = '<div class="vf-square"><svg class="ic"><use href="#' + (isDir ? 'i-folder' : 'i-doc') + '"/></svg></div>' +
-        '<div class="vf-name">' + safe + '</div>' +
-        (isDir ? '' : '<div class="vf-size">' + (e.size || '—') + '</div>');
+        '<div class="vf-info"><div class="vf-name">' + vfEscape(k) + '</div>' +
+        '<div class="vf-meta"><span class="vf-size">' + vfEscape(sizeLabel) + '</span><span class="vf-date"> · ' + vfEscape(dateLabel) + '</span></div></div>' +
+        (isDir ? '<span class="vf-chev"><svg class="ic"><use href="#i-chev"/></svg></span>' : '');
       if (!isDir && e.binary) div.setAttribute('data-vf-binary', '1');
       list.appendChild(div);
     });
     if (vfSelMode) vfSyncSel();
+  }
+  function vfRender(){
+    if (vfSearchQuery){ vfRenderSearch(); return; }
+    vfRenderFolder();
   }
   function vfSyncSel(){
     if (!vfList) return;
@@ -6965,7 +7308,7 @@ CMD ["python3", "app.py"]</textarea>
     if (allBtn) allBtn.textContent = (tiles.length && sel.length === tiles.length) ? 'Снять выбор' : 'Выделить все';
   }
   function vfEnterSelect(){
-    if (vfSelMode) return;
+    if (vfSelMode || vfSearchQuery) return;
     vfSelMode = true; vfSelNames = {};
     if (vfScreenEl) vfScreenEl.classList.add('selmode');
     var bar = byId('vfMultiBar'); if (bar) bar.style.display = 'flex';
@@ -6985,17 +7328,21 @@ CMD ["python3", "app.py"]</textarea>
   function openVolumeFileBrowser(name){
     vfVol = name; vfPath = []; vfFileName = '';
     vfExitSelect();
+    vfResetSearchUI();
     if (!VOL_FS[name]) VOL_FS[name] = { type: 'dir', children: {} };
     var banner = byId('vfBanner'); if (banner) banner.hidden = true;
     vfRender();
     go('volfiles');
   }
-  function openVolumeFile(name){
+  function openVolumeFile(name, parentPath){
+    if (parentPath) vfPath = parentPath.slice();
     var node = vfNode().children[name];
     if (!node || node.type !== 'file' || node.binary || node.special) return;
+    vfResetSearchUI();
     vfFileName = name;
     setText('veTitle', name);
     setText('vePath', '/' + [vfVol].concat(vfPath, [name]).join('/'));
+    vfRenderFolder();
     var ta = document.getElementById('veText');
     if (ta){
       ta.value = node.text || '';
@@ -7011,8 +7358,9 @@ CMD ["python3", "app.py"]</textarea>
   function vfOpenEntry(name, isDir){
     if (isDir){
       vfExitSelect();
+      vfResetSearchUI();
       vfPath.push(name);
-      vfRender();
+      vfRenderFolder();
       return;
     }
     var nd = vfNode().children[name];
@@ -7023,6 +7371,23 @@ CMD ["python3", "app.py"]</textarea>
     vfList.addEventListener('click', function(e){
       var row = e.target.closest && e.target.closest('.vf-bcell');
       if (!row) return;
+      if (vfSearchQuery){
+        if (Date.now() < vfSuppressClickUntil){ e.preventDefault(); e.stopPropagation(); return; }
+        var hit = row.getAttribute('data-vf-hit');
+        if (hit === null || hit === undefined) return;
+        var res = vfSearchResults[parseInt(hit, 10)];
+        if (!res) return;
+        if (res.isDir){
+          vfExitSelect();
+          vfResetSearchUI();
+          vfPath = res.parentPath.concat([res.name]);
+          vfRenderFolder();
+        } else {
+          if (res.node.binary || res.node.special){ showToast('Этот файл нельзя открыть'); return; }
+          openVolumeFile(res.name, res.parentPath);
+        }
+        return;
+      }
       var dir = row.getAttribute('data-vf-dir'), file = row.getAttribute('data-vf-file');
       var name = dir || file || '';
       if (vfSelMode){
@@ -7040,6 +7405,12 @@ CMD ["python3", "app.py"]</textarea>
   document.addEventListener('click', function(e){
     var b = e.target.closest && e.target.closest('#s-volfiles .navbar .back');
     if (!b) return;
+    if (vfSearchQuery || (vfSearchInput && vfSearchInput.value)){
+      e.preventDefault(); e.stopPropagation();
+      vfResetSearchUI();
+      vfRenderFolder();
+      return;
+    }
     if (vfSelMode){
       e.preventDefault(); e.stopPropagation();
       vfExitSelect();
@@ -7047,7 +7418,7 @@ CMD ["python3", "app.py"]</textarea>
     }
     if (vfPath.length){
       e.preventDefault(); e.stopPropagation();
-      vfPath.pop(); vfRender();
+      vfPath.pop(); vfRenderFolder();
     }
   }, true);
   var vfPrompt = null, vfPromptCb = null;
@@ -7174,6 +7545,31 @@ CMD ["python3", "app.py"]</textarea>
   });
   var vfPasteCancel = byId('vfPasteCancel');
   if (vfPasteCancel) vfPasteCancel.addEventListener('click', vfClearPending);
+  // ---- view toggle + search ----
+  var vfViewBtn = byId('vfViewBtn');
+  if (vfViewBtn) vfViewBtn.addEventListener('click', function(){
+    vfSetView(vfViewMode === 'grid' ? 'list' : 'grid');
+  });
+  vfSyncViewUI();
+  function vfHandleSearchInput(){
+    var raw = (vfSearchInput && vfSearchInput.value) || '';
+    var q = raw.trim();
+    var clr = byId('vfSearchClear'); if (clr) clr.hidden = !raw;
+    if (!q){ vfResetSearchUI(); vfRenderFolder(); return; }
+    vfRunSearch(q.toLowerCase());
+  }
+  if (vfSearchInput){
+    vfSearchInput.addEventListener('input', vfHandleSearchInput);
+    vfSearchInput.addEventListener('keydown', function(e){
+      if (e.key === 'Escape'){ vfResetSearchUI(); vfRenderFolder(); }
+    });
+  }
+  var vfSearchClear = byId('vfSearchClear');
+  if (vfSearchClear) vfSearchClear.addEventListener('click', function(){
+    vfResetSearchUI();
+    vfRenderFolder();
+    if (vfSearchInput) vfSearchInput.focus();
+  });
   // ---- files selection bar ----
   var vfSelectBtn = byId('vfSelectBtn');
   if (vfSelectBtn) vfSelectBtn.addEventListener('click', vfEnterSelect);
@@ -7241,7 +7637,7 @@ CMD ["python3", "app.py"]</textarea>
       var cell = e.target.closest && e.target.closest('.vf-bcell');
       if (!cell) return;
       e.preventDefault();
-      if (vfSelMode) return;
+      if (vfSelMode || vfSearchQuery) return;
       vfSuppressClickUntil = Date.now() + 450;
       vfOpenContext(cell);
     });
@@ -7313,7 +7709,7 @@ CMD ["python3", "app.py"]</textarea>
   if (vfList){
     vfList.addEventListener('pointerdown', function(e){
       if (e.button !== undefined && e.button !== 0) return;
-      if (vfSelMode || vfDrag || Date.now() < vfSuppressClickUntil) return;
+      if (vfSelMode || vfDrag || vfSearchQuery) return;
       var cell = e.target.closest && e.target.closest('.vf-bcell');
       if (!cell) return;
       vfClearPress();
@@ -7406,7 +7802,7 @@ CMD ["python3", "app.py"]</textarea>
   var vfPlusBtn = document.getElementById('vfPlusBtn');
   if (vfPlusBtn) vfPlusBtn.addEventListener('click', function(e){
     e.stopPropagation();
-    if (vfSelMode) return;
+    if (vfSelMode || vfSearchQuery) return;
     var scr = document.getElementById('s-volfiles');
     showCtxMenu(vfPlusBtn, vfPlusHtml, scr);
   });
@@ -7576,29 +7972,29 @@ CMD ["python3", "app.py"]</textarea>
   }
 
   var IMG_INFO = {
-    nextcloud: { head: 'Nextcloud', defTag: '29', tags: ['29', '28', 'latest'], size: '1,18 ГБ', layers: '12', pulls: '1,2 млрд', stars: '8,1 тыс.', updated: '5 дней назад', docs: 'https://catalog.stead.app/_/nextcloud',
-      desc: '# Nextcloud\n\nSelf-hosted **productivity platform**: files, photos, calendars and contacts.\n\n> Runs as a single web app; attach a persistent volume for user data.\n\n## Exposed ports\n\n- `80/tcp` — HTTP web interface\n- `443/tcp` — HTTPS (when configured)\n\n## Volumes\n\n- `/var/www/html` — application files and persistent user data\n\n## Environment variables\n\n- `NEXTCLOUD_ADMIN_USER` — administrator username\n- `NEXTCLOUD_ADMIN_PASSWORD` — administrator password\n- `NEXTCLOUD_TRUSTED_DOMAINS` — trusted domains for reverse proxies\n\n## Quick start\n\n```sh\ncd /var/www/html && php occ status\n```\n\n[Documentation](https://catalog.stead.app/_/nextcloud)\n\n[![Nextcloud](https://img.shields.io/badge/nextcloud-official-brightgreen)](https://catalog.stead.app/_/nextcloud)' },
-    portainer: { head: 'Portainer CE', defTag: 'latest', tags: ['latest', '2.21', 'lts'], size: '85 МБ', layers: '6', pulls: '1,1 млрд', stars: '9,4 тыс.', updated: '2 дня назад', docs: 'https://catalog.stead.app/r/portainer/portainer-ce',
+    nextcloud: { head: 'Nextcloud', defTag: '29', tags: ['29', '28', 'latest'], size: '1,18 ГБ', layers: '12', pulls: '1,2 млрд', stars: '8,1 тыс.', updated: '5 дней назад', docs: 'https://hub.docker.com/_/nextcloud',
+      desc: '# Nextcloud\n\nSelf-hosted **productivity platform**: files, photos, calendars and contacts.\n\n> Runs as a single web app; attach a persistent volume for user data.\n\n## Exposed ports\n\n- `80/tcp` — HTTP web interface\n- `443/tcp` — HTTPS (when configured)\n\n## Volumes\n\n- `/var/www/html` — application files and persistent user data\n\n## Environment variables\n\n- `NEXTCLOUD_ADMIN_USER` — administrator username\n- `NEXTCLOUD_ADMIN_PASSWORD` — administrator password\n- `NEXTCLOUD_TRUSTED_DOMAINS` — trusted domains for reverse proxies\n\n## Quick start\n\n```sh\ncd /var/www/html && php occ status\n```\n\n[Documentation](https://hub.docker.com/_/nextcloud)\n\n[![Nextcloud](https://img.shields.io/badge/nextcloud-official-brightgreen)](https://hub.docker.com/_/nextcloud)' },
+    portainer: { head: 'Portainer CE', defTag: 'latest', tags: ['latest', '2.21', 'lts'], size: '85 МБ', layers: '6', pulls: '1,1 млрд', stars: '9,4 тыс.', updated: '2 дня назад', docs: 'https://hub.docker.com/r/portainer/portainer-ce',
       desc: 'Portainer CE is a lightweight management UI for apps, images, volumes and networks.\n\nExposed ports\n8000/tcp — Edge agent tunnel\n9000/tcp — HTTP management interface\n9443/tcp — HTTPS management interface\n\nVolumes\n/var/run/stead.sock — runtime socket (mounted into the app)\n/data — Portainer configuration and database\n\nEnvironment variables\n--admin-password — optional password hash for the initial admin user\n\nUsage: publish 9000/tcp (or 9443/tcp) and mount /var/run/stead.sock plus /data.' },
-    nginx: { head: 'nginx', defTag: '1.27', tags: ['1.27', '1.26', '1.27.sig', '1.27.sbom', '1.27.att', 'sha256-9f3c2a1b', 'alpine', 'latest'], size: '61 МБ', layers: '8', pulls: '10 млрд', stars: '21,4 тыс.', updated: '5 дней назад', docs: 'https://catalog.stead.app/_/nginx',
-      desc: '# nginx\n\nOfficial **high-performance** HTTP server, reverse proxy and mail proxy.\n\n## Exposed ports\n\n- `80/tcp` — HTTP\n- `443/tcp` — HTTPS\n\n## Volumes\n\n- `/usr/share/nginx/html` — static web content\n- `/etc/nginx/conf.d` — custom configuration\n\n## Quick start\n\n```sh\nnginx -g \'daemon off;\'\n```\n\n[Documentation](https://catalog.stead.app/_/nginx)\n\n[![nginx](https://img.shields.io/badge/nginx-official-brightgreen)](https://catalog.stead.app/_/nginx)' },
-    alpine: { head: 'Alpine', defTag: '3.20', tags: ['3.20', '3.19', 'latest'], size: '8 МБ', layers: '1', pulls: '10 млрд', stars: '18,2 тыс.', updated: '6 дней назад', docs: 'https://catalog.stead.app/_/alpine',
+    nginx: { head: 'nginx', defTag: '1.27', tags: ['1.27', '1.26', '1.27.sig', '1.27.sbom', '1.27.att', 'sha256-9f3c2a1b', 'alpine', 'latest'], size: '61 МБ', layers: '8', pulls: '10 млрд', stars: '21,4 тыс.', updated: '5 дней назад', docs: 'https://hub.docker.com/_/nginx',
+      desc: '# nginx\n\nOfficial **high-performance** HTTP server, reverse proxy and mail proxy.\n\n## Exposed ports\n\n- `80/tcp` — HTTP\n- `443/tcp` — HTTPS\n\n## Volumes\n\n- `/usr/share/nginx/html` — static web content\n- `/etc/nginx/conf.d` — custom configuration\n\n## Quick start\n\n```sh\nnginx -g \'daemon off;\'\n```\n\n[Documentation](https://hub.docker.com/_/nginx)\n\n[![nginx](https://img.shields.io/badge/nginx-official-brightgreen)](https://hub.docker.com/_/nginx)' },
+    alpine: { head: 'Alpine', defTag: '3.20', tags: ['3.20', '3.19', 'latest'], size: '8 МБ', layers: '1', pulls: '10 млрд', stars: '18,2 тыс.', updated: '6 дней назад', docs: 'https://hub.docker.com/_/alpine',
       desc: 'Alpine is a small, security-oriented image based on musl libc and BusyBox.\n\nExposed ports\nNone by default\n\nVolumes\nNone by default\n\nEnvironment variables\nNo special environment variables are required\n\nUsage: use alpine:3.20 as a minimal base for shells, scripts and small services.' },
-    postgres: { head: 'PostgreSQL', defTag: '16', tags: ['16', '15', '17', 'latest'], size: '428 МБ', layers: '9', pulls: '1,5 млрд', stars: '13,7 тыс.', updated: '3 дня назад', docs: 'https://catalog.stead.app/_/postgres',
+    postgres: { head: 'PostgreSQL', defTag: '16', tags: ['16', '15', '17', 'latest'], size: '428 МБ', layers: '9', pulls: '1,5 млрд', stars: '13,7 тыс.', updated: '3 дня назад', docs: 'https://hub.docker.com/_/postgres',
       desc: 'PostgreSQL is an advanced open-source relational database.\n\nExposed ports\n5432/tcp — PostgreSQL wire protocol\n\nVolumes\n/var/lib/postgresql/data — database files, cluster state and WAL\n\nEnvironment variables\nPOSTGRES_PASSWORD — password for the superuser (required)\nPOSTGRES_USER — custom superuser name (default: postgres)\nPOSTGRES_DB — database created on first start\nPGDATA — optional custom data directory\n\nUsage: set POSTGRES_PASSWORD and mount a volume at /var/lib/postgresql/data.' },
-    python: { head: 'Python', defTag: '3.12', tags: ['3.12', '3.11', 'slim', 'alpine'], size: '349 МБ', layers: '9', pulls: '1,8 млрд', stars: '9,8 тыс.', updated: '4 дня назад', docs: 'https://catalog.stead.app/_/python',
+    python: { head: 'Python', defTag: '3.12', tags: ['3.12', '3.11', 'slim', 'alpine'], size: '349 МБ', layers: '9', pulls: '1,8 млрд', stars: '9,8 тыс.', updated: '4 дня назад', docs: 'https://hub.docker.com/_/python',
       desc: 'Python is an interpreted, high-level programming language used for scripts, bots and web services.\n\nExposed ports\nNone by default\n\nVolumes\nNone by default\n\nEnvironment variables\nPYTHONUNBUFFERED — write stdout and stderr without buffering\nPYTHONDONTWRITEBYTECODE — do not write .pyc files\nPIP_NO_CACHE_DIR — disable pip cache\n\nUsage: mount your source code and set a command such as python app.py.' },
-    minio: { head: 'MinIO', defTag: 'latest', tags: ['latest', 'RELEASE.2025', 'RELEASE.2024'], size: '112 МБ', layers: '4', pulls: '1,4 млрд', stars: '7,2 тыс.', updated: '2 дня назад', docs: 'https://catalog.stead.app/r/minio/minio',
+    minio: { head: 'MinIO', defTag: 'latest', tags: ['latest', 'RELEASE.2025', 'RELEASE.2024'], size: '112 МБ', layers: '4', pulls: '1,4 млрд', stars: '7,2 тыс.', updated: '2 дня назад', docs: 'https://hub.docker.com/r/minio/minio',
       desc: 'MinIO is a high-performance, S3-compatible object storage server.\n\nExposed ports\n9000/tcp — S3 API and the web console\n9001/tcp — dedicated console port (newer releases)\n\nVolumes\n/data — object storage directory\n\nEnvironment variables\nMINIO_ROOT_USER — access key for the root user\nMINIO_ROOT_PASSWORD — secret key for the root user\n\nUsage: run minio server /data --console-address ":9001" with a mounted /data volume.' },
-    memos: { head: 'Memos', defTag: 'latest', tags: ['latest', '0.24', '0.23'], size: '28 МБ', layers: '3', pulls: '400 млн', stars: '3,1 тыс.', updated: '1 неделю назад', docs: 'https://catalog.stead.app/r/neosmemo/memos',
+    memos: { head: 'Memos', defTag: 'latest', tags: ['latest', '0.24', '0.23'], size: '28 МБ', layers: '3', pulls: '400 млн', stars: '3,1 тыс.', updated: '1 неделю назад', docs: 'https://hub.docker.com/r/neosmemo/memos',
       desc: 'Memos is a lightweight, self-hosted note-taking application with a web interface.\n\nExposed ports\n5230/tcp — HTTP web interface\n\nVolumes\n/var/opt/memos — database and memo data\n\nEnvironment variables\nMEMOS_PORT — listening port (default: 5230)\nMEMOS_MODE — application mode (prod or dev)\n\nUsage: mount /var/opt/memos and publish 5230/tcp.' },
-    traefik: { head: 'Traefik', defTag: 'v3.1', tags: ['v3.1', 'v3.0', 'latest'], size: '158 МБ', layers: '4', pulls: '420 млн', stars: '52 тыс.', updated: '3 дня назад', docs: 'https://catalog.stead.app/_/traefik',
+    traefik: { head: 'Traefik', defTag: 'v3.1', tags: ['v3.1', 'v3.0', 'latest'], size: '158 МБ', layers: '4', pulls: '420 млн', stars: '52 тыс.', updated: '3 дня назад', docs: 'https://hub.docker.com/_/traefik',
       desc: 'Traefik is an official image of the cloud-native application proxy that routes HTTP and TCP traffic and issues certificates.\n\nExposed ports\n80/tcp — HTTP entrypoint\n443/tcp — HTTPS entrypoint\n8080/tcp — dashboard and API\n\nVolumes\n/traefik — configuration file and dynamic providers\n\nUsage: mount /traefik or pass --providers.stead to route traffic to other apps on the same network.' },
-    'corentinth/it-tools': { head: 'it-tools', defTag: 'latest', tags: ['latest', '2.1', '1.9'], size: '18 МБ', layers: '3', pulls: '8 млн', stars: '24 тыс.', updated: 'вчера', docs: 'https://catalog.stead.app/r/corentinth/it-tools',
-      desc: '# it-tools\n\nCollection of **handy developer utilities** in one web app.\n\n## Features\n\n- Converters, encoders and formatters\n- Hash, UUID and token generators\n- Network and text tools\n\n## Quick start\n\n```sh\nserve the static bundle on port 80\n```\n\n[Documentation](https://catalog.stead.app/r/corentinth/it-tools)' },
-    'my-tool': { head: 'My Tool', defTag: '1.0', tagsError: true, tags: ['1.0', 'latest'], size: '24 МБ', layers: '2', pulls: '—', stars: '—', updated: 'локальный образ', docs: 'https://catalog.stead.app',
-      desc: 'My Tool is a locally loaded image that is not present in the image catalog.\n\nExposed ports\n8080/tcp — HTTP interface\n\nVolumes\n/data — persistent application data\n\nEnvironment variables\nAPP_MODE — application mode (prod or dev)\n\nUsage: run the image with port 8080 and mount /data to keep data between restarts.' },
-    legacy: { head: 'Legacy Admin', defTag: '1.0', tags: ['1.0'], size: '220 МБ', layers: '5', pulls: '2 млн', stars: '12', updated: '2 года назад', platform: 'linux/amd64', docs: 'https://catalog.stead.app',
+    'corentinth/it-tools': { head: 'it-tools', defTag: 'latest', tags: ['latest', '2.1', '1.9'], size: '18 МБ', layers: '3', pulls: '8 млн', stars: '24 тыс.', updated: 'вчера', docs: 'https://hub.docker.com/r/corentinth/it-tools',
+      desc: '# it-tools\n\nCollection of **handy developer utilities** in one web app.\n\n## Features\n\n- Converters, encoders and formatters\n- Hash, UUID and token generators\n- Network and text tools\n\n## Quick start\n\n```sh\nserve the static bundle on port 80\n```\n\n[Documentation](https://hub.docker.com/r/corentinth/it-tools)' },
+    'my-tool': { head: 'My Tool', defTag: '1.0', tagsError: true, tags: ['1.0', 'latest'], size: '24 МБ', layers: '2', pulls: '—', stars: '—', updated: 'локальный образ', docs: 'https://hub.docker.com',
+      desc: 'My Tool is a locally loaded image that is not present on Docker Hub.\n\nExposed ports\n8080/tcp — HTTP interface\n\nVolumes\n/data — persistent application data\n\nEnvironment variables\nAPP_MODE — application mode (prod or dev)\n\nUsage: run the image with port 8080 and mount /data to keep data between restarts.' },
+    legacy: { head: 'Legacy Admin', defTag: '1.0', tags: ['1.0'], size: '220 МБ', layers: '5', pulls: '2 млн', stars: '12', updated: '2 года назад', platform: 'linux/amd64', docs: 'https://hub.docker.com',
       desc: 'Legacy Admin is an older management panel image.\n\nExposed ports\n8080/tcp — HTTP management interface\n\nVolumes\n/opt/legacy-admin/data — application data and settings\n\nEnvironment variables\nADMIN_USER — default administrator login\nADMIN_PASSWORD — default administrator password\n\nUsage: this image is built for linux/amd64 only and will not run on an iPhone without an arm64 build.' }
   };
   var currentImage = 'nextcloud', currentTag = '29';
@@ -7719,7 +8115,7 @@ CMD ["python3", "app.py"]</textarea>
   function isServiceImageTag(t){ return /\.(sig|sbom|att)$/i.test(String(t)) || /^sha256-/i.test(String(t)); }
   function imgInfoFor(key){
     var info = IMG_INFO[key] || IMG_INFO[IMAGE_ALIASES[key]] || IMG_INFO[(IMAGE_ALIASES[key] || '')];
-    if (!info) info = { head: key, defTag: 'latest', tags: ['latest'], size: '—', layers: '—', pulls: '—', stars: '—', updated: '—', docs: 'https://catalog.stead.app', desc: 'Image description from the image catalog.' };
+    if (!info) info = { head: key, defTag: 'latest', tags: ['latest'], size: '—', layers: '—', pulls: '—', stars: '—', updated: '—', docs: 'https://hub.docker.com', desc: 'Image description from Docker Hub.' };
     return info;
   }
   function applyImageTagFields(key, tag){
@@ -7786,7 +8182,7 @@ CMD ["python3", "app.py"]</textarea>
   function openImageDetail(key, tag, fromDetail){
     imageFromDetail = !!fromDetail;
     var info = IMG_INFO[key] || IMG_INFO[IMAGE_ALIASES[key]] || IMG_INFO[(IMAGE_ALIASES[key] || '')];
-    if (!info){ info = { head: key, defTag: 'latest', tags: ['latest'], size: '—', layers: '—', pulls: '—', stars: '—', updated: '—', docs: 'https://catalog.stead.app', desc: 'Image description from the image catalog.' }; }
+    if (!info){ info = { head: key, defTag: 'latest', tags: ['latest'], size: '—', layers: '—', pulls: '—', stars: '—', updated: '—', docs: 'https://hub.docker.com', desc: 'Image description from Docker Hub.' }; }
     if (!tag){
       if (info.tags && info.tags.indexOf('latest') >= 0) tag = 'latest';
       else tag = info.defTag || (info.tags && info.tags[0]) || 'latest';
@@ -8291,7 +8687,7 @@ CMD ["python3", "app.py"]</textarea>
     if (l) l.value = login || '';
     if (t) t.value = '';
     var title = document.getElementById('regFormTitle');
-    if (title) title.textContent = isDH ? 'Каталог образов' : 'Реестр';
+    if (title) title.textContent = isDH ? 'Docker Hub' : 'Реестр';
     var del = document.getElementById('regDelBtn');
     if (del) del.style.display = row ? '' : 'none';
     go('registry');
@@ -8370,10 +8766,10 @@ CMD ["python3", "app.py"]</textarea>
     back();
   });
 
-  // ---------- ошибки импорта: не найден / лимит каталога / нужен вход ----------
+  // ---------- ошибки импорта: не найден / лимит Docker Hub / нужен вход ----------
   var ingErrorStates = {
     notfound: ['Образ foo/bar:1.2 не найден', 'Образ foo/bar:1.2 не найден. Скачать его не удалось. Добавьте образ вручную в Библиотеке («Загрузить образ…») и повторите импорт.'],
-    limit: ['Лимит бесплатных скачиваний', 'Каталог образов ограничил бесплатные скачивания. Войдите в каталог образов, чтобы продолжить.'],
+    limit: ['Лимит бесплатных скачиваний', 'Docker Hub ограничил бесплатные скачивания. Войдите в Docker Hub, чтобы продолжить.'],
     auth: ['Нужен вход в реестр', 'Образ закрыт или требует авторизации. Войдите в реестр, где он опубликован.']
   };
   document.querySelectorAll('#ingerrorChips .chip').forEach(function(ch){
