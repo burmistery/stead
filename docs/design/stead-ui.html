@@ -2878,7 +2878,6 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
                   <span class="dot ok" id="engineStatusDot"></span>
                 </div>
                 <div class="btnrow" style="margin-top:12px">
-                  <button class="btn secondary" style="padding:10px 6px;font-size:13px" data-act="engine-restart"><svg class="ic"><use href="#i-rotate"/></svg>Перезапустить</button>
                   <button class="btn secondary" id="engineStop" style="padding:10px 6px;font-size:13px" data-act="engine-stop"><svg class="ic"><use href="#i-stop"/></svg>Остановить</button>
                   <button class="btn secondary" style="padding:10px 6px;font-size:13px" data-goto="enginelog"><svg class="ic"><use href="#i-doc"/></svg>Журнал</button>
                 </div>
@@ -2919,12 +2918,6 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
               </div>
               <p class="caption-line">Приложения и данные сохранятся</p>
 
-              <div class="list" style="margin-top:14px">
-                <div class="row tiled tap" id="resetEngineRow">
-                  <span class="tile sm g-red"><svg class="ic"><use href="#i-trash"/></svg></span>
-                  <div class="grow"><div class="t" style="font-size:15.5px;color:var(--red)">Сбросить ядро</div><div class="sub">Приложения, образы и данные пропадут</div></div>
-                </div>
-              </div>
               <p class="footnote">Stead 0.5 (412) · Alpine Linux 3.20</p>
             </div>
           </section>
@@ -3475,16 +3468,6 @@ CMD ["python3", "app.py"]</textarea>
             </div>
           </section>
 
-          <div class="modalback" id="resetEngineModal">
-            <div class="modalcard">
-              <h3>Сбросить ядро?</h3>
-              <div>Состояние ВМ и снимок будут удалены и созданы заново: приложения, образы и данные пропадут</div>
-              <div class="mrow">
-                <button data-modal-close>Отмена</button>
-                <button class="danger" id="resetConfirm">Сбросить и пересоздать</button>
-              </div>
-            </div>
-          </div>
           <div class="modalback" id="helpSheet">
             <div class="modalcard helpcard">
               <div class="hhead">
@@ -3655,7 +3638,7 @@ CMD ["python3", "app.py"]</textarea>
   "use strict";
   var META = {
     enginelog: ["", "Журнал ядра", "Отдельный экран: каждая запись одной строкой как в консоли — время (бирюзовый `40c8e0`), `+прошедшее`, уровень D/I/W/E (debug серый, info зелёный, warning оранжевый, error красный), категория своим цветом, текст подряд с переносом по словам, без колонок. Два выпадающих фильтра: уровень — только Debug / Info / Warning / Error, по умолчанию Info; Debug — самый низкий и показывает все уровни; категория — «Все категории / Ядро / Linux / Снимок / Гость / Контейнеры»; фильтры применяются вместе. В примерах есть строки уровня D. В навигации — «Сеансы» (выбор сеанса остаётся) и «Поделиться» с выпадающим списком «Текстом» / «ZIP» (системный лист iOS), вместо копирования; подпись «Показаны последние N строк, „Поделиться“ сохраняет журнал целиком». Сюда же ведёт «Показать журнал» с экранов запуска и ошибки."],
-    enginesettings: ["", "Параметры ядра", "Ресурсы (память автоматически под возможности телефона + отдельный swap-файл 4–8 ГБ, процессоры автоматически — все ядра телефона, диск данных), журналы (хранение 7 дней · 200 МБ), сеть и доступ (DNS; «Порты приложений доступны только на этом iPhone», API ядра — только 127.0.0.1, доступ с других устройств включается у приложения), снимок ядра (пересоздать/сбросить) и «Сбросить ядро» с предупреждением; при работающем ядре — кнопка «Остановить» рядом с «Перезапустить» и «Журнал»; демо-состояния «Обычное / Ошибка памяти / Ядро выключено» с отчётом об ошибке. В состоянии «выключено» и при ошибке s-apps показывает только остановленные приложения без зелёных точек и секции «Работают», индикаторы ядра не зелёные; после запуска состояние приложений восстанавливается."],
+    enginesettings: ["", "Параметры ядра", "Ресурсы (память автоматически под возможности телефона + отдельный swap-файл 4–8 ГБ, процессоры автоматически — все ядра телефона, диск данных), журналы (хранение 7 дней · 200 МБ), сеть и доступ (DNS; «Порты приложений доступны только на этом iPhone», API ядра — только 127.0.0.1, доступ с других устройств включается у приложения), снимок ядра (состояние и «Пересоздать», приложения и данные сохраняются; отдельного сброса ядра нет — приложения и данные на data.img, система RO); при работающем ядре — кнопки «Остановить» и «Журнал» (перезапуск ядра вручную: «Остановить» → «Включить ядро», отдельной кнопки перезапуска нет); демо-состояния «Обычное / Ошибка памяти / Ядро выключено / Первый запуск» с отчётом об ошибке. В состоянии «выключено» и при ошибке s-apps показывает только остановленные приложения без зелёных точек и секции «Работают», индикаторы ядра не зелёные; после запуска состояние приложений восстанавливается."],
     drag: ["", "Правка · перетаскивание", "Долгое нажатие — блоки покачиваются. Бросить блок на группу — войдёт в неё; бросить на другой блок — появится новая группа; вытащить из папки на свободное место — выйдет из группы. Изменения сохраняются сразу. Короткое нажатие открывает приложение, долгое без движения — меню."],
     shellapp: ["", "Терминал · интерактивное приложение", "Приложение, которое открывается как терминал: бейдж «>_», плашка «интерактивное». Главный сценарий — браузер, если у приложения есть веб-порт; терминал — неосновной вход и показывается один раз, строкой внизу в разделе «Открыть» (там же журнал и файлы). В «Как запущено» видно команду и режим TTY; в расширенных — TTY, stdin, размер окна."],
     ttyapp: ["", "Терминал · сессия", "Полноэкранная сессия, подключённая к самому приложению: живая плашка «Сеанс подключён», вывод, добавочные клавиши (Esc, Ctrl, Tab, стрелки), строка ввода. «Приложения» — отсоединиться, приложение продолжает работать; красная кнопка — остановить."],
@@ -5781,16 +5764,6 @@ CMD ["python3", "app.py"]</textarea>
   var createKeepPort = document.getElementById('createKeepPort');
   if (createKeepPort) createKeepPort.addEventListener('click', function(){ go('portbusy'); });
 
-  var resetEngineRow = document.getElementById('resetEngineRow');
-  if (resetEngineRow) resetEngineRow.addEventListener('click', function(){
-    var m = document.getElementById('resetEngineModal'); if (m) m.style.display = 'flex';
-  });
-  var resetConfirm = document.getElementById('resetConfirm');
-  if (resetConfirm) resetConfirm.addEventListener('click', function(){
-    var m = document.getElementById('resetEngineModal'); if (m) m.style.display = 'none';
-    showToast('Ядро сброшено, снимок пересоздаётся');
-    setTimeout(function(){ go('apps'); }, 450);
-  });
   var snapRecreate = document.getElementById('snapRecreate');
   if (snapRecreate) snapRecreate.addEventListener('click', function(){
     var st = document.getElementById('snapState');
@@ -6113,7 +6086,6 @@ CMD ["python3", "app.py"]</textarea>
     else if (a === 'open-ios-settings'){ showToast('Открываем Настройки iPhone…'); }
     else if (a === 'add-app'){ go('create'); }
     else if (a === 'logs-sessions'){ var lg = document.getElementById('s-logs'); if (lg) go('logs'); showToast('Сеанс: 3 · сегодня 14:02'); }
-    else if (a === 'engine-restart'){ applyEngineState('ok'); document.querySelectorAll('#engineDemoChips .chip').forEach(function(c, i){ c.classList.toggle('on', i === 0); }); showToast('Ядро перезапускается…'); setTimeout(function(){ go('apps'); }, 450); }
     else if (a === 'engine-stop'){ applyEngineState('off'); document.querySelectorAll('#engineDemoChips .chip').forEach(function(c, i){ c.classList.toggle('on', i === 2); }); showToast('Ядро остановлено'); }
     else if (a === 'lib-sort'){
       libSortMode = el.getAttribute('data-sort') || 'pulls';
