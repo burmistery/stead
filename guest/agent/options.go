@@ -819,8 +819,24 @@ func readonlyRootfsSpecOpt(readonly bool) oci.SpecOpts {
 	}
 }
 
+func unprivilegedPortsSpecOpt() oci.SpecOpts {
+	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
+		if s.Linux == nil {
+			s.Linux = &specs.Linux{}
+		}
+		if s.Linux.Sysctl == nil {
+			s.Linux.Sysctl = map[string]string{}
+		}
+		// Как в Docker: непривилегированный процесс контейнера (в том числе
+		// USER из образа) может слушать порты ниже 1024 в своём netns.
+		s.Linux.Sysctl["net.ipv4.ip_unprivileged_port_start"] = "0"
+		return nil
+	}
+}
+
 func runOptionsSpecOpts(opts *runOptions) []oci.SpecOpts {
 	out := []oci.SpecOpts{
+		unprivilegedPortsSpecOpt(),
 		capabilitySpecOpt(opts.capAdd, opts.capDrop),
 		devicesSpecOpt(opts.resolvedDevices),
 		limitsSpecOpt(opts.pidsLimit, opts.memorySwap, opts.cpuShares),

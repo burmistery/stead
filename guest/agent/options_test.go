@@ -139,6 +139,9 @@ func TestNormalizeRunOptionsAcceptsFullSet(t *testing.T) {
 	if spec.Process.Cwd != "/srv/app" {
 		t.Errorf("Cwd = %q", spec.Process.Cwd)
 	}
+	if got := spec.Linux.Sysctl["net.ipv4.ip_unprivileged_port_start"]; got != "0" {
+		t.Errorf("ip_unprivileged_port_start = %q, нужен \"0\"", got)
+	}
 	if !spec.Root.Readonly {
 		t.Errorf("Root.Readonly не установлен")
 	}

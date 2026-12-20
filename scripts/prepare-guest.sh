@@ -12,6 +12,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 "$ROOT/scripts/gen-config.sh"
 . "$ROOT/guest/init/stead.conf"
 CACHE="${STEAD_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/stead}/guest"
+# Параллельные make build/ipa в общей копии не должны собирать и копировать
+# rootfs.tar.zst одновременно: иначе в кэш попадает обрезанный архив.
+mkdir -p "$CACHE"
+exec 9>"$CACHE/.prepare-guest.lock"
+flock 9
 OUT="${GUEST_OUT_DIR:-$ROOT/App/Resources}"
 SRC="$ROOT/dist/guest"
 DISK_SIZE="${DISK_SIZE:-2G}"
