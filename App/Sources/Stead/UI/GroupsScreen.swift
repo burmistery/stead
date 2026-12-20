@@ -149,34 +149,41 @@ struct GroupBlockView: View {
                 .frame(width: s, height: s * 0.4)
             }
             .frame(width: s, height: s)
-            .clipShape(
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 0,
-                    bottomLeadingRadius: 20,
-                    bottomTrailingRadius: 20,
-                    topTrailingRadius: 20,
-                    style: .continuous
-                )
-            )
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .aspectRatio(1, contentMode: .fit)
-        // Фон как у всех блоков приложений (стекло + градиент цвета группы),
-        // но в форме папки macOS: со «шляпкой» сверху слева (макет `s-apps`,
-        // `.block.grp`), цветная обводка 2 pt и свечение-тень в цвет группы.
+        // Основной квадрат как у всех блоков приложений (стекло + градиент
+        // цвета группы) и отдельный язычок-шапка сзади сверху слева (макет
+        // `s-apps`, `.block.grp`); цветная полоска — продолжение верхней
+        // кромки квадрата, без собственного градиента, блика и тени.
         .background(alignment: .top) {
             GeometryReader { geo in
                 let s = geo.size.width
                 let tab: CGFloat = 10
-                let spineWidth = min(s - 4, s * 0.54 + 16)
+                let tabWidth = max(tab * 2.2, s * 0.54)
+                let spineWidth = min(s - 6, s * 0.54)
+                let borderColor = isDropTarget ? SteadColors.blue : tintColor.opacity(0.95)
+                let borderWidth: CGFloat = isDropTarget ? 2.5 : 2
                 ZStack(alignment: .topLeading) {
-                    FolderBlockShape(tabHeight: tab, bodyRadius: 20)
+                    FolderTabShape(corner: min(tab * 0.6, 8))
                         .fill(.ultraThinMaterial)
                         .overlay(
-                            FolderBlockShape(tabHeight: tab, bodyRadius: 20)
+                            FolderTabShape(corner: min(tab * 0.6, 8))
+                                .fill(tintColor.opacity(0.22))
+                        )
+                        .overlay(
+                            FolderTabShape(corner: min(tab * 0.6, 8))
+                                .stroke(borderColor, lineWidth: borderWidth)
+                        )
+                        .frame(width: tabWidth, height: tab)
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .fill(Color.white.opacity(0.05))
                         )
                         .overlay(
-                            FolderBlockShape(tabHeight: tab, bodyRadius: 20)
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .fill(
                                     LinearGradient(
                                         colors: [tintColor.opacity(0.28), tintColor.opacity(0.06)],
@@ -186,14 +193,11 @@ struct GroupBlockView: View {
                                 )
                         )
                         .overlay(
-                            FolderBlockShape(tabHeight: tab, bodyRadius: 20)
-                                .stroke(
-                                    isDropTarget ? SteadColors.blue : tintColor.opacity(0.95),
-                                    lineWidth: isDropTarget ? 2.5 : 2
-                                )
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .stroke(borderColor, lineWidth: borderWidth)
                         )
-                    // Полоска-продолжение под «шляпкой»: второй корешок
-                    // папки, чуть шире язычка, отделённый от тела.
+                        .frame(width: s, height: s)
+                        .offset(y: tab)
                     UnevenRoundedRectangle(
                         topLeadingRadius: 0,
                         bottomLeadingRadius: 0,
@@ -201,29 +205,12 @@ struct GroupBlockView: View {
                         topTrailingRadius: 3,
                         style: .continuous
                     )
-                    .fill(
-                        LinearGradient(
-                            colors: [tintColor.opacity(0.82), tintColor.opacity(0.34)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .overlay(
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 0,
-                            bottomLeadingRadius: 0,
-                            bottomTrailingRadius: 3,
-                            topTrailingRadius: 3,
-                            style: .continuous
-                        )
-                        .stroke(Color.white.opacity(0.28), lineWidth: 0.7)
-                    )
-                    .frame(width: spineWidth, height: 6)
-                    .offset(x: 1, y: tab + 1)
-                    .shadow(color: .black.opacity(0.28), radius: 1.5, y: 1)
+                    .fill(borderColor)
+                    .frame(width: spineWidth, height: 4)
+                    .offset(x: 2, y: tab + 2)
                 }
-                .frame(width: s, height: s + tab)
-                .shadow(color: (isDropTarget ? SteadColors.blue : tintColor).opacity(0.55), radius: 8, x: 0, y: 2)
+                .frame(width: s, height: s + tab, alignment: .topLeading)
+                .shadow(color: (isDropTarget ? SteadColors.blue : tintColor).opacity(0.45), radius: 8, x: 0, y: 2)
                 .shadow(color: .black.opacity(0.32), radius: 12, y: 8)
                 .offset(y: -tab)
             }

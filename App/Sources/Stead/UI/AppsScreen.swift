@@ -95,6 +95,23 @@ struct AppItem: Identifiable, Equatable {
     var glyph: Glyph { AppCatalog.glyph(for: image) }
     var tint: GlyphTint { AppCatalog.tint(for: image) }
 
+    /// Контейнер сам завершился с ненулевым кодом только что (Docker пишет
+    /// статус вида «Exited (1) 5 seconds ago» / «Exited (137) About a minute ago»).
+    /// Недавняя ошибка показывается красным индикатором, потом гаснет в серый.
+    var recentErrorExit: Bool {
+        let details = row.details
+        guard let start = details.range(of: "Exited (") else { return false }
+        let rest = details[start.upperBound...]
+        guard let close = rest.firstIndex(of: ")") else { return false }
+        let codeText = rest[..<close].trimmingCharacters(in: .whitespaces)
+        guard let code = Int(codeText), code != 0 else { return false }
+        let after = rest[rest.index(after: close)...].trimmingCharacters(in: .whitespaces)
+        let lower = after.lowercased()
+        if lower.contains("second") { return true }
+        if lower.hasPrefix("about a minute") || lower.hasPrefix("1 minute") { return true }
+        return false
+    }
+
     var hostPorts: [Int] {
         if let local {
             let ports = local.ports.compactMap { $0.hostPort }
@@ -208,6 +225,34 @@ enum AppLaunchPhase: Equatable {
     case failed
 }
 
+/// Ручные остановки из UI: чтобы приложение, остановленное самим
+/// пользователем (Docker может выставить код выхода 143/137), не мигало
+/// красным как «само остановилось с ошибкой».
+@MainActor
+final class RecentErrorStopStore {
+    static let shared = RecentErrorStopStore()
+    private var manualStopAt: [String: Date] = [:]
+    private let suppressWindow: TimeInterval = 180
+
+    func markManualStop(_ ids: [String]) {
+        let now = Date()
+        for id in ids { manualStopAt[id] = now }
+    }
+
+    func markManualStart(_ ids: [String]) {
+        for id in ids { manualStopAt.removeValue(forKey: id) }
+    }
+
+    func suppressRecentError(_ id: String, now: Date = Date()) -> Bool {
+        guard let at = manualStopAt[id] else { return false }
+        if now.timeIntervalSince(at) > suppressWindow {
+            manualStopAt.removeValue(forKey: id)
+            return false
+        }
+        return true
+    }
+}
+
 @MainActor
 func appLaunchPhase(
     for item: AppItem,
@@ -218,7 +263,13 @@ func appLaunchPhase(
     if controller.isStartingContainer(item.row) { return .starting }
     if downloading { return .starting }
     if item.hasError { return .failed }
-    guard item.isRunning else { return .off }
+    guard item.isRunning else {
+        if item.engineReady, item.dockerKnown, item.recentErrorExit,
+           !RecentErrorStopStore.shared.suppressRecentError(item.id) {
+            return .failed
+        }
+        return .off
+    }
     // Без проброса порта приложение считается запущенным, как только
     // контейнер работает и доступен терминал.
     if item.webPort == nil {
@@ -246,6 +297,7 @@ func appLaunchPulse(_ phase: AppLaunchPhase) -> Bool {
     phase == .starting || phase == .waiting
 }
 
+@MainActor
 func appLaunchText(_ phase: AppLaunchPhase, readiness: ContainerReadiness) -> String {
     switch phase {
     case .starting: return loc("Запускается…")
@@ -255,6 +307,33 @@ func appLaunchText(_ phase: AppLaunchPhase, readiness: ContainerReadiness) -> St
         if readiness.state == .unhealthy { return appReadinessText(readiness) }
         return loc("Не отвечает")
     case .off: return loc("Остановлено")
+    }
+}
+
+/// Свернуть одиночные/опустевшие папки, дождавшись окончания операций
+/// движка: `collapseLoneGroups()` молча пропускается, если в момент вызова
+/// идёт синхронизация Docker (а она стартует сразу после переноса/удаления
+/// участника), поэтому папка с одним приложением или с нулём оставалась
+/// лежать в сетке.
+@MainActor
+func collapseLoneGroupsWhenIdle(_ controller: EngineController) async {
+    func waitUntilIdle(timeout: TimeInterval) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if Task.isCancelled { return }
+            if !controller.busy && !controller.operationBusy && !controller.dockerSyncing { return }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+    }
+    await waitUntilIdle(timeout: 120)
+    await controller.collapseLoneGroups()
+    for _ in 0..<2 {
+        let hasLone = controller.containerGroups.contains { group in
+            controller.containers(inGroup: group.name).count <= 1
+        }
+        guard hasLone else { return }
+        await waitUntilIdle(timeout: 30)
+        await controller.collapseLoneGroups()
     }
 }
 
@@ -624,7 +703,7 @@ struct AppsScreen: View {
             }
             .task {
                 await controller.loadGroups()
-                await controller.collapseLoneGroups()
+                await collapseLoneGroupsWhenIdle(controller)
                 migrateLanAccessOnce()
             }
             .onChange(of: openGroupName) { _, _ in
@@ -1246,7 +1325,7 @@ struct AppsScreen: View {
             }
             hiddenIDs.subtract(rowIDs)
             hiddenGroupNames.subtract(groupNamesSet)
-            await controller.collapseLoneGroups()
+            await collapseLoneGroupsWhenIdle(controller)
             if let first = errors.first {
                 showToast(first)
             } else {
@@ -1262,7 +1341,7 @@ struct AppsScreen: View {
         Task { @MainActor in
             let deletionError = await controller.deleteContainersInBackground([item.row])
             hiddenIDs.remove(id)
-            await controller.collapseLoneGroups()
+            await collapseLoneGroupsWhenIdle(controller)
             if let deletionError, !deletionError.isEmpty {
                 showToast(deletionError)
             } else if let error = controller.operationError, !error.isEmpty {
@@ -1296,7 +1375,7 @@ struct AppsScreen: View {
             }
             hiddenIDs.subtract(ids)
             hiddenGroupNames.remove(group.name)
-            await controller.collapseLoneGroups()
+            await collapseLoneGroupsWhenIdle(controller)
             if let failure, !failure.isEmpty {
                 showToast(failure)
             } else {
@@ -1562,7 +1641,7 @@ struct AppsScreen: View {
                 removed += 1
             }
             if removed > 0 {
-                await controller.collapseLoneGroups()
+                await collapseLoneGroupsWhenIdle(controller)
                 if controller.containerGroups.contains(where: { $0.name == group }) {
                     showToast("Приложение убрано из группы")
                 } else {
@@ -1586,12 +1665,14 @@ struct AppsScreen: View {
             guard controller.canStopContainer(item.row) else { return }
             stoppingIDs.insert(item.id)
             Haptics.tap()
+            RecentErrorStopStore.shared.markManualStop([item.id])
             controller.stopContainer(item.row)
             clearStoppingSoon(item)
         } else {
             guard controller.uiCanStartContainer(item.row) else { return }
             markOpened(item.id)
             Haptics.tap()
+            RecentErrorStopStore.shared.markManualStart([item.id])
             controller.startContainer(item.row)
         }
     }
@@ -1620,8 +1701,10 @@ struct AppsScreen: View {
             let anyRunning = members.contains { $0.isRunning || controller.isStartingContainer($0.row) }
             let error: String?
             if anyRunning {
+                RecentErrorStopStore.shared.markManualStop(members.map(\.id))
                 error = await controller.stopGroup(group)
             } else {
+                RecentErrorStopStore.shared.markManualStart(members.map(\.id))
                 error = await controller.startGroup(group)
             }
             togglingGroups.remove(group.name)
@@ -1747,6 +1830,11 @@ struct AppBlockView: View {
 
     @EnvironmentObject private var controller: EngineController
     @StateObject private var icons = RemoteIconStore.shared
+    /// Короткий «якорь» после старта: движок уже снял `startingContainerIDs`,
+    /// а живой список Docker ещё не успел показать `running` — без него
+    /// квадрат остановки на мгновение превращается в треугольник «Запустить».
+    @State private var startHold = false
+    @State private var startHoldTask: Task<Void, Never>?
 
     private var tintColor: Color { item.tint.blockColor }
 
@@ -1775,6 +1863,7 @@ struct AppBlockView: View {
 
     private var indicator: (state: StatusDot.State, pulse: Bool) {
         if isStopping { return (.busy, false) }
+        if startHold && !item.isRunning && !isStarting { return (.busy, true) }
         let phase = launchPhase
         return (appLaunchDotState(phase), appLaunchPulse(phase))
     }
@@ -1835,7 +1924,7 @@ struct AppBlockView: View {
                     if groupMode {
                         blockDash(size: s)
                     } else {
-                        let stopMode = item.isRunning || isStarting
+                        let stopMode = item.isRunning || isStarting || startHold
                         blockButton(
                             glyph: (stopMode && !isStopping) ? .stop : .play,
                             enabled: canToggle,
@@ -1888,10 +1977,45 @@ struct AppBlockView: View {
         .onAppear {
             icons.load(item.image)
         }
+        .onChange(of: isStarting) { _, now in
+            startHoldTask?.cancel()
+            if now {
+                startHold = true
+            } else if !item.isRunning && !isStopping {
+                startHold = true
+                let row = item.row
+                startHoldTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    if !controller.isStartingContainer(row) {
+                        startHold = false
+                    }
+                }
+            }
+        }
+        .onChange(of: isStopping) { _, stopping in
+            if stopping {
+                startHoldTask?.cancel()
+                startHold = false
+            }
+        }
+        .onChange(of: item.isRunning) { _, running in
+            if running {
+                startHoldTask?.cancel()
+                startHold = false
+            }
+        }
+        .onChange(of: item.hasError) { _, failed in
+            if failed {
+                startHoldTask?.cancel()
+                startHold = false
+            }
+        }
     }
 
     private var canToggle: Bool {
         if selectionMode || isStopping { return false }
+        if startHold && !item.isRunning && !isStarting { return false }
         if item.isRunning || isStarting {
             return controller.canStopContainer(item.row)
         }

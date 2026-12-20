@@ -576,7 +576,7 @@ struct GroupFolderView: View {
         Task { @MainActor in
             let deletionError = await controller.deleteContainersInBackground([item.row])
             hiddenMemberIDs.remove(item.id)
-            await controller.collapseLoneGroups()
+            await collapseLoneGroupsWhenIdle(controller)
             if let deletionError, !deletionError.isEmpty {
                 actionError = deletionError
             }
@@ -598,7 +598,7 @@ struct GroupFolderView: View {
         Task { @MainActor in
             let deletionError = await controller.deleteContainersInBackground(items.map(\.row))
             hiddenMemberIDs.subtract(ids)
-            await controller.collapseLoneGroups()
+            await collapseLoneGroupsWhenIdle(controller)
             if let deletionError, !deletionError.isEmpty {
                 actionError = deletionError
             }
@@ -645,8 +645,10 @@ struct GroupFolderView: View {
         let target = group ?? LocalGroup(name: groupName)
         let error: String?
         if !anyActive {
+            RecentErrorStopStore.shared.markManualStart(members.map(\.id))
             error = await controller.startGroup(target)
         } else {
+            RecentErrorStopStore.shared.markManualStop(members.map(\.id))
             error = await controller.stopGroup(target)
         }
         if let error, !error.isEmpty { actionError = error }

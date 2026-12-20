@@ -44,10 +44,12 @@ struct AppDetailScreen: View {
             guard controller.canStopContainer(item.row) else { return }
             stopping = true
             Haptics.tap()
+            RecentErrorStopStore.shared.markManualStop([item.id])
             controller.stopContainer(item.row)
         } else {
             guard controller.uiCanStartContainer(item.row) else { return }
             Haptics.tap()
+            RecentErrorStopStore.shared.markManualStart([item.id])
             controller.startContainer(item.row)
         }
     }

@@ -17,53 +17,22 @@ enum GroupAppearance {
     }
 }
 
-/// Силуэт папки macOS: «шляпка» (язычок) сверху слева с диагональным срезом
-/// справа и тело с прямым верхним левым углом и скруглёнными остальными.
-/// Прямоугольник `rect` включает и язычок: он занимает `tabHeight` сверху,
-/// тело — остальную высоту.
-struct FolderBlockShape: Shape {
-    var tabHeight: CGFloat = 10
-    var tabFraction: CGFloat = 0.54
-    var bodyRadius: CGFloat = 20
+/// Отдельный язычок-шапка папки (рисуется сзади основного квадрата):
+/// сверху слева со скруглением и диагональным срезом справа.
+struct FolderTabShape: Shape {
+    var corner: CGFloat = 6
 
     func path(in rect: CGRect) -> Path {
         let w = rect.width
         let h = rect.height
-        let tab = tabHeight
-        let tabW = max(tab * 1.8, w * tabFraction)
-        let r = min(tab * 0.6, bodyRadius)
-        let br = bodyRadius
-        let bodyTop = tab
-        let bodyBottom = h
+        let r = min(corner, h)
+        let cut = max(4, h * 0.5)
         var p = Path()
-
-        // Левая кромка тела, закруглённый верхний левый угол язычка,
-        // верх язычка и его диагональный срез к телу.
-        p.move(to: CGPoint(x: 0, y: bodyBottom - br))
+        p.move(to: CGPoint(x: 0, y: h))
         p.addLine(to: CGPoint(x: 0, y: r))
-        p.addQuadCurve(
-            to: CGPoint(x: r, y: 0),
-            control: CGPoint(x: 0, y: 0)
-        )
-        p.addLine(to: CGPoint(x: tabW - tab, y: 0))
-        p.addLine(to: CGPoint(x: tabW, y: bodyTop))
-        // Верх тела и закруглённый верхний правый угол.
-        p.addLine(to: CGPoint(x: w - br, y: bodyTop))
-        p.addQuadCurve(
-            to: CGPoint(x: w, y: bodyTop + br),
-            control: CGPoint(x: w, y: bodyTop)
-        )
-        // Правая кромка и нижние углы.
-        p.addLine(to: CGPoint(x: w, y: bodyBottom - br))
-        p.addQuadCurve(
-            to: CGPoint(x: w - br, y: bodyBottom),
-            control: CGPoint(x: w, y: bodyBottom)
-        )
-        p.addLine(to: CGPoint(x: br, y: bodyBottom))
-        p.addQuadCurve(
-            to: CGPoint(x: 0, y: bodyBottom - br),
-            control: CGPoint(x: 0, y: bodyBottom)
-        )
+        p.addQuadCurve(to: CGPoint(x: r, y: 0), control: CGPoint(x: 0, y: 0))
+        p.addLine(to: CGPoint(x: w - cut, y: 0))
+        p.addLine(to: CGPoint(x: w, y: h))
         p.closeSubpath()
         return p
     }
