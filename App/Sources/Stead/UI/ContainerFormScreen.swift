@@ -24,6 +24,7 @@ struct ContainerFormScreen: View {
     @State private var environment = ""
     @State private var command = ""
     @State private var lanAccess = true
+    @State private var autoStart = false
     @State private var scheme: AppWebScheme = .http
     @State private var advItems: [AdvItem] = []
     @State private var loadedDockerMountID: String?
@@ -278,6 +279,24 @@ struct ContainerFormScreen: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .frame(minHeight: 46)
+                if isEdit {
+                    ListDivider()
+                    HStack(spacing: 8) {
+                        HStack(spacing: 6) {
+                            Text(loc("Автозапуск"))
+                                .font(SteadFont.body)
+                                .foregroundStyle(SteadColors.label)
+                            HelpBadge(help: "autostart")
+                        }
+                        Spacer(minLength: 6)
+                        Toggle("Автозапуск", isOn: $autoStart)
+                            .labelsHidden()
+                            .tint(SteadColors.green)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 46)
+                }
             }
             .steadCard()
 
@@ -866,6 +885,7 @@ struct ContainerFormScreen: View {
             self.environment = draft.environment.joined(separator: "\n")
             self.command = Self.joinTokens(draft.command + draft.arguments)
             self.lanAccess = draft.lanAccess
+            self.autoStart = draft.autoStart
             var items: [AdvItem] = []
             if draft.restartPolicy.mode != .no {
                 items.append(AdvItem(option: .restart, value: draft.restartPolicy.mode.rawValue))
@@ -1462,6 +1482,7 @@ struct ContainerFormScreen: View {
             }
             updated.arguments = []
             updated.lanAccess = lanAccess
+            updated.autoStart = autoStart
             updated.restartPolicy.mode = settings.restartMode
             updated.memoryLimitMB = settings.memoryMB
             updated.memorySwapMB = settings.memorySwapMB
@@ -1759,6 +1780,7 @@ struct HelpBadge: View {
         case "restart": return "Политика перезапуска"
         case "data": return "Данные"
         case "lan": return "Доступ с других устройств"
+        case "autostart": return "Автозапуск"
         case "memory": return "Лимит памяти"
         case "cpu": return "Лимит процессора"
         case "user": return "Пользователь"
@@ -1810,6 +1832,8 @@ struct HelpBadge: View {
             return "Том хранит данные приложения в папке на iPhone. При удалении приложения том остаётся."
         case "lan":
             return "Пока выключено, приложение открывается только на этом iPhone по адресу localhost:<порт>. Включите, чтобы другие устройства в этой же сети могли открыть его по адресу телефона."
+        case "autostart":
+            return "Запускать приложение автоматически при открытии Stead"
         case "memory":
             return "Максимальный объём памяти для приложения в мегабайтах. Пусто — без ограничения."
         case "cpu":
