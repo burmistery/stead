@@ -1,0 +1,6 @@
+# Решения: ресурсы, журналы, снимок
+
+- **Диск данных**: `dataDiskUsageRow` в `EngineSettingsScreen` — `VStack` с заголовком «Диск данных» и «всего N», `GeometryReader` с капсулой-треком `SteadColors.bg3` и заполнением `GlyphTint.indigo.gradient` (высота 8), легендой из двух точек/подписей «занято X»/«свободно Y». Данные из `controller.dataDiskSpace` (`capacityBytes`/`usedBytes`/`freeBytes`); при `nil` — прочерки.
+- **Автосохранение журналов**: у `Picker` собственный `Binding` с сеттером, который сразу вызывает `applyLogs(retentionDays:maxTotalMB:)`; `logBusy` блокирует контролы на время запроса; при ошибке `retentionDays`/`maxTotalMB` возвращаются из `logInfo`, ошибка видна в блоке журналов. Значения — дни `[1,3,7,14,30,90]`, лимиты `[0,100,200,500,1024]` МБ; `maxTotalMB` заменил ошибочный `maxTotalGB` (200 МБ больше не превращается в «Без лимита»).
+- **Очистка журналов**: кнопка открывает `.alert` с destructive-действием; только подтверждение вызывает `clearLogs()` → `controller.clearAllLogsNow()`, обновляет `logInfo`, ставит `actionNote = "Журналы очищены"`; ошибка — в блоке.
+- **Снимок**: тексты статуса и холодный путь `recreateGoldenSnapshot()` — зона `dev` (§2.37 `ui-requirements.md`); UI ничего не выдумывает поверх нейтрального detail.

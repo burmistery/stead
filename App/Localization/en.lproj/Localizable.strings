@@ -507,6 +507,10 @@
 "Загружаю теги…" = "Loading tags…";
 "Всего тегов: %d" = "Total tags: %d";
 "Сортировка" = "Sort";
+"занято %@" = "used %@";
+"%lld МБ" = "%lld MB";
+"Очистить журналы?" = "Clear logs?";
+"Все журналы приложений будут удалены. Настройки хранения сохранятся." = "All app logs will be deleted. Retention settings will be kept.";
 "По имени" = "By name";
 "По дате открытия" = "By last opened";
 "По дате добавления" = "By date added";

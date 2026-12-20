@@ -19,13 +19,14 @@ struct EngineSettingsScreen: View {
 
     @State private var logInfo: DockerLogStorage?
     @State private var logError: String?
-    @State private var retentionDays = 14
-    @State private var maxTotalGB = 0
+    @State private var retentionDays = 7
+    @State private var maxTotalMB = 200
     @State private var logBusy = false
+    @State private var showClearLogsConfirm = false
     @State private var showExtend = false
 
     private let dayChoices = [1, 3, 7, 14, 30, 90]
-    private let sizeChoices = [0, 1, 4, 16]
+    private let sizeChoices = [0, 100, 200, 500, 1024]
 
     private var currentDiskGB: Int {
         let bytes = controller.dataDiskSizeBytes
@@ -137,7 +138,7 @@ struct EngineSettingsScreen: View {
                 ListDivider()
                 KeyValueRow(key: "Файл подкачки", value: plannedSwapText)
                 ListDivider()
-                KeyValueRow(key: "Диск данных", value: dataDiskText)
+                dataDiskUsageRow
                 ListDivider()
 
                 if controller.diskUsageLoading && controller.diskUsage == nil && controller.dataDiskSpace == nil {
@@ -156,7 +157,6 @@ struct EngineSettingsScreen: View {
                         KeyValueRow(key: "Приложения", value: "\(controller.localContainers.count)")
                         ListDivider()
                     }
-                    KeyValueRow(key: "Свободно на диске данных", value: freeSpaceText)
                     if let error = diskSpaceErrorText {
                         ListDivider()
                         errorRow(error)
@@ -198,13 +198,55 @@ struct EngineSettingsScreen: View {
         }
     }
 
-    private var dataDiskText: String {
-        let totalBytes = controller.dataDiskSpace?.capacityBytes ?? controller.dataDiskSizeBytes
-        guard totalBytes > 0 else { return "—" }
-        if let space = controller.dataDiskSpace {
-            return loc("всего %@ · занято %@", diskBytes(space.capacityBytes), diskBytes(space.usedBytes))
+    /// Один блок диска данных: всего / занято / свободно и полоса-график
+    /// заполнения (как в «Хранилище»).
+    private var dataDiskUsageRow: some View {
+        let space = controller.dataDiskSpace
+        let total = space?.capacityBytes ?? controller.dataDiskSizeBytes
+        let used = space?.usedBytes ?? 0
+        let free = space?.freeBytes ?? 0
+        let fraction: CGFloat = (space != nil && total > 0)
+            ? min(1, max(0, CGFloat(used) / CGFloat(total)))
+            : 0
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Диск данных")
+                    .font(SteadFont.body)
+                    .foregroundStyle(SteadColors.label)
+                Spacer(minLength: 8)
+                Text(total > 0 ? loc("всего %@", diskBytes(total)) : "—")
+                    .font(SteadFont.caption)
+                    .foregroundStyle(SteadColors.label2)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(SteadColors.bg3)
+                    if fraction > 0 {
+                        Capsule()
+                            .fill(GlyphTint.indigo.gradient)
+                            .frame(width: max(4, geo.size.width * fraction))
+                    }
+                }
+            }
+            .frame(height: 8)
+            HStack(spacing: 12) {
+                HStack(spacing: 6) {
+                    Circle().fill(GlyphTint.indigo.colors[0]).frame(width: 7, height: 7)
+                    Text(space != nil ? loc("занято %@", diskBytes(used)) : loc("занято %@", "—"))
+                        .font(SteadFont.caption)
+                        .foregroundStyle(SteadColors.label2)
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 6) {
+                    Circle().fill(SteadColors.label3).frame(width: 7, height: 7)
+                    Text(space != nil ? loc("свободно %@", diskBytes(free)) : loc("свободно %@", "—"))
+                        .font(SteadFont.caption)
+                        .foregroundStyle(SteadColors.label2)
+                }
+            }
         }
-        return loc("всего %@", diskBytes(totalBytes))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 
     private var imagesText: String? {
@@ -215,11 +257,6 @@ struct EngineSettingsScreen: View {
             return "\(count) · \(diskBytes(bytes))"
         }
         return "\(count)"
-    }
-
-    private var freeSpaceText: String {
-        guard let space = controller.dataDiskSpace else { return "—" }
-        return diskBytes(space.freeBytes)
     }
 
     private var diskSpaceErrorText: String? {
@@ -265,7 +302,13 @@ struct EngineSettingsScreen: View {
                             .font(SteadFont.body)
                             .foregroundStyle(SteadColors.label)
                         Spacer()
-                        Picker("Хранить", selection: $retentionDays) {
+                        Picker("Хранить", selection: Binding(
+                            get: { retentionDays },
+                            set: { newValue in
+                                retentionDays = newValue
+                                applyLogs(retentionDays: newValue, maxTotalMB: maxTotalMB)
+                            }
+                        )) {
                             ForEach(dayChoices, id: \.self) { days in
                                 Text(daysText(days)).tag(days)
                             }
@@ -281,9 +324,15 @@ struct EngineSettingsScreen: View {
                             .font(SteadFont.body)
                             .foregroundStyle(SteadColors.label)
                         Spacer()
-                        Picker("Общий лимит", selection: $maxTotalGB) {
-                            ForEach(sizeChoices, id: \.self) { gb in
-                                Text(gb == 0 ? "Без лимита" : "\(gb) ГБ").tag(gb)
+                        Picker("Общий лимит", selection: Binding(
+                            get: { maxTotalMB },
+                            set: { newValue in
+                                maxTotalMB = newValue
+                                applyLogs(retentionDays: retentionDays, maxTotalMB: newValue)
+                            }
+                        )) {
+                            ForEach(sizeChoices, id: \.self) { mb in
+                                Text(limitText(mb)).tag(mb)
                             }
                         }
                         .pickerStyle(.menu)
@@ -293,21 +342,7 @@ struct EngineSettingsScreen: View {
                     .frame(minHeight: 48)
                     ListDivider()
                     Button {
-                        applyLogs()
-                    } label: {
-                        actionRow(
-                            title: "Сохранить настройки журналов",
-                            glyph: Glyph.check.systemName,
-                            tint: SteadColors.blue,
-                            subtitle: nil,
-                            busy: logBusy
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(logsLocked)
-                    ListDivider()
-                    Button {
-                        pruneLogs()
+                        showClearLogsConfirm = true
                     } label: {
                         actionRow(
                             title: "Очистить журналы сейчас",
@@ -319,6 +354,16 @@ struct EngineSettingsScreen: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(logsLocked)
+                    .alert(loc("Очистить журналы?"), isPresented: $showClearLogsConfirm) {
+                        Button(loc("Очистить"), role: .destructive) { clearLogs() }
+                        Button(loc("Отмена"), role: .cancel) {}
+                    } message: {
+                        Text(loc("Все журналы приложений будут удалены. Настройки хранения сохранятся."))
+                    }
+                    if let logError, !logError.isEmpty {
+                        ListDivider()
+                        errorRow(logError)
+                    }
                 } else if let logError, !logError.isEmpty {
                     errorRow(logError)
                 } else {
@@ -335,45 +380,59 @@ struct EngineSettingsScreen: View {
         return loc("%lld дней", days)
     }
 
+    private func limitText(_ mb: Int) -> String {
+        if mb == 0 { return loc("Без лимита") }
+        if mb >= 1024 { return loc("%lld ГБ", mb / 1024) }
+        return loc("%lld МБ", mb)
+    }
+
     private func loadLogs() async {
         do {
             let info = try await controller.logStorage()
             logInfo = info
             logError = nil
-            if dayChoices.contains(info.retentionDays) { retentionDays = info.retentionDays }
-            let gb = Int((Double(info.maxTotalBytes) / Double(1024 * 1024 * 1024)).rounded())
-            maxTotalGB = sizeChoices.contains(gb) ? gb : (info.maxTotalBytes == 0 ? 0 : 1)
+            retentionDays = info.retentionDays
+            maxTotalMB = Int(info.maxTotalBytes / (1024 * 1024))
         } catch {
             logError = (error as? DockerClientError)?.description ?? error.localizedDescription
         }
     }
 
-    private func applyLogs() {
+    /// Настройки журналов сохраняются сразу при смене любого значения: без
+    /// отдельной кнопки. При ошибке возвращаем прежние значения из `logInfo`.
+    private func applyLogs(retentionDays days: Int, maxTotalMB mb: Int) {
+        let previous = logInfo
         logBusy = true
         logError = nil
         actionError = nil
         Task {
             do {
                 let info = try await controller.updateLogRetention(
-                    retentionDays: retentionDays,
-                    maxTotalBytes: Int64(maxTotalGB) * 1024 * 1024 * 1024
+                    retentionDays: days,
+                    maxTotalBytes: Int64(mb) * 1024 * 1024
                 )
                 logInfo = info
-                actionNote = "Настройки журналов сохранены"
+                retentionDays = info.retentionDays
+                maxTotalMB = Int(info.maxTotalBytes / (1024 * 1024))
             } catch {
+                if let previous {
+                    retentionDays = previous.retentionDays
+                    maxTotalMB = Int(previous.maxTotalBytes / (1024 * 1024))
+                }
                 logError = (error as? DockerClientError)?.description ?? error.localizedDescription
             }
             logBusy = false
         }
     }
 
-    private func pruneLogs() {
+    /// Очистка всех журналов (после подтверждения), работает и без ядра.
+    private func clearLogs() {
         logBusy = true
         logError = nil
         actionError = nil
         Task {
             do {
-                let info = try await controller.pruneLogsNow()
+                let info = try await controller.clearAllLogsNow()
                 logInfo = info
                 actionNote = "Журналы очищены"
             } catch {
