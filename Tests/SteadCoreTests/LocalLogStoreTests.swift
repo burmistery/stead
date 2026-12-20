@@ -51,7 +51,7 @@ final class LocalLogStoreTests: XCTestCase {
     func testSessionsAndTailFromRotatedSegments() throws {
         let disk = try makeDataImage()
         let fullID = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
-        let sessionsDir = "/var/lib/stead/containers/\(fullID)/sessions"
+        let sessionsDir = "/containers/\(fullID)/sessions"
         try write(disk, sessionsDir + "/1.json", """
         {"id":1,"startedAt":"2026-12-19T21:00:00Z","endedAt":"2026-12-19T21:00:02Z",
          "durationMs":2000,"exitCode":0,"interrupted":false}
@@ -65,7 +65,7 @@ final class LocalLogStoreTests: XCTestCase {
         """)
         try write(disk, sessionsDir + "/2.log", "newest\n")
         // Чужой каталог не должен смешиваться с этим контейнером.
-        try write(disk, "/var/lib/stead/containers/other/sessions/9.json", #"{"id":9,"startedAt":"2026-12-19T20:00:00Z"}"#)
+        try write(disk, "/containers/other/sessions/9.json", #"{"id":9,"startedAt":"2026-12-19T20:00:00Z"}"#)
 
         let store = LocalLogStore(disk: disk)
         // Строка UI может нести короткий id — ищем по префиксу.
@@ -112,12 +112,12 @@ final class LocalLogStoreTests: XCTestCase {
         let disk = try makeDataImage()
         let fullID = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
         let otherID = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
-        let sessionsDir = "/var/lib/stead/containers/\(fullID)/sessions"
+        let sessionsDir = "/containers/\(fullID)/sessions"
         try write(disk, sessionsDir + "/1.json", #"{"id":1,"startedAt":"2026-12-19T21:00:00Z"}"#)
         try write(disk, sessionsDir + "/1.log", "log\n")
-        try write(disk, "/var/lib/stead/containers/\(fullID)/hosts", "127.0.0.1 localhost\n")
-        try write(disk, "/var/lib/stead/containers/\(otherID)/sessions/1.log", "keep\n")
-        try write(disk, "/var/lib/stead/containers/\(otherID)/sessions/1.json", #"{"id":1,"startedAt":"2026-12-19T21:00:00Z"}"#)
+        try write(disk, "/containers/\(fullID)/hosts", "127.0.0.1 localhost\n")
+        try write(disk, "/containers/\(otherID)/sessions/1.log", "keep\n")
+        try write(disk, "/containers/\(otherID)/sessions/1.json", #"{"id":1,"startedAt":"2026-12-19T21:00:00Z"}"#)
 
         let store = LocalLogStore(disk: disk)
         // Строка UI может нести короткий id — каталог ищется по префиксу.
@@ -127,8 +127,8 @@ final class LocalLogStoreTests: XCTestCase {
         do {
             let volume = try Ext4Volume(path: disk.path)
             defer { try? volume.unmount() }
-            XCTAssertFalse(volume.exists("/var/lib/stead/containers/\(fullID)"))
-            XCTAssertTrue(volume.exists("/var/lib/stead/containers/\(otherID)/sessions/1.log"))
+            XCTAssertFalse(volume.exists("/containers/\(fullID)"))
+            XCTAssertTrue(volume.exists("/containers/\(otherID)/sessions/1.log"))
         }
         XCTAssertTrue(try store.sessions(containerID: fullID).sessions.isEmpty)
         XCTAssertEqual(try store.logText(containerID: otherID), "keep\n")
@@ -138,8 +138,8 @@ final class LocalLogStoreTests: XCTestCase {
         let disk = try makeDataImage()
         let oldID = "1111111111111111111111111111111111111111111111111111111111111111"
         let newID = "2222222222222222222222222222222222222222222222222222222222222222"
-        let oldDir = "/var/lib/stead/containers/\(oldID)/sessions"
-        let newDir = "/var/lib/stead/containers/\(newID)/sessions"
+        let oldDir = "/containers/\(oldID)/sessions"
+        let newDir = "/containers/\(newID)/sessions"
         try write(disk, oldDir + "/1.json", #"{"id":1,"startedAt":"2020-01-01T00:00:00Z","endedAt":"2020-01-01T00:00:01Z"}"#)
         try write(disk, oldDir + "/1.log", String(repeating: "old\n", count: 100))
         let now = ISO8601DateFormatter().string(from: Date())
@@ -177,8 +177,8 @@ final class LocalLogStoreTests: XCTestCase {
         let disk = try makeDataImage()
         let firstID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         let secondID = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-        let firstSessions = "/var/lib/stead/containers/\(firstID)/sessions"
-        let secondSessions = "/var/lib/stead/containers/\(secondID)/sessions"
+        let firstSessions = "/containers/\(firstID)/sessions"
+        let secondSessions = "/containers/\(secondID)/sessions"
         let store = LocalLogStore(disk: disk)
         _ = try store.updateSettings(retentionDays: 14, maxTotalBytes: 4096)
 
@@ -197,7 +197,7 @@ final class LocalLogStoreTests: XCTestCase {
         try write(disk, firstSessions + "/keep.txt", "keep\n")
         try write(disk, secondSessions + "/3.json", thirdJSON)
         try write(disk, secondSessions + "/3.log", thirdLog)
-        try write(disk, "/var/lib/stead/containers/\(firstID)/hosts", "127.0.0.1 localhost\n")
+        try write(disk, "/containers/\(firstID)/hosts", "127.0.0.1 localhost\n")
 
         let report = try store.clearAll()
         let expectedFreed = [firstJSON, secondJSON, firstLog, rotated, secondLog, thirdJSON, thirdLog]
@@ -221,7 +221,7 @@ final class LocalLogStoreTests: XCTestCase {
             XCTAssertFalse(volume.exists(secondSessions + "/3.json"))
             XCTAssertFalse(volume.exists(secondSessions + "/3.log"))
             XCTAssertTrue(volume.exists(firstSessions + "/keep.txt"))
-            XCTAssertTrue(volume.exists("/var/lib/stead/containers/\(firstID)/hosts"))
+            XCTAssertTrue(volume.exists("/containers/\(firstID)/hosts"))
             XCTAssertTrue(volume.exists(LocalLogStore.settingsPath))
         }
 

@@ -19,13 +19,15 @@ public enum LocalLogError: Error, LocalizedError, CustomStringConvertible, Equat
     }
 }
 
-/// Журналы контейнеров прямо в `data.img` (`/var/lib/stead/containers/<id>/sessions`),
-/// пока ВМ выключена. Формат совпадает с `guest/agent/logs.go`: метаданные
+/// Журналы контейнеров прямо в `data.img` (`/containers/<id>/sessions` —
+/// корень диска, который гость монтирует в `/var/lib/stead`), пока ВМ выключена. Формат совпадает с `guest/agent/logs.go`: метаданные
 /// сеанса `<номер>.json`, текст `<номер>.log` и ротации `<номер>.log.N`.
 /// Запись идёт только при выключенной ВМ, поэтому чужих изменений здесь нет.
 public final class LocalLogStore: @unchecked Sendable {
     public static let stateRoot = "/var/lib/stead"
-    public static let containersRoot = stateRoot + "/containers"
+    /// На `data.img` каталог состояния лежит в корне: гость видит его как
+    /// `/var/lib/stead/containers`, а сам диск — как `/containers`.
+    public static let containersRoot = "/containers"
     /// Сколько байт максимум читаем с конца сеанса, чтобы не тащить весь
     /// многомегабайтный журнал ради хвоста.
     public static let maxTailBytes = 4 << 20
@@ -90,7 +92,7 @@ public final class LocalLogStore: @unchecked Sendable {
         )
     }
 
-    /// Удалить каталог контейнера (`/var/lib/stead/containers/<id>`) вместе
+    /// Удалить каталог контейнера (`/containers/<id>`) вместе
     /// с его журналами и метаданными на `data.img`. Возвращает `true`, если
     /// каталог был и удалён.
     @discardableResult
@@ -253,7 +255,7 @@ public final class LocalLogStore: @unchecked Sendable {
 
     // MARK: - Настройки и очистка журналов без ВМ
 
-    public static let settingsPath = stateRoot + "/log-settings.json"
+    public static let settingsPath = "/log-settings.json"
 
     private struct SettingsFile: Codable {
         var retentionDays: Int
@@ -294,7 +296,6 @@ public final class LocalLogStore: @unchecked Sendable {
             throw LocalLogError.io("maxTotalBytes должно быть от 0 до 1 ТБ")
         }
         let data = try JSONEncoder().encode(settings) + Data("\n".utf8)
-        try volume.ensureDirectory(Self.stateRoot)
         try volume.writeFile(Self.settingsPath, data: data)
     }
 

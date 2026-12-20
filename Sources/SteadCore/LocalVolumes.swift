@@ -27,14 +27,19 @@ public enum LocalVolumeError: Error, LocalizedError, CustomStringConvertible, Eq
     }
 }
 
-/// Тома приложений прямо в `data.img` (`/var/lib/stead/volumes` и
-/// `/var/lib/stead/volume-meta`), пока ВМ выключена. Формат совпадает с
-/// `guest/agent/volumes.go`: тот же каталог тома, метаданные в JSON и правила
-/// имён/путей, поэтому после включения ВМ Docker видит те же тома.
+/// Тома приложений прямо в `data.img` (`/volumes` и `/volume-meta` в корне
+/// диска; гость монтирует его в `/var/lib/stead`), пока ВМ выключена. Формат
+/// совпадает с `guest/agent/volumes.go`: тот же каталог тома, метаданные в JSON
+/// и правила имён/путей, поэтому после включения ВМ Docker видит те же тома.
 public final class LocalVolumeStore: @unchecked Sendable {
+    /// Каталог состояния, каким его видит гость (Docker API отдаёт его в
+    /// `Mountpoint`): `/var/lib/stead` — это корень `data.img`.
     public static let stateRoot = "/var/lib/stead"
-    public static let volumesRoot = stateRoot + "/volumes"
-    public static let metaRoot = stateRoot + "/volume-meta"
+    /// Пути на самом `data.img`: гость монтирует его в `/var/lib/stead`, поэтому
+    /// том лежит в корне диска — `/volumes/<имя>`, метаданные — `/volume-meta`.
+    public static let volumesRoot = "/volumes"
+    public static let metaRoot = "/volume-meta"
+    public static let mountRoot = stateRoot + "/volumes"
     public static let maxFileBytes: Int64 = 64 << 20
 
     private let disk: URL
@@ -65,7 +70,7 @@ public final class LocalVolumeStore: @unchecked Sendable {
             result.append(DockerVolume(
                 name: entry.name,
                 driver: "local",
-                mountpoint: root,
+                mountpoint: Self.mountRoot + "/" + entry.name,
                 createdAt: createdAt,
                 labels: meta.labels,
                 options: [:],
@@ -112,7 +117,7 @@ public final class LocalVolumeStore: @unchecked Sendable {
         return DockerVolume(
             name: name,
             driver: "local",
-            mountpoint: root,
+            mountpoint: Self.mountRoot + "/" + name,
             createdAt: meta.createdAt,
             labels: meta.labels,
             options: [:],

@@ -127,6 +127,39 @@ final class LocalVolumeTests: XCTestCase {
         XCTAssertThrowsError(try store.readFile(volume: "web", path: "/link/passwd"))
     }
 
+    func testOfflineStoreUsesGuestDiskLayoutInRoot() throws {
+        let disk = try makeDataImage()
+        // Раскладка гостя: data.img смонтирован в /var/lib/stead, значит на
+        // самом диске том лежит в корне — /volumes/<имя>, /volume-meta/<имя>.json.
+        do {
+            let volume = try Ext4Volume(path: disk.path)
+            try volume.ensureDirectory("/volumes/memos")
+            try volume.writeFile("/volumes/memos/hello.txt", data: Data("guest".utf8))
+            try volume.writeFile(
+                "/volume-meta/memos.json",
+                data: Data(#"{"createdAt":"2026-01-01T00:00:00Z","labels":{"stead.name":"Заметки"}}"#.utf8)
+            )
+            try volume.unmount()
+        }
+        let store = LocalVolumeStore(disk: disk)
+        let listed = try store.listVolumes()
+        XCTAssertEqual(listed.map(\.name), ["memos"])
+        XCTAssertEqual(listed[0].mountpoint, "/var/lib/stead/volumes/memos")
+        XCTAssertEqual(listed[0].labels["stead.name"], "Заметки")
+        XCTAssertEqual(try store.readFile(volume: "memos", path: "/hello.txt"), Data("guest".utf8))
+
+        // Созданный без ВМ том тоже должен попасть в гостевую раскладку.
+        _ = try store.createVolume(name: "site")
+        do {
+            let volume = try Ext4Volume(path: disk.path)
+            defer { try? volume.unmount() }
+            XCTAssertTrue(volume.exists("/volumes/site"))
+            XCTAssertTrue(volume.exists("/volume-meta/site.json"))
+            XCTAssertFalse(volume.exists("/var/lib/stead"))
+            XCTAssertThrowsError(try volume.readFile("/var/lib/stead"))
+        }
+    }
+
     func testDisplayNameLabelPersistsInLocalStoreAndFilesWork() throws {
         let disk = try makeDataImage()
         let store = LocalVolumeStore(disk: disk)
