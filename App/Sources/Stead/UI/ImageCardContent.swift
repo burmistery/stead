@@ -190,10 +190,19 @@ struct ImageInfoCardContent: View {
     }
 
     private var hubURL: URL? {
-        if repo.isOfficial && !repo.name.contains("/") {
-            return URL(string: "https://hub.docker.com/_/\(repo.name)")
+        let full = repo.fullName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let name = repo.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !full.isEmpty, !name.isEmpty else { return nil }
+        // Docker Hardened Images живут не в /r/, а в каталоге
+        // /hardened-images/catalog/dhi/<name>; /r/dhi/<name> отдаёт 404.
+        if full.hasPrefix("dhi/") || repo.namespace.lowercased() == "dhi" {
+            let hardenedName = full.hasPrefix("dhi/") ? String(full.dropFirst(4)) : name
+            return URL(string: "https://hub.docker.com/hardened-images/catalog/dhi/\(hardenedName)")
         }
-        return URL(string: "https://hub.docker.com/r/\(repo.fullName)")
+        if repo.isOfficial && !repo.name.contains("/") {
+            return URL(string: "https://hub.docker.com/_/\(name)")
+        }
+        return URL(string: "https://hub.docker.com/r/\(full)")
     }
 
     private static let dateFormatter: DateFormatter = {

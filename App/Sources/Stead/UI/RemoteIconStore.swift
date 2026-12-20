@@ -92,6 +92,12 @@ final class RemoteIconStore: ObservableObject {
             if owner.contains(".") || owner.contains(":") { return nil }
             let repo = last.lowercased()
             let namespace = owner.lowercased()
+            if namespace == "dhi" {
+                return URL(string: "https://hub.docker.com/hardened-images/catalog/dhi/\(repo)")
+            }
+            if namespace == "library" {
+                return URL(string: "https://hub.docker.com/_/\(repo)")
+            }
             return URL(string: "https://hub.docker.com/r/\(namespace)/\(repo)")
         }
         return URL(string: "https://hub.docker.com/_/\(last.lowercased())")
