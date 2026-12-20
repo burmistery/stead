@@ -130,6 +130,10 @@ button{font-family:inherit}
 .screen.overlay{background:rgba(12,12,14,.20);backdrop-filter:none;-webkit-backdrop-filter:none;z-index:6;animation:none}
 @keyframes folderIn{from{opacity:0;transform:scale(.58) translateY(70px)}to{opacity:1;transform:none}}
 @keyframes screenIn{from{opacity:.25;transform:translateX(16px)}to{opacity:1;transform:none}}
+@keyframes tabSlideInRight{from{opacity:.55;transform:translateX(36px)}to{opacity:1;transform:none}}
+@keyframes tabSlideInLeft{from{opacity:.55;transform:translateX(-36px)}to{opacity:1;transform:none}}
+.screen.active.tab-in-right{animation:tabSlideInRight .32s cubic-bezier(.32,.72,0,1)}
+.screen.active.tab-in-left{animation:tabSlideInLeft .32s cubic-bezier(.32,.72,0,1)}
 .screen.sheetmode{background:#050507}
 #s-image .navbar{touch-action:none}
 .screen.sheetmode.active{animation:sheetIn .34s cubic-bezier(.32,.72,0,1)}
@@ -242,6 +246,9 @@ button{font-family:inherit}
 .dot.warm{background:var(--orange);box-shadow:0 0 0 3px rgba(255,159,10,.15)}
 .dot.err{background:var(--red);box-shadow:0 0 0 3px rgba(255,69,58,.15)}
 .dot.live{animation:pulse 1.8s infinite}
+@keyframes dotSoftPulse{from{opacity:1;transform:scale(1)}to{opacity:.32;transform:scale(.86)}}
+.dot.checking{background:var(--green);box-shadow:0 0 0 3px rgba(48,209,88,.15);animation:dotSoftPulse .8s ease-in-out infinite alternate}
+.dot.busy.live{animation:dotSoftPulse .8s ease-in-out infinite alternate}
 @keyframes pulse{50%{opacity:.35}}
 .livepill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--green);background:rgba(48,209,88,.12);padding:5px 10px;border-radius:999px;white-space:nowrap}
 
@@ -701,6 +708,8 @@ body.light #storageMultiBar button.mbdel{background:var(--red);color:#fff}
   border-radius:14px 0 0 0;
   box-shadow:inset 0 1px 1px rgba(255,255,255,.45),inset 1px 1px 0 rgba(var(--bc,142,142,147),.32),inset 0 0 8px rgba(var(--bc,142,142,147),.1);
   clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%)}
+.block.grp .grp-strip{position:absolute;left:0;top:0;width:calc(54% + 16px);max-width:calc(100% - 4px);height:6px;z-index:5;pointer-events:none;border-radius:0 3px 3px 0;background:linear-gradient(90deg,rgba(var(--bc,142,142,147),.82),rgba(var(--bc,142,142,147),.34));box-shadow:inset 0 .7px 0 rgba(255,255,255,.45),0 2px 4px rgba(0,0,0,.25)}
+body.light .block.grp .grp-strip{box-shadow:inset 0 .7px 0 rgba(255,255,255,.85),0 2px 4px rgba(31,61,107,.16)}
 .block.grp .blk-grid{padding:0}
 .blk-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 40%;gap:0;height:100%;padding:0;box-sizing:border-box}
 .blk-grid>.blk-cell.tl{grid-column:1/3;grid-row:1;align-items:flex-start;justify-content:flex-start}
@@ -753,7 +762,8 @@ button.blk-cell{cursor:pointer}
 .blk-btn.dim svg{height:56%;stroke-width:2.8}
 .dot.busy{background:var(--orange);box-shadow:0 0 0 3px rgba(255,159,10,.18)}
 .blk-info .dot.busy{box-shadow:0 2px 5px rgba(0,0,0,.55),inset 0 1px 1px rgba(255,255,255,.25),0 0 0 3px rgba(255,159,10,.16)}
-.dot.busy.live,.blk-info .dot.busy.live{animation:pulse 1.2s infinite}
+.dot.busy.live,.blk-info .dot.busy.live{animation:dotSoftPulse .8s ease-in-out infinite alternate}
+.blk-info .dot.checking{box-shadow:0 2px 5px rgba(0,0,0,.55),inset 0 1px 1px rgba(255,255,255,.25),0 0 0 3px rgba(48,209,88,.16);animation:dotSoftPulse .8s ease-in-out infinite alternate}
 .spin.pw-spin{width:18px;height:18px;border-width:2px;border-color:rgba(255,255,255,.28);border-top-color:#fff;flex:none}
 .blk-btn.busy{display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);color:#fff;cursor:default;opacity:.85}
 .blk-btn.busy .pw-spin{height:42%;width:auto;aspect-ratio:1/1;box-sizing:border-box}
@@ -1436,6 +1446,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
               <div class="bgrid">
                 <div class="bcell">
                   <div class="block grp" style="--bc:255,55,95" data-group="Домашнее облако">
+                  <span class="grp-strip" aria-hidden="true"></span>
                     <div class="blk-grid">
                       <button class="blk-cell tl" data-goto="group" title="Открыть папку группы">
                         <span class="blk-ico folder">
@@ -1492,8 +1503,8 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                       <button class="blk-cell tl" data-goto="detail">
                         <span class="blk-ico g-orange"><svg class="ic"><use href="#i-grid"/></svg></span>
                       </button>
-                      <button class="blk-cell tr blk-info" data-goto="detail">
-                        <span class="blk-port"><span class="dot ok"></span>3000</span>
+                      <button class="blk-cell tr blk-info" data-goto="detail" title="Проверяю доступность…" aria-label="Проверяю доступность…">
+                        <span class="blk-port"><span class="dot checking"></span>3000</span>
                         <span class="blk-note">grafana</span>
                       </button>
                       <button class="blk-cell bl blk-btn pw-on" title="Остановить"><svg class="ic fill"><use href="#i-stop"/></svg></button>
@@ -1508,8 +1519,8 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                       <button class="blk-cell tl" data-goto="detail">
                         <span class="blk-ico g-blue"><svg class="ic"><use href="#i-layers"/></svg></span>
                       </button>
-                      <button class="blk-cell tr blk-info" data-goto="detail">
-                        <span class="blk-port"><span class="dot ok"></span>8090</span>
+                      <button class="blk-cell tr blk-info" data-goto="detail" title="Не отвечает" aria-label="Не отвечает">
+                        <span class="blk-port"><span class="dot err"></span>8090</span>
                         <span class="blk-note">wikijs</span>
                       </button>
                       <button class="blk-cell bl blk-btn pw-on" title="Остановить"><svg class="ic fill"><use href="#i-stop"/></svg></button>
@@ -1544,7 +1555,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                       <button class="blk-cell tl" data-goto="detail">
                         <span class="blk-ico g-teal"><svg class="ic"><use href="#i-folder"/></svg></span>
                       </button>
-                      <button class="blk-cell tr blk-info" data-goto="detail" title="Запуск">
+                      <button class="blk-cell tr blk-info" data-goto="detail" title="Запускается…" aria-label="Запускается…">
                         <span class="blk-port"><span class="dot busy live"></span>9000</span>
                         <span class="blk-note"></span>
                       </button>
@@ -1572,6 +1583,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                 </div>
                 <div class="bcell">
                   <div class="block grp" style="--bc:191,90,242" data-group="Медиа">
+                  <span class="grp-strip" aria-hidden="true"></span>
                     <div class="blk-grid">
                       <button class="blk-cell tl" data-goto="group" title="Открыть папку группы">
                         <span class="blk-ico folder">
@@ -1592,6 +1604,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                 </div>
                 <div class="bcell">
                   <div class="block grp" style="--bc:255,159,10" data-group="Умный дом">
+                  <span class="grp-strip" aria-hidden="true"></span>
                     <div class="blk-grid">
                       <button class="blk-cell tl" data-goto="group" title="Открыть папку группы">
                         <span class="blk-ico folder">
@@ -1672,7 +1685,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                   <span class="tile lg g-indigo logo-nginx"><svg class="ic"><use href="#i-globe"/></svg></span>
                   <div class="grow">
                     <div style="font-size:21px;font-weight:700;letter-spacing:-.022em">Веб-сервер</div>
-                    <div id="detailStatusRow" style="display:flex;align-items:center;gap:7px;margin-top:4px;font-size:13px;color:var(--green);font-weight:600"><span class="dot ok live" id="detailStatusDot"></span><span id="detailStatusText">Работает 2 ч 14 мин</span></div>
+                    <div id="detailStatusRow" style="display:flex;align-items:center;gap:7px;margin-top:4px;font-size:13px;color:var(--green);font-weight:600"><span class="dot ok" id="detailStatusDot"></span><span id="detailStatusText">адрес отвечает · 2 ч 14 мин</span></div>
                     <div class="heroaddr" style="margin:6px 0 0;text-align:left" id="detailAddr">http://192.168.1.10:8081</div>
                     <div class="sub" id="detailAddrSub" style="font-size:12px;margin-top:3px">доступно с других устройств</div>
                   </div>
@@ -2522,6 +2535,10 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                   </select>
                 </div>
                 <div class="row plain">
+                  <span class="k">Автозапуск <button class="qhelp" data-help="autostart">?</button></span>
+                  <span class="switch" id="editAutoStart" role="switch" aria-checked="false" aria-label="Автозапуск" tabindex="0"></span>
+                </div>
+                <div class="row plain">
                   <span class="k">Протокол</span>
                   <select class="adv-select access-select" id="editProtoSelect" data-proto-select="edit" aria-label="Протокол">
                     <option value="http" selected>HTTP</option>
@@ -2698,6 +2715,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="bgrid jiggle">
                   <div class="bcell">
                     <div class="block grp dragtarget" style="--bc:255,55,95">
+                      <span class="grp-strip" aria-hidden="true"></span>
                       <div class="blk-grid">
                         <span class="blk-cell tl">
                           <span class="blk-ico folder">
@@ -2772,7 +2790,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                   <span class="tile lg g-dark"><svg class="ic"><use href="#i-term"/></svg></span>
                   <div class="grow">
                     <div style="font-size:21px;font-weight:700;letter-spacing:-.022em">Терминал</div>
-                    <div style="display:flex;align-items:center;gap:7px;margin-top:4px;font-size:13px;color:var(--green);font-weight:600"><span class="dot ok live"></span>Работает 12 мин</div>
+                    <div style="display:flex;align-items:center;gap:7px;margin-top:4px;font-size:13px;color:var(--green);font-weight:600"><span class="dot ok"></span>Работает 12 мин</div>
                   </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;margin-top:12px">
@@ -3876,7 +3894,7 @@ CMD ["python3", "app.py"]</textarea>
     empty: ["4", "Приложения · пусто", "Первое, что видит человек. Два пути крупными кнопками: установить готовое из библиотеки или добавить то, чем поделились (QR, буфер, вручную)."],
     detail: ["5", "Приложение · обзор", "Пример — «Веб-сервер»: что это, работает ли, что можно сделать. Строка «Доступ» — выпадающий список из двух вариантов: «Всем в локальной сети» / «Только с этого iPhone» (не переход в редактирование); адрес http(s)://192.168.1.10:8081 или http(s)://127.0.0.1:8081 по выбранному протоколу и доступ, подпись «доступно с других устройств» / «только с этого iPhone»; тап по адресу и «Показать QR-код для подключения» показывают QR с этим же адресом. Адреса везде с локальным IP 192.168.1.10. Главная кнопка — «Открыть в браузере» (встроенный браузер), ниже три компактные горизонтальные кнопки (иконка + текст в одну строку): «Остановить», «Изменить», «Поделиться». «Поделиться» всегда активна и открывает меню «Скопировать текст / Показать QR-код / Отправить текст…», даже если доступ выключен. Строка «Группа» — только для чтения (состав меняется перетаскиванием). Строка «Образ» показывает полное имя с тегом (например nginx:latest) и открывает карточку образа как в Библиотеке, но без пары кнопок «Создать приложение» и «Удалить». В нижнем блоке над «Удалить приложение» — строка «Очистить данные приложения» (#clearDataRow, data-act=clear-app-data) с подписью «Настройки сохранятся» и оранжевой иконкой очистки; видна всегда, независимо от состояния ядра. Нажатие открывает диалог #clearDataModal «Очистить данные приложения?» с текстом «Данные приложения будут удалены, приложение остановится. Настройки сохранятся.» и кнопками «Отмена»/«Очистить» (destructive). Во время очистки строка показывает «Очищаю данные…», спиннер и полосу прогресса, неактивна; по завершении — тост «Данные очищены», приложение остановлено. Ошибка — баннер #detailClearError с текстом ошибки."],
     browser: ["", "Safari · предпросмотр", "Кнопка ↗ открывает сайт приложения во встроенном предпросмотре Safari (SFSafariViewController), а не в полном браузере: сверху «Готово» и адресная капсула с замком, страница на весь экран, снизу назад / вперёд / «Поделиться» / «Открыть в Safari»."],
-    edit: ["6", "Приложение · изменить", "Основная форма: поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные; внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка внизу формы — только «Сохранить». В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и выпадающий список «Параметр» (30 параметров: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Ещё порты, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением свайпом влево и кнопкой «Вставить из команды запуска». Журнал остаётся отдельной строкой в расширенных настройках."],
+    edit: ["6", "Приложение · изменить", "Основная форма: поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS), строка «Автозапуск» с переключателем `.switch` (по умолчанию выключен, `?` «Запускать приложение автоматически при открытии Stead»; в `s-create` строки нет); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные; внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка внизу формы — только «Сохранить». В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и выпадающий список «Параметр» (30 параметров: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Ещё порты, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением свайпом влево и кнопкой «Вставить из команды запуска». Журнал остаётся отдельной строкой в расширенных настройках."],
     logs: ["7", "Журнал приложения", "Чистое тёмное окно-лист: моноширинные строки без цветных категорий и бейджей; ошибки красным, предупреждения жёлтым, успешный старт зелёным. В панели навигации — выбор сеанса (иконка часов; последний или любой сохранённый сеанс, старые доступны и у остановленного приложения), «Готово» и «Поделиться» с меню «Текстом» / «ZIP» (системный лист iOS) вместо копирования. Под выбранный сеанс вверху — подпись («Сеанс: сегодня 14:02 · текущий»), ниже — его строки; пусто — «Журнал пуст». Открывается из обзора приложения строкой «Журнал»."],
     terminal: ["8", "Приложение · терминал", "Настоящий /bin/sh под капотом, но с подсказками частых команд для новичков. Таб-бар скрыт, ряда быстрых команд нет. В шапке — заголовок «Терминал» и «Очистить». Клавиатурная панель как в Termius: esc, tab, ctrl, alt, стрелки, ⌫, | / - ~; при активном ctrl/alt появляется строка букв A–Z. Поле ввода с «$» и кнопкой отправки."],
     group: ["9", "Группа · окно поверх списка", "Открывается как небольшое окно поверх списка приложений: затемнённый фон (тап по фону закрывает), скруглённая карточка, без отдельного экрана навигации и без стрелки «назад». В шапке — иконка папки, название, состояние и кнопка «Запустить / Остановить» всей группы; ниже строка «Доступ с других устройств» с «?» (групповая настройка приоритетнее индивидуальной). Внутри — те же квадратные блоки, что на s-apps, но без кнопки питания: серый прочерк «—». Кнопок и пунктов добавления в группу, изъятия из группы и изменения состава нет — состав меняется только перетаскиванием (в папку и из окна группы за его пределы). Запущенные и остановленные участники разделены заметной горизонтальной полоской. Высота окна — по содержимому (по числу приложений), при большом числе — прокрутка по доступной высоте. Долгое нажатие на приложение внутри группы — те же пункты, что у приложения вне группы, кроме «Запустить/Остановить» (питание общее в шапке). Закрыть — тап по фону. Индикатор группы зелёный, если запущено хотя бы одно приложение группы (не жёлтый «смешанный»), серый — если остановлены все."],
@@ -3935,6 +3953,13 @@ CMD ["python3", "app.py"]</textarea>
     if (push !== false && state.screen && state.screen !== id && state.screen !== 'group') state.hist.push(state.screen);
     var prevScreen = state.screen;
     if (push !== false && overlay && prevScreen && prevScreen !== id && prevScreen !== 'appmenu' && prevScreen !== 'groupmenu') state.under = prevScreen;
+    var TAB_ROOTS = ['apps', 'library', 'ai', 'volumes', 'settings'];
+    function tabRootOf(x){ return x === 'empty' ? 'apps' : x === 'offline' ? 'library' : (TAB_ROOTS.indexOf(x) >= 0 ? x : null); }
+    var prevTabRoot = tabRootOf(prevScreen), nextTabRoot = tabRootOf(id);
+    var tabSlide = null;
+    if (prevTabRoot && nextTabRoot && prevTabRoot !== nextTabRoot){
+      tabSlide = TAB_ROOTS.indexOf(nextTabRoot) > TAB_ROOTS.indexOf(prevTabRoot) ? 'right' : 'left';
+    }
     state.screen = id;
 
     var isIpad = (id === 'ipad');
@@ -3944,8 +3969,13 @@ CMD ["python3", "app.py"]</textarea>
       s.classList.toggle('overlay', active && overlay);
       s.classList.toggle('qm', active && (id === 'appmenu' || id === 'groupmenu'));
       s.classList.toggle('active', active || under);
+      s.classList.remove('tab-in-right', 'tab-in-left');
       if (s.id === 's-ipad') s.style.display = active ? 'flex' : 'none';
     });
+    if (tabSlide && target){
+      void target.offsetWidth;
+      target.classList.add(tabSlide === 'right' ? 'tab-in-right' : 'tab-in-left');
+    }
     device.classList.toggle('hidden', isIpad);
     ipadHolder.classList.toggle('hidden', !isIpad);
     stageHead.classList.toggle('wide', isIpad);
@@ -4070,6 +4100,29 @@ CMD ["python3", "app.py"]</textarea>
     }
     return null;
   }
+  function setBlockDotPhase(target, phase){
+    var block = target && target.classList && target.classList.contains('block') ? target : (target && target.querySelector ? target.querySelector('.block') : null);
+    if (!block) return;
+    var dot = block.querySelector('.blk-info .dot');
+    var info = block.querySelector('.blk-info');
+    var map = { starting:'busy live', checking:'checking', notresponding:'err', stopping:'busy', ready:'ok', stopped:'' };
+    if (dot) dot.className = 'dot' + (map[phase] ? ' ' + map[phase] : '');
+    if (block.classList.contains('grp') && phase !== 'ready' && phase !== 'stopped'){
+      block.classList.add('is-busy');
+    } else if (block.classList.contains('grp')){
+      block.classList.remove('is-busy');
+    }
+    if (info){
+      var label = null;
+      if (phase === 'starting') label = 'Запускается…';
+      else if (phase === 'checking') label = 'Проверяю доступность…';
+      else if (phase === 'notresponding') label = 'Не отвечает';
+      else if (phase === 'stopping') label = 'Останавливается…';
+      else if (phase === 'ready') label = !!block.querySelector('[data-goto="shellapp"]') ? 'запущен' : 'адрес отвечает';
+      else if (phase === 'stopped') label = 'Остановлено';
+      if (label){ info.title = label; info.setAttribute('aria-label', label); }
+    }
+  }
   function setGroupPowerRunning(gname, running){
     if (!GROUPS || !GROUPS[gname]) return;
     GROUPS[gname].apps.forEach(function(a){ a.on = running; });
@@ -4079,6 +4132,7 @@ CMD ["python3", "app.py"]</textarea>
     if (gblk){
       gblk.classList.remove('is-busy', 'is-starting');
       gblk.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot' + (running ? ' ok' : ''); });
+      setBlockDotPhase(gblk, running ? 'ready' : 'stopped');
       var gb = gblk.querySelector('.blk-btn');
       if (gb){
         gb.disabled = false; gb.classList.remove('busy', 'pw-on', 'pw-off');
@@ -4103,6 +4157,7 @@ CMD ["python3", "app.py"]</textarea>
     if (block){
       block.classList.remove('is-busy', 'is-starting');
       block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot ok'; });
+      setBlockDotPhase(cell, 'ready');
     }
     var shareBtn = cell && cell.querySelector('.blk-btn.br');
     if (shareBtn){
@@ -4123,6 +4178,7 @@ CMD ["python3", "app.py"]</textarea>
     if (block){
       block.classList.remove('is-busy', 'is-starting');
       block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot ok'; });
+      setBlockDotPhase(block, 'ready');
     }
     if (gname && typeof GROUPS !== 'undefined' && GROUPS[gname]){
       GROUPS[gname].apps.forEach(function(a){ a.on = true; });
@@ -4147,21 +4203,21 @@ CMD ["python3", "app.py"]</textarea>
       btn.title = 'Остановить группу';
       var scrG = btn.closest('.screen'); var gcur = (scrG && scrG.getAttribute('data-current-group')) || 'Домашнее облако';
       var gscr = document.getElementById('s-group');
-      if (gscr) gscr.querySelectorAll('.fld-grid .block').forEach(function(b){ b.classList.add('is-busy', 'is-starting'); b.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); });
+      if (gscr) gscr.querySelectorAll('.fld-grid .block').forEach(function(b){ b.classList.add('is-busy', 'is-starting'); setBlockDotPhase(b, 'starting'); });
       var gblk = document.querySelector('#s-apps .block.grp[data-group="' + gcur + '"]');
-      if (gblk){ gblk.classList.add('is-busy', 'is-starting'); gblk.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); }
+      if (gblk){ gblk.classList.add('is-busy', 'is-starting'); setBlockDotPhase(gblk, 'starting'); }
     } else if (isGrp){
-      if (block){ block.classList.add('is-busy', 'is-starting'); block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); }
+      if (block){ block.classList.add('is-busy', 'is-starting'); setBlockDotPhase(block, 'starting'); }
       btn.disabled = false; btn.classList.remove('busy', 'pw-off'); btn.classList.add('pw-on');
       btn.setAttribute('data-starting', '1'); btn.title = 'Остановить группу';
       btn.innerHTML = '<svg class="ic fill"><use href="#i-stop"/></svg>';
     } else {
-      if (block){ block.classList.add('is-busy', 'is-starting'); block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); }
+      if (block){ block.classList.add('is-busy', 'is-starting'); setBlockDotPhase(block, 'starting'); }
       btn.disabled = false; btn.classList.remove('busy', 'pw-off'); btn.classList.add('pw-on');
       btn.setAttribute('data-starting', '1'); btn.title = 'Остановить'; btn.setAttribute('aria-label', 'Остановить');
       btn.innerHTML = '<svg class="ic fill"><use href="#i-stop"/></svg>';
     }
-    btn._startTimer = setTimeout(function(){
+    function completePowerStart(){
       btn._startTimer = null;
       if (btn.getAttribute('data-starting') !== '1') return;
       if (isField){
@@ -4175,6 +4231,32 @@ CMD ["python3", "app.py"]</textarea>
       } else {
         finishAppStart(btn);
         showToast('Приложение запущено');
+      }
+    }
+    btn._startTimer = setTimeout(function(){
+      btn._startTimer = null;
+      if (btn.getAttribute('data-starting') !== '1') return;
+      var needCheck = true;
+      if (!isField && !isGrp){
+        needCheck = !(cell && cell.querySelector('[data-goto="shellapp"]'));
+      }
+      if (!needCheck){ completePowerStart(); return; }
+      btn._startTimer = setTimeout(completePowerStart, 1200);
+      if (isField){
+        var scrC = btn.closest('.screen'); var gcurC = (scrC && scrC.getAttribute('data-current-group')) || 'Домашнее облако';
+        var gscrC = document.getElementById('s-group');
+        if (gscrC) gscrC.querySelectorAll('.fld-grid .block').forEach(function(b){ setBlockDotPhase(b, 'checking'); });
+        var gblkC = document.querySelector('#s-apps .block.grp[data-group="' + gcurC + '"]');
+        if (gblkC) setBlockDotPhase(gblkC, 'checking');
+      } else if (block){
+        setBlockDotPhase(block, 'checking');
+        if (isGrp){
+          var gscrC2 = document.getElementById('s-group');
+          var gcurC2 = gscrC2 && gscrC2.getAttribute('data-current-group');
+          if (gscrC2 && gcurC2 === block.getAttribute('data-group')){
+            gscrC2.querySelectorAll('.fld-grid .block').forEach(function(b){ setBlockDotPhase(b, 'checking'); });
+          }
+        }
       }
     }, 1400);
   }
@@ -4192,12 +4274,12 @@ CMD ["python3", "app.py"]</textarea>
       btn.innerHTML = '<span class="spin pw-spin"></span>Останавливается…';
       var scrG = btn.closest('.screen'); var gcur = (scrG && scrG.getAttribute('data-current-group')) || 'Домашнее облако';
       var gscr = document.getElementById('s-group');
-      if (gscr) gscr.querySelectorAll('.fld-grid .block').forEach(function(b){ b.classList.add('is-busy', 'is-starting'); b.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); });
+      if (gscr) gscr.querySelectorAll('.fld-grid .block').forEach(function(b){ b.classList.add('is-busy', 'is-starting'); setBlockDotPhase(b, 'stopping'); });
       var gblk = document.querySelector('#s-apps .block.grp[data-group="' + gcur + '"]');
-      if (gblk){ gblk.classList.add('is-busy', 'is-starting'); gblk.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); }
+      if (gblk){ gblk.classList.add('is-busy', 'is-starting'); setBlockDotPhase(gblk, 'stopping'); }
     } else {
       btn.innerHTML = '<span class="spin pw-spin"></span>';
-      if (block){ block.classList.add('is-busy', 'is-starting'); block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); }
+      if (block){ block.classList.add('is-busy', 'is-starting'); setBlockDotPhase(block, 'stopping'); }
     }
     setTimeout(function(){
       btn.removeAttribute('data-starting');
@@ -4210,6 +4292,7 @@ CMD ["python3", "app.py"]</textarea>
         var gname2 = block.getAttribute('data-group');
         block.classList.remove('is-busy', 'is-starting');
         block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot'; });
+        setBlockDotPhase(block, 'stopped');
         btn.classList.remove('pw-on', 'busy'); btn.classList.add('pw-off');
         btn.title = 'Запустить группу'; btn.innerHTML = '<svg class="ic fill"><use href="#i-play"/></svg>';
         if (gname2 && typeof GROUPS !== 'undefined' && GROUPS[gname2]) setGroupPowerRunning(gname2, false);
@@ -4217,6 +4300,7 @@ CMD ["python3", "app.py"]</textarea>
       } else if (block){
         block.classList.remove('is-busy', 'is-starting');
         block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot'; });
+        setBlockDotPhase(block, 'stopped');
         btn.classList.remove('pw-on', 'busy'); btn.classList.add('pw-off');
         btn.title = 'Запустить'; btn.setAttribute('aria-label', 'Запустить');
         btn.innerHTML = '<svg class="ic fill"><use href="#i-play"/></svg>';
@@ -4243,19 +4327,19 @@ CMD ["python3", "app.py"]</textarea>
       var gscr = document.getElementById('s-group');
       if (gscr) gscr.querySelectorAll('.fld-grid .block').forEach(function(b){
         b.classList.add('is-busy');
-        b.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; });
+        setBlockDotPhase(b, 'stopping');
       });
       var gblk = document.querySelector('#s-apps .block.grp[data-group="' + gcur + '"]');
       if (gblk){
         gblk.classList.add('is-busy');
-        gblk.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; });
+        setBlockDotPhase(gblk, 'stopping');
       }
     } else {
       var cell = btn.closest('.bcell');
       var block = cell && cell.querySelector('.block');
       if (block){
         block.classList.add('is-busy');
-        block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; });
+        setBlockDotPhase(block, 'stopping');
       }
     }
     setTimeout(function(){
@@ -4325,6 +4409,7 @@ CMD ["python3", "app.py"]</textarea>
       var gblk = document.querySelector('#s-apps .block.grp[data-group="' + gcur + '"]');
       if (gblk){
         gblk.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot' + (runningNow ? ' ok' : ''); });
+        setBlockDotPhase(gblk, runningNow ? 'ready' : 'stopped');
         var gb = gblk.querySelector('.blk-btn.pw-on, .blk-btn.pw-off');
         if (gb){
           gb.classList.toggle('pw-on', runningNow);
@@ -4364,6 +4449,7 @@ CMD ["python3", "app.py"]</textarea>
     }
     btn.title = (running ? 'Запустить' : 'Остановить') + (isGrp ? ' группу' : '');
     if (block) block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot' + (!running ? ' ok' : ''); });
+    if (block) setBlockDotPhase(block, running ? 'stopped' : 'ready');
     if (isGrp && block){
       var gnm = block.getAttribute('data-group');
       if (gnm && GROUPS[gnm]){
@@ -5294,7 +5380,7 @@ CMD ["python3", "app.py"]</textarea>
     var g = document.createElement('div');
     g.className = 'bcell';
     g.setAttribute('draggable', 'true');
-    g.innerHTML = '<div class="block grp" style="--bc:' + gcr + ',' + gcg + ',' + gcb + '" data-group="' + gname + '"><div class="blk-grid">' +
+    g.innerHTML = '<div class="block grp" style="--bc:' + gcr + ',' + gcg + ',' + gcb + '" data-group="' + gname + '"><span class="grp-strip" aria-hidden="true"></span><div class="blk-grid">' +
       '<button class="blk-cell tl" data-goto="group"><span class="blk-ico folder">' +
       minis +
       '<span class="mini blk-count">2</span></span></button>' +
@@ -5591,6 +5677,7 @@ CMD ["python3", "app.py"]</textarea>
       'registry-token': ['Токен Docker Hub', 'Настройки аккаунта Docker Hub → Security → New access token. Вход поднимает лимит бесплатных скачиваний.'],
       dns: ['DNS-сервер', 'IP-адрес DNS-сервера для приложения; можно указать несколько (--dns).'],
       network: ['Сеть', 'Какой сетью подключено приложение: bridge — обычная изолированная сеть по умолчанию.'],
+      'autostart': ['Автозапуск', 'Запускать приложение автоматически при открытии Stead'],
       'lan-access': ['Доступ с других устройств', 'Включено по умолчанию: приложение доступно с других устройств по адресу 192.168.1.10:<порт>. Выключите, если оно нужно только на этом iPhone.'],
       'group-lan-access': ['Доступ группы с других устройств', 'Включено по умолчанию. Групповая настройка приоритетнее индивидуальной: если включено, все приложения группы доступны с других устройств по 192.168.1.10:<порт>, даже если у приложения доступ выключен. Если приложение изъять из группы, снова действует его собственный доступ.'],
       memory: ['Память, МБ', 'Максимальный объём памяти приложения в мегабайтах (--memory). Если приложение превысит лимит, оно будет остановлено.'],
@@ -6049,6 +6136,10 @@ CMD ["python3", "app.py"]</textarea>
         groupLanAllowed = sw.classList.contains('on');
         applyGroupShare();
         showToast(groupLanAllowed ? 'Доступ группы включён — все приложения доступны с других устройств' : 'Доступ группы выключен — действует индивидуальный доступ');
+        return;
+      }
+      if (sw.id === 'editAutoStart'){
+        sw.setAttribute('aria-checked', sw.classList.contains('on') ? 'true' : 'false');
         return;
       }
       if (sw.closest('#s-create,#s-edit')) return;
@@ -6740,6 +6831,7 @@ CMD ["python3", "app.py"]</textarea>
   // демо-состояние детали: порт занят / обычное / запускается / кнопка питания в процессе
   var detailRunning = true;
   var detailStarting = false;
+  var detailChecking = false;
   var detailTimer = null;
   function clearDetailTimer(){ if (detailTimer){ clearTimeout(detailTimer); detailTimer = null; } }
   var detailPowerBtn = document.getElementById('detailPowerBtn');
@@ -6748,14 +6840,25 @@ CMD ["python3", "app.py"]</textarea>
     var dot = document.getElementById('detailStatusDot');
     var txt = document.getElementById('detailStatusText');
     if (busyText){
-      if (dot) dot.className = 'dot busy live';
       if (txt) txt.textContent = busyText;
-      if (row) row.style.color = 'var(--orange)';
+      if (busyText.indexOf('Останавливается') === 0){
+        if (dot) dot.className = 'dot busy';
+        if (row) row.style.color = 'var(--orange)';
+      } else if (busyText.indexOf('Проверяю') === 0){
+        if (dot) dot.className = 'dot checking';
+        if (row) row.style.color = 'var(--green)';
+      } else if (busyText === 'Не отвечает'){
+        if (dot) dot.className = 'dot err';
+        if (row) row.style.color = 'var(--red)';
+      } else {
+        if (dot) dot.className = 'dot busy live';
+        if (row) row.style.color = 'var(--orange)';
+      }
       return;
     }
     if (running){
-      if (dot) dot.className = 'dot ok live';
-      if (txt) txt.textContent = 'Работает 2 ч 14 мин';
+      if (dot) dot.className = 'dot ok';
+      if (txt) txt.textContent = 'адрес отвечает · 2 ч 14 мин';
       if (row) row.style.color = 'var(--green)';
     } else {
       if (dot) dot.className = 'dot';
@@ -6815,6 +6918,20 @@ CMD ["python3", "app.py"]</textarea>
         }, 1200);
         return;
       }
+      if (detailChecking){
+        detailChecking = false;
+        setDetailPowerStopping('Останавливается…');
+        setDetailStatus(false, 'Останавливается…');
+        detailTimer = setTimeout(function(){
+          detailTimer = null;
+          detailRunning = false;
+          setDetailPowerIdle(false);
+          detailPowerBtn.classList.remove('is-starting');
+          setDetailStatus(false);
+          showToast('Приложение остановлено');
+        }, 1200);
+        return;
+      }
       if (detailRunning){
         setDetailPowerStopping('Останавливается…');
         setDetailStatus(true, 'Останавливается…');
@@ -6829,6 +6946,7 @@ CMD ["python3", "app.py"]</textarea>
         return;
       }
       detailStarting = true;
+      detailChecking = false;
       detailRunning = false;
       setDetailPowerStarting();
       setDetailStatus(false, 'Запускается…');
@@ -6836,11 +6954,20 @@ CMD ["python3", "app.py"]</textarea>
         detailTimer = null;
         if (!detailStarting) return;
         detailStarting = false;
-        detailRunning = true;
-        setDetailPowerIdle(true);
-        detailPowerBtn.classList.remove('is-starting');
-        setDetailStatus(true);
-        showToast('Приложение запущено');
+        detailChecking = true;
+        detailRunning = false;
+        setDetailPowerStarting();
+        setDetailStatus(false, 'Проверяю доступность…');
+        detailTimer = setTimeout(function(){
+          detailTimer = null;
+          if (!detailChecking) return;
+          detailChecking = false;
+          detailRunning = true;
+          setDetailPowerIdle(true);
+          detailPowerBtn.classList.remove('is-starting');
+          setDetailStatus(true);
+          showToast('Приложение запущено');
+        }, 1400);
       }, 1400);
     });
   }
@@ -6882,7 +7009,7 @@ CMD ["python3", "app.py"]</textarea>
       if (!clearDataBusy) return;
       setClearDataBusyView(false);
       hideDetailClearError();
-      clearDetailTimer(); detailStarting = false;
+      clearDetailTimer(); detailStarting = false; detailChecking = false;
       detailRunning = false;
       if (typeof setDetailPowerIdle === 'function') setDetailPowerIdle(false);
       if (detailPowerBtn) detailPowerBtn.classList.remove('is-starting');
@@ -6899,7 +7026,7 @@ CMD ["python3", "app.py"]</textarea>
       var st = ch.getAttribute('data-detail-state');
       var pv = document.getElementById('detailPortVal');
       if (st === 'clear-error'){
-        clearDetailTimer(); detailStarting = false;
+        clearDetailTimer(); detailStarting = false; detailChecking = false;
         detailRunning = true;
         setDetailPowerIdle(true);
         detailPowerBtn.classList.remove('is-starting');
@@ -6911,12 +7038,18 @@ CMD ["python3", "app.py"]</textarea>
       hideDetailClearError();
       clearDetailTimer();
       if (st === 'starting'){
-        detailStarting = true;
+        detailStarting = true; detailChecking = false;
         detailRunning = false;
         setDetailPowerStarting();
         setDetailStatus(false, 'Запускается…');
+      } else if (st === 'busy'){
+        detailStarting = false; detailChecking = false;
+        detailRunning = true;
+        setDetailPowerIdle(true);
+        detailPowerBtn.classList.remove('is-starting');
+        setDetailStatus(true, 'Не отвечает');
       } else {
-        detailStarting = false;
+        detailStarting = false; detailChecking = false;
         detailRunning = true;
         setDetailPowerIdle(true);
         detailPowerBtn.classList.remove('is-starting');

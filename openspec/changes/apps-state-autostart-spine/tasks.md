@@ -9,12 +9,12 @@
 
 - [ ] 2.1 `dev`: `LocalContainer.autoStart`, автозапуск при открытии Stead, тесты (§2.38).
 - [ ] 2.2 UI: переключатель «Автозапуск» в `ContainerFormScreen` (только `isEdit`), по умолчанию выключен, сохранение в `updated.autoStart`.
-- [ ] 2.3 Макет (`designer`): строка «Автозапуск» в `s-edit`, проверка и коммит `docs/design/`.
+- [x] 2.3 Макет (`designer`): строка «Автозапуск» в `s-edit`, проверка и коммит `docs/design/`.
 
 ## 3. Папка
 
 - [x] 3.1 Полоска-продолжение под шляпкой в `GroupBlockView`.
-- [ ] 3.2 Макет (`designer`): отражение в `.block.grp`/`ui-concept.md`, проверка и коммит.
+- [x] 3.2 Макет (`designer`): отражение в `.block.grp`/`ui-concept.md`, проверка и коммит.
 
 ## Проверка
 
