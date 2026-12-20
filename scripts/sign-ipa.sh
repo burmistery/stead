@@ -141,7 +141,7 @@ PY
 fi
 
 [ -n "$PROFILE" ] || die "нет действующего профиля для $TEAM_ID.XTL-$TEAM_ID.$BUNDLE_ID; обновите профиль через xtool, когда сервис Apple доступен"
-[ -d "$APP_DIR" ] || die "нет собранного приложения $APP_DIR — сначала ./scripts/ios.sh build"
+[ -d "$APP_DIR" ] || die "нет собранного приложения $APP_DIR — сначала make build"
 
 cp -f "$PROFILE" "$APP_DIR/embedded.mobileprovision"
 python3 - "$PROFILE" "$TMP/entitlements.plist" "$APP_DIR/Info.plist" "$TEAM_ID" "$TEAM_ID" <<'PY'

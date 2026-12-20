@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 //
 // Ядро Stead: чистая логика без UIKit, собирается и тестируется на Linux
-// (`./scripts/test.sh`) и на iOS в составе приложения.
+// (`make test`) и на iOS в составе приложения.
 // Проверенные инструменты вынесены в отдельные универсальные пакеты:
 // CodecKit (SHA-256/zlib), Ext4Kit (ext4-образ), OCIKit (OCI-слои/реестр),
 // DockerAPIKit (Docker Engine API), BoltKit (хранилище в формате bbolt), DockerStoreKit (файлы Docker в ext4-образе),

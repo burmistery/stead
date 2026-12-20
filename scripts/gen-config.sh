@@ -5,7 +5,7 @@
 #   guest/init/stead.conf                  — shell-конфиг PID 1 гостя
 #   App/xtool.yml                          — bundleID (правится точечно)
 #   App/Support/Info.template.plist        — CFBundleDisplayName (точечно)
-# Запускается из test.sh, ios.sh и guest/build.sh до сборки, поэтому любое
+# Запускается из make (config/test/build) и guest/build.sh до сборки, поэтому любое
 # изменение config/stead.json подхватывает весь код.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
