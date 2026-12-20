@@ -485,7 +485,7 @@ struct LargeHeader<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(loc(title))
                     .font(compact ? SteadFont.appsTitle : SteadFont.largeTitle)
