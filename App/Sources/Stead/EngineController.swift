@@ -1261,6 +1261,9 @@ final class EngineController: ObservableObject {
     /// Очередь запусков, нажатых при выключенной ВМ или до готовности Docker:
     /// каждый запуск выполнится в порядке нажатия, второй ▶ не затирает первый.
     private var pendingStarts = ContainerPendingStartQueue()
+    /// Автозапуск приложений: один отбор кандидатов за запуск процесса и
+    /// подавление для вручную остановленных в этом сеансе.
+    private var autoStartTracker = ContainerAutoStartTracker()
     /// Номер текущей попытки запуска строки. Отмена убирает его, и старая
     /// фоновая задача `performStartContainer` больше не может ни запустить
     /// контейнер, ни перезаписать состояние новой попытки.
@@ -1415,6 +1418,7 @@ final class EngineController: ObservableObject {
         log.debug("memory", "память приложения при запуске: \(Self.footprintMB()) МБ")
         loadLocalState()
         refreshLog()
+        runAutoStartOnLaunchIfNeeded()
     }
 
     /// Подготовка золотого снапшота при входе: если под текущие шаблоны и
@@ -2261,6 +2265,9 @@ final class EngineController: ObservableObject {
             row.localID.map(memberIDs.contains) == true && row.isRunning
         }
         guard !running.isEmpty else { return nil }
+        for row in running {
+            autoStartTracker.markManuallyStopped(localID: row.localID)
+        }
         guard status.isReady, handle.current != nil else {
             markRunningContainersStoppedLocally()
             return nil
@@ -2627,6 +2634,7 @@ final class EngineController: ObservableObject {
             copy.error = nil
             copy.createdAt = Date()
             copy.groupID = newName
+            copy.autoStart = false
             copy.ports = original.ports.map { mapping in
                 PortMapping(hostPort: nil, containerPort: mapping.containerPort, protocol: mapping.protocol)
             }
@@ -3990,6 +3998,7 @@ final class EngineController: ObservableObject {
         mounts: [ContainerMount] = [],
         ports rawPorts: [PortMapping] = [],
         lanAccess: Bool = false,
+        autoStart: Bool = false,
         restartPolicy: ContainerRestartPolicy = ContainerRestartPolicy(),
         memoryLimitMB: Int? = nil,
         nanoCpus: Int64? = nil,
@@ -4230,6 +4239,7 @@ final class EngineController: ObservableObject {
             mounts: cleanMounts,
             ports: ports,
             lanAccess: lanAccess,
+            autoStart: autoStart,
             restartPolicy: restartPolicy,
             memoryLimitMB: memoryLimitMB,
             nanoCpus: nanoCpus,
@@ -4318,6 +4328,7 @@ final class EngineController: ObservableObject {
         mounts: [ContainerMount] = [],
         ports rawPorts: [PortMapping] = [],
         lanAccess: Bool = false,
+        autoStart: Bool = false,
         restartPolicy: ContainerRestartPolicy = ContainerRestartPolicy(),
         memoryLimitMB: Int? = nil,
         nanoCpus: Int64? = nil,
@@ -4365,6 +4376,7 @@ final class EngineController: ObservableObject {
             mounts: mounts,
             ports: rawPorts,
             lanAccess: lanAccess,
+            autoStart: autoStart,
             restartPolicy: restartPolicy,
             memoryLimitMB: memoryLimitMB,
             nanoCpus: nanoCpus,
@@ -4659,6 +4671,24 @@ final class EngineController: ObservableObject {
         )
     }
 
+    /// Один раз за запуск процесса поднять локальные приложения с
+    /// `autoStart == true`: через обычный `startContainer` (очередь сама
+    /// включит ядро и дождётся готовности Docker, в том числе после холодного
+    /// снятия снимка). Вручную остановленные в этом сеансе не поднимаются.
+    func runAutoStartOnLaunchIfNeeded() {
+        let candidates = autoStartTracker.candidates(from: localContainers)
+        guard !candidates.isEmpty else { return }
+        let rows = containerRows
+        for container in candidates {
+            guard let row = rows.first(where: { $0.localID == container.id }) else {
+                log.warn("контейнеры", "автозапуск \(container.displayName): строка не найдена")
+                continue
+            }
+            log.debug("контейнеры", "автозапуск приложения \(row.displayName)")
+            startContainer(row)
+        }
+    }
+
     /// Запустить контейнер. Если движок выключен, сначала включить ВМ, затем
     /// создать недостающие контейнеры и запустить выбранный.
     func startContainer(_ row: ContainerRow) {
@@ -4737,6 +4767,7 @@ final class EngineController: ObservableObject {
         let snapshot = stopSnapshot(for: row)
         let gate = ContainerStopFlow.gate(snapshot)
         guard gate.isAllowed else { return }
+        autoStartTracker.markManuallyStopped(localID: row.localID)
         operationError = nil
         switch gate {
         case .cancelStart, .cancelStartAndStop:
@@ -4946,6 +4977,7 @@ final class EngineController: ObservableObject {
                     log.debug("контейнеры", "контейнер \(row.displayName) запущен")
                     self.refreshLog()
                     self.refreshDocker(reason: "после запуска контейнера")
+                    self.refreshContainerReadiness()
                     return true
                 }
                 if !applied {
@@ -6812,6 +6844,7 @@ final class EngineController: ObservableObject {
         var copy = source
         copy.id = UUID().uuidString
         copy.name = name
+        copy.autoStart = false
         copy.labels = ContainerCloneRules.clonedLabels(
             source.labels,
             sourceName: source.name,
@@ -7669,6 +7702,12 @@ final class EngineController: ObservableObject {
         }
         guard let instance = handle.current, QEMU.isAlive(instance) else { return }
         guard returnedFromBackground || status.isReady else { return }
+        if status.isReady {
+            if readinessTask == nil {
+                startReadinessMonitor()
+            }
+            refreshContainerReadiness()
+        }
         if busy || operationBusy {
             if returnedFromBackground {
                 log.info(
@@ -7752,6 +7791,10 @@ final class EngineController: ObservableObject {
             if outcome.reachable {
                 self.operationError = nil
                 self.refreshDocker(reason: "после возврата на экран")
+                if self.readinessTask == nil {
+                    self.startReadinessMonitor()
+                }
+                self.refreshContainerReadiness()
                 return
             }
             guard self.status.isReady, self.handle.current != nil,
@@ -7937,6 +7980,9 @@ final class EngineController: ObservableObject {
     /// Проверить готовность контейнеров сейчас (не дожидаясь фонового тика).
     func refreshContainerReadiness() {
         guard status.isReady, handle.current != nil else { return }
+        if readinessTask == nil {
+            startReadinessMonitor()
+        }
         Task { await refreshContainerReadinessTick() }
     }
 
@@ -8023,7 +8069,9 @@ final class EngineController: ObservableObject {
                 now: now,
                 portTimeout: ContainerReadinessPolicy.portProbeTimeout
             )
-            if health != nil || primary == nil {
+            if primary == nil {
+                // Без опубликованного TCP-порта проверять нечего: приложение
+                // запущено, доступно через терминал; состояние — `.unknown`.
                 next[rowID] = ContainerReadinessPolicy.evaluate(input)
                 continue
             }

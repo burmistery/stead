@@ -7,7 +7,7 @@
 
 ## 2. Автозапуск
 
-- [ ] 2.1 `dev`: `LocalContainer.autoStart`, автозапуск при открытии Stead, тесты (§2.38).
+- [x] 2.1 `dev`: `LocalContainer.autoStart`/`ContainerRecipe.autoStart` (старые записи без поля → false, создание/клон → false), автозапуск при открытии Stead один раз за процесс через `startContainer`/очередь (включая холодный старт ядра; вручную остановленное в сеансе не поднимается), политика готовности: TCP-проба параллельно с healthcheck `starting`, таймаут 60 с → `.unhealthy`, поздний ответ порта → `.ready`, без TCP-портов → `.unknown`; тесты `SteadCoreTests` 198/0, `make build` без предупреждений.
 - [ ] 2.2 UI: переключатель «Автозапуск» в `ContainerFormScreen` (только `isEdit`), по умолчанию выключен, сохранение в `updated.autoStart`.
 - [x] 2.3 Макет (`designer`): строка «Автозапуск» в `s-edit`, проверка и коммит `docs/design/`.
 

@@ -28,6 +28,7 @@ final class ContainerModelTests: XCTestCase {
                 PortMapping(hostPort: 8443, containerPort: 443, protocol: "tcp"),
             ],
             lanAccess: false,
+            autoStart: true,
             restartPolicy: ContainerRestartPolicy(mode: .onFailure, maxRetries: 3),
             memoryLimitMB: 256,
             nanoCpus: 500_000_000,
@@ -44,21 +45,34 @@ final class ContainerModelTests: XCTestCase {
         XCTAssertEqual(decoded.logConfig.maxFile, 3)
     }
 
-    func testOldAutoStartFieldIsIgnoredOnDecode() throws {
-        // Старый containers.json с autoStart=true читается как обычный
-        // контейнер (поле удалено из модели — автозапуска нет), и заново
-        // записывается уже без autoStart.
+    func testOldRecordWithoutAutoStartDecodesFalse() throws {
+        // Старый containers.json без поля autoStart читается с выключенным
+        // автозапуском (обратная совместимость только для отсутствующего поля).
         let json = """
         {"id":"11111111-1111-1111-1111-111111111111","name":"web","imageReference":"nginx:alpine",
          "command":[],"arguments":[],"environment":[],"state":"exited",
-         "createdAt":0,"mounts":[],"ports":[],"lanAccess":false,"autoStart":true,
+         "createdAt":0,"mounts":[],"ports":[],"lanAccess":false,
          "restartPolicy":{"mode":"no","maxRetries":0},"user":"","privileged":false,"labels":{},
          "logConfig":{"driver":"json-file"}}
         """
         let decoded = try JSONDecoder().decode(LocalContainer.self, from: Data(json.utf8))
         XCTAssertEqual(decoded.name, "web")
-        let encoded = String(decoding: try JSONEncoder().encode(decoded), as: UTF8.self)
-        XCTAssertFalse(encoded.contains("autoStart"))
+        XCTAssertFalse(decoded.autoStart)
+        let withTrue = json.replacingOccurrences(
+            of: "\"lanAccess\":false,",
+            with: "\"lanAccess\":false,\"autoStart\":true,"
+        )
+        let enabled = try JSONDecoder().decode(LocalContainer.self, from: Data(withTrue.utf8))
+        XCTAssertTrue(enabled.autoStart)
+        let encoded = String(decoding: try JSONEncoder().encode(enabled), as: UTF8.self)
+        XCTAssertTrue(encoded.contains("autoStart"))
+        let roundTrip = try JSONDecoder().decode(LocalContainer.self, from: try JSONEncoder().encode(enabled))
+        XCTAssertTrue(roundTrip.autoStart)
+    }
+
+    func testNewContainerAutoStartDefaultsFalse() {
+        let container = LocalContainer(name: "web", imageReference: "nginx:alpine")
+        XCTAssertFalse(container.autoStart)
     }
 
     func testPortValidationRejectsBadPortsAndReserved() {

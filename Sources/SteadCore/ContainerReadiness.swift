@@ -130,31 +130,8 @@ public enum ContainerReadinessPolicy {
         if !input.running {
             return ContainerReadiness(state: .stopped, detail: "приложение остановлено", checkedAt: input.now)
         }
-        switch input.healthStatus?.lowercased() {
-        case "healthy":
-            return ContainerReadiness(
-                state: .ready,
-                detail: "проверка состояния пройдена",
-                port: input.primaryPort,
-                checkedAt: input.now
-            )
-        case "unhealthy":
-            return ContainerReadiness(
-                state: .unhealthy,
-                detail: "проверка состояния не проходит",
-                port: input.primaryPort,
-                checkedAt: input.now
-            )
-        case "starting":
-            return ContainerReadiness(
-                state: .starting,
-                detail: "проверка состояния выполняется",
-                port: input.primaryPort,
-                checkedAt: input.now
-            )
-        default:
-            break
-        }
+        // Без опубликованных TCP-портов готовность определять нечем:
+        // приложение запущено и доступно через терминал.
         guard let port = input.primaryPort else {
             return ContainerReadiness(
                 state: .unknown,
@@ -162,10 +139,29 @@ public enum ContainerReadinessPolicy {
                 checkedAt: input.now
             )
         }
+        // Живой ответ порта важнее healthcheck: при `starting` проверка порта
+        // идёт параллельно, а поздний ответ после таймаута снова даёт `.ready`.
         if input.primaryReachable {
             return ContainerReadiness(
                 state: .ready,
                 detail: "порт \(port) отвечает",
+                port: port,
+                checkedAt: input.now
+            )
+        }
+        let health = input.healthStatus?.lowercased()
+        if health == "healthy" {
+            return ContainerReadiness(
+                state: .ready,
+                detail: "проверка состояния пройдена",
+                port: port,
+                checkedAt: input.now
+            )
+        }
+        if health == "unhealthy" {
+            return ContainerReadiness(
+                state: .unhealthy,
+                detail: "проверка состояния не проходит",
                 port: port,
                 checkedAt: input.now
             )
@@ -175,6 +171,14 @@ public enum ContainerReadinessPolicy {
             return ContainerReadiness(
                 state: .unhealthy,
                 detail: "порт \(port) не отвечает",
+                port: port,
+                checkedAt: input.now
+            )
+        }
+        if health == "starting" {
+            return ContainerReadiness(
+                state: .starting,
+                detail: "проверка состояния выполняется",
                 port: port,
                 checkedAt: input.now
             )

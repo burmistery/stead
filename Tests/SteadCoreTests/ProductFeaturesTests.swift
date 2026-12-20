@@ -47,9 +47,23 @@ final class ContainerRecipeTests: XCTestCase {
             XCTAssertFalse(item.lanAccess)
             XCTAssertEqual(item.memoryLimitMB, 256)
             XCTAssertEqual(item.labels, ["tier": "web"])
-            XCTAssertFalse(text.contains("autoStart"))
-            XCTAssertFalse(text.contains("автоз"))
+            XCTAssertFalse(item.autoStart)
+            if format == .standard {
+                XCTAssertTrue(text.contains("autoStart"))
+            }
         }
+    }
+
+    func testRecipePreservesAutoStartAndOldRecipeDefaultsFalse() throws {
+        var container = makeContainer()
+        container.autoStart = true
+        let recipe = ContainerRecipe(container: container)
+        let parsed = try ContainerRecipe.parse(from: try recipe.encode(to: .standard))
+        XCTAssertEqual(parsed.containers.first?.autoStart, true)
+        XCTAssertEqual(parsed.makeLocalContainers().containers.first?.autoStart, true)
+        let oldRecipe = #"{"version":1,"containers":[{"name":"a","image":"b","command":[],"arguments":[],"environment":[],"ports":[],"mounts":[],"lanAccess":false,"restartPolicy":{"mode":"no","maxRetries":0},"user":"","privileged":false,"labels":{},"logConfig":{"driver":"json-file"}}]}"#
+        let legacy = try ContainerRecipe.parse(from: oldRecipe)
+        XCTAssertFalse(legacy.containers[0].autoStart)
     }
 
     func testRecipeWithoutV1FieldsRejectedAndDefaultLanAccessOff() {

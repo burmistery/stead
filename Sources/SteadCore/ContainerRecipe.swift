@@ -54,6 +54,7 @@ public struct RecipeContainer: Codable, Equatable, Sendable {
     public var ports: [PortMapping]
     public var mounts: [ContainerMount]
     public var lanAccess: Bool
+    public var autoStart: Bool
     public var restartPolicy: ContainerRestartPolicy
     public var memoryLimitMB: Int?
     public var nanoCpus: Int64?
@@ -96,6 +97,7 @@ public struct RecipeContainer: Codable, Equatable, Sendable {
         ports: [PortMapping] = [],
         mounts: [ContainerMount] = [],
         lanAccess: Bool = false,
+        autoStart: Bool = false,
         restartPolicy: ContainerRestartPolicy = ContainerRestartPolicy(),
         memoryLimitMB: Int? = nil,
         nanoCpus: Int64? = nil,
@@ -137,6 +139,7 @@ public struct RecipeContainer: Codable, Equatable, Sendable {
         self.ports = ports
         self.mounts = mounts
         self.lanAccess = lanAccess
+        self.autoStart = autoStart
         self.restartPolicy = restartPolicy
         self.memoryLimitMB = memoryLimitMB
         self.nanoCpus = nanoCpus
@@ -181,6 +184,7 @@ public struct RecipeContainer: Codable, Equatable, Sendable {
         ports = try c.decode([PortMapping].self, forKey: .ports)
         mounts = try c.decode([ContainerMount].self, forKey: .mounts)
         lanAccess = try c.decode(Bool.self, forKey: .lanAccess)
+        autoStart = try c.decodeIfPresent(Bool.self, forKey: .autoStart) ?? false
         restartPolicy = try c.decode(ContainerRestartPolicy.self, forKey: .restartPolicy)
         memoryLimitMB = try c.decodeIfPresent(Int.self, forKey: .memoryLimitMB)
         nanoCpus = try c.decodeIfPresent(Int64.self, forKey: .nanoCpus)
@@ -217,7 +221,7 @@ public struct RecipeContainer: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case name, image, command, arguments, environment, ports, mounts
-        case lanAccess, restartPolicy, memoryLimitMB, nanoCpus
+        case lanAccess, autoStart, restartPolicy, memoryLimitMB, nanoCpus
         case user, privileged, labels, logConfig, shmSizeBytes
         case entrypoint, hostname, workingDir, extraHosts, dns, dnsSearch, dnsOptions
         case capAdd, capDrop, devices, readonlyRootfs, pidsLimit, ulimits
@@ -241,6 +245,7 @@ public struct RecipeContainer: Codable, Equatable, Sendable {
         ports = container.ports
         mounts = container.mounts
         lanAccess = container.lanAccess
+        autoStart = container.autoStart
         restartPolicy = container.restartPolicy
         memoryLimitMB = container.memoryLimitMB
         nanoCpus = container.nanoCpus
@@ -293,6 +298,7 @@ public struct RecipeContainer: Codable, Equatable, Sendable {
             mounts: mounts,
             ports: ports,
             lanAccess: lanAccess,
+            autoStart: autoStart,
             restartPolicy: restartPolicy,
             memoryLimitMB: memoryLimitMB,
             nanoCpus: nanoCpus,

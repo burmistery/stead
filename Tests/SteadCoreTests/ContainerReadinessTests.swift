@@ -51,17 +51,20 @@ final class ContainerReadinessTests: XCTestCase {
         XCTAssertEqual(stopped.state, .stopped)
 
         let healthy = ContainerReadinessPolicy.evaluate(
-            ContainerReadinessInput(running: true, healthStatus: "healthy", now: now)
+            ContainerReadinessInput(running: true, healthStatus: "healthy", primaryPort: 8080, now: now)
         )
         XCTAssertEqual(healthy.state, .ready)
 
         let unhealthyHealth = ContainerReadinessPolicy.evaluate(
-            ContainerReadinessInput(running: true, healthStatus: "unhealthy", now: now)
+            ContainerReadinessInput(running: true, healthStatus: "unhealthy", primaryPort: 8080, now: now)
         )
         XCTAssertEqual(unhealthyHealth.state, .unhealthy)
 
         let healthStarting = ContainerReadinessPolicy.evaluate(
-            ContainerReadinessInput(running: true, healthStatus: "starting", now: now)
+            ContainerReadinessInput(
+                running: true, healthStatus: "starting", primaryPort: 8080,
+                primaryReachable: false, runningSince: started, now: now, portTimeout: 60
+            )
         )
         XCTAssertEqual(healthStarting.state, .starting)
 
@@ -69,6 +72,13 @@ final class ContainerReadinessTests: XCTestCase {
             ContainerReadinessInput(running: true, now: now)
         )
         XCTAssertEqual(noPorts.state, .unknown)
+
+        for health in ["healthy", "unhealthy", "starting"] {
+            let noPort = ContainerReadinessPolicy.evaluate(
+                ContainerReadinessInput(running: true, healthStatus: health, now: now)
+            )
+            XCTAssertEqual(noPort.state, .unknown, health)
+        }
 
         let ready = ContainerReadinessPolicy.evaluate(
             ContainerReadinessInput(
@@ -95,6 +105,61 @@ final class ContainerReadinessTests: XCTestCase {
         )
         XCTAssertEqual(timedOut.state, .unhealthy)
         XCTAssertEqual(timedOut.port, 8080)
+    }
+
+    func testHealthStartingDoesNotHideReachablePort() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let started = now.addingTimeInterval(-5)
+
+        let startingButReachable = ContainerReadinessPolicy.evaluate(
+            ContainerReadinessInput(
+                running: true, healthStatus: "starting", primaryPort: 8080,
+                primaryReachable: true, runningSince: started, now: now, portTimeout: 60
+            )
+        )
+        XCTAssertEqual(startingButReachable.state, .ready)
+        XCTAssertEqual(startingButReachable.port, 8080)
+
+        let unhealthyButReachable = ContainerReadinessPolicy.evaluate(
+            ContainerReadinessInput(
+                running: true, healthStatus: "unhealthy", primaryPort: 8080,
+                primaryReachable: true, runningSince: started, now: now, portTimeout: 60
+            )
+        )
+        XCTAssertEqual(unhealthyButReachable.state, .ready)
+
+        // health starting не отвечает 60 секунд → unhealthy (мигание прекращается).
+        let timeoutNow = now.addingTimeInterval(60)
+        let timedOut = ContainerReadinessPolicy.evaluate(
+            ContainerReadinessInput(
+                running: true, healthStatus: "starting", primaryPort: 8080,
+                primaryReachable: false, runningSince: started, now: timeoutNow, portTimeout: 60
+            )
+        )
+        XCTAssertEqual(timedOut.state, .unhealthy)
+        XCTAssertEqual(timedOut.port, 8080)
+    }
+
+    func testLatePortResponseAfterTimeoutBecomesReady() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let longAgo = now.addingTimeInterval(-120)
+        for health in ["starting", "unhealthy", "healthy"] {
+            let late = ContainerReadinessPolicy.evaluate(
+                ContainerReadinessInput(
+                    running: true, healthStatus: health, primaryPort: 8080,
+                    primaryReachable: true, runningSince: longAgo, now: now, portTimeout: 60
+                )
+            )
+            XCTAssertEqual(late.state, .ready, health)
+            XCTAssertEqual(late.port, 8080)
+        }
+        let stillWaiting = ContainerReadinessPolicy.evaluate(
+            ContainerReadinessInput(
+                running: true, healthStatus: "starting", primaryPort: 8080,
+                primaryReachable: false, runningSince: longAgo, now: now, portTimeout: 60
+            )
+        )
+        XCTAssertEqual(stillWaiting.state, .unhealthy)
     }
 
     func testTCPProbeAgainstListeningAndClosedPort() throws {
