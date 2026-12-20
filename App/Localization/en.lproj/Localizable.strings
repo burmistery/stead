@@ -507,6 +507,9 @@
 "Загружаю теги…" = "Loading tags…";
 "Всего тегов: %d" = "Total tags: %d";
 "Сортировка" = "Sort";
+"По имени" = "By name";
+"По дате открытия" = "By last opened";
+"По дате добавления" = "By date added";
 "По загрузкам" = "Most downloaded";
 "По звёздам" = "Most starred";
 "По названию" = "By name";

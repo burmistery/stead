@@ -60,6 +60,11 @@ struct GroupFolderView: View {
 
     private var runningCount: Int { members.filter { $0.isRunning }.count }
     private var anyRunning: Bool { runningCount > 0 }
+    /// Для кнопки питания: запускающиеся участники тоже дают «Остановить»,
+    /// чтобы можно было отменить запуск.
+    private var anyActive: Bool {
+        members.contains { $0.isRunning || controller.isStartingContainer($0.row) }
+    }
 
     private var subtitle: String {
         let count = members.count
@@ -222,22 +227,22 @@ struct GroupFolderView: View {
                     if busy {
                         ProgressView().controlSize(.small)
                     } else {
-                        Image(systemName: anyRunning ? Glyph.stop.systemName : Glyph.play.systemName)
+                        Image(systemName: anyActive ? Glyph.stop.systemName : Glyph.play.systemName)
                             .font(.system(size: 11, weight: .bold))
                     }
-                    Text(anyRunning ? loc("Остановить") : loc("Запустить"))
+                    Text(anyActive ? loc("Остановить") : loc("Запустить"))
                         .font(.system(size: 13, weight: .semibold))
                 }
                 .foregroundStyle(SteadColors.label)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 8)
                 .background(
-                    (anyRunning ? SteadColors.red : SteadColors.green).opacity(0.22),
+                    (anyActive ? SteadColors.red : SteadColors.green).opacity(0.22),
                     in: Capsule()
                 )
                 .overlay(
                     Capsule().strokeBorder(
-                        (anyRunning ? SteadColors.red : SteadColors.green).opacity(0.45),
+                        (anyActive ? SteadColors.red : SteadColors.green).opacity(0.45),
                         lineWidth: 0.5
                     )
                 )
@@ -639,7 +644,7 @@ struct GroupFolderView: View {
         actionError = nil
         let target = group ?? LocalGroup(name: groupName)
         let error: String?
-        if runningCount == 0 {
+        if !anyActive {
             error = await controller.startGroup(target)
         } else {
             error = await controller.stopGroup(target)

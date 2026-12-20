@@ -36,13 +36,11 @@ struct AppDetailScreen: View {
         stopping
     }
 
-    private func isTransitioning(_ item: AppItem) -> Bool {
-        isStarting(item) || isStoppingNow(item)
-    }
-
     private func togglePower(_ item: AppItem) {
-        guard !isTransitioning(item) else { return }
-        if item.isRunning {
+        // Остановка доступна и во время запуска (отмена запуска): бэкенд
+        // поддерживает отмену старта, UI не должен блокировать кнопку.
+        guard !isStoppingNow(item) else { return }
+        if item.isRunning || isStarting(item) {
             guard controller.canStopContainer(item.row) else { return }
             stopping = true
             Haptics.tap()
@@ -125,16 +123,16 @@ struct AppDetailScreen: View {
                     Button {
                         togglePower(item)
                     } label: {
-                        let busy = isTransitioning(item)
-                        let stopMode = item.isRunning && !isStarting(item)
+                        let stoppingNow = isStoppingNow(item)
+                        let stopMode = item.isRunning || isStarting(item)
                         Label(
-                            loc(busy ? (isStarting(item) ? "Запускается…" : "Останавливается…")
-                                     : (stopMode ? "Остановить" : "Запустить")),
-                            systemImage: stopMode ? Glyph.stop.systemName : Glyph.play.systemName
+                            loc(stoppingNow ? "Останавливается…"
+                                : (stopMode ? "Остановить" : "Запустить")),
+                            systemImage: (stopMode && !stoppingNow) ? Glyph.stop.systemName : Glyph.play.systemName
                         )
                     }
-                    .disabled(isTransitioning(item)
-                              || (item.isRunning && !isStarting(item)
+                    .disabled(isStoppingNow(item)
+                              || ((item.isRunning || isStarting(item))
                                   ? !controller.canStopContainer(item.row)
                                   : !controller.uiCanStartContainer(item.row)))
                     Button {
@@ -247,7 +245,10 @@ struct AppDetailScreen: View {
             Text("Приложение будет остановлено и удалено. Образ и данные в томах останутся.")
         }
         .onChange(of: item.isRunning) { _, running in
-            if !running { stopping = false }
+            if !running && !isStarting(item) { stopping = false }
+        }
+        .onChange(of: isStarting(item)) { _, starting in
+            if !starting && !item.isRunning { stopping = false }
         }
         .onChange(of: controller.operationError) { _, error in
             if let error, !error.isEmpty { stopping = false }
@@ -256,6 +257,9 @@ struct AppDetailScreen: View {
             guard stopping else { return }
             try? await Task.sleep(nanoseconds: 15_000_000_000)
             if !Task.isCancelled { stopping = false }
+        }
+        .onAppear {
+            AppOpenHistory.mark(item.id)
         }
     }
 
@@ -328,14 +332,13 @@ struct AppDetailScreen: View {
             }
 
             HStack(spacing: 8) {
-                let starting = isStarting(item)
-                let busy = isTransitioning(item)
-                let stopMode = item.isRunning && !starting
+                let stoppingNow = isStoppingNow(item)
+                let stopMode = item.isRunning || isStarting(item)
                 Button {
                     togglePower(item)
                 } label: {
                     HStack(spacing: 6) {
-                        if busy {
+                        if stoppingNow {
                             ProgressView()
                                 .controlSize(.small)
                                 .tint(SteadColors.label)
@@ -343,8 +346,8 @@ struct AppDetailScreen: View {
                             Image(systemName: stopMode ? Glyph.stop.systemName : Glyph.play.systemName)
                                 .font(.system(size: 13, weight: .semibold))
                         }
-                        Text(busy ? (starting ? "Запускается…" : "Останавливается…")
-                                  : (stopMode ? "Остановить" : "Запустить"))
+                        Text(stoppingNow ? "Останавливается…"
+                             : (stopMode ? "Остановить" : "Запустить"))
                             .font(.system(size: 13, weight: .semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -353,7 +356,7 @@ struct AppDetailScreen: View {
                     .padding(.vertical, 8)
                 }
                 .buttonStyle(SecondaryButtonStyle())
-                .disabled(busy || (stopMode ? !controller.canStopContainer(item.row) : !controller.uiCanStartContainer(item.row)))
+                .disabled(stoppingNow || (stopMode ? !controller.canStopContainer(item.row) : !controller.uiCanStartContainer(item.row)))
 
                 Button {
                     Haptics.tap()

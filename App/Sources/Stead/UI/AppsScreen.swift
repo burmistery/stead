@@ -36,6 +36,39 @@ enum AppRoute: Hashable {
     case volumeEdit(volume: String, path: String)
 }
 
+/// История открытий приложений (последний раз, когда пользователь открыл
+/// карточку/браузер/терминал или запустил приложение). Хранится локально в
+/// UserDefaults: это UI-состояние сортировки, бэкенд-модель менять не нужно.
+enum AppOpenHistory {
+    private static let key = "stead.apps.lastOpenedAt.v1"
+
+    static func load() -> [String: Double] {
+        UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:]
+    }
+
+    static func mark(_ id: String) {
+        guard !id.isEmpty else { return }
+        var dates = load()
+        dates[id] = Date().timeIntervalSince1970
+        UserDefaults.standard.set(dates, forKey: key)
+    }
+}
+
+/// Варианты сортировки списка приложений (кнопка сортировки в шапке «Приложений»).
+enum AppsSort: String, CaseIterable {
+    case name
+    case lastOpened
+    case added
+
+    var title: String {
+        switch self {
+        case .name: return loc("По имени")
+        case .lastOpened: return loc("По дате открытия")
+        case .added: return loc("По дате добавления")
+        }
+    }
+}
+
 /// Одна строка приложения: контейнер приложения (локальная запись) и живое
 /// состояние из Docker.
 struct AppItem: Identifiable, Equatable {
@@ -215,8 +248,8 @@ struct AppsScreen: View {
     var resetToken: Int = 0
     @State private var path: [AppRoute] = []
     @State private var query = ""
-    @FocusState private var searchFocused: Bool
-    @State private var searchFrame: CGRect = .null
+    @AppStorage("stead.apps.sort") private var appsSortRaw: String = AppsSort.name.rawValue
+    @State private var lastOpened: [String: Double] = AppOpenHistory.load()
     @State private var showPlus = false
     @State private var showScanner = false
     @State private var browser: BrowserTarget?
@@ -236,6 +269,77 @@ struct AppsScreen: View {
     @State private var togglingGroups: Set<String> = []
     @Namespace private var gridNS
 
+    private var appsSort: AppsSort {
+        AppsSort(rawValue: appsSortRaw) ?? .name
+    }
+
+    private var appsSortBinding: Binding<AppsSort> {
+        Binding(
+            get: { appsSort },
+            set: { appsSortRaw = $0.rawValue }
+        )
+    }
+
+    private func compareAppNames(_ lhs: AppItem, _ rhs: AppItem) -> Bool {
+        let order = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+        if order != .orderedSame { return order == .orderedAscending }
+        return lhs.id < rhs.id
+    }
+
+    private func compareApps(_ lhs: AppItem, _ rhs: AppItem) -> Bool {
+        switch appsSort {
+        case .name:
+            return compareAppNames(lhs, rhs)
+        case .lastOpened:
+            let lhsDate = lastOpened[lhs.id] ?? lhs.local?.createdAt.timeIntervalSince1970 ?? 0
+            let rhsDate = lastOpened[rhs.id] ?? rhs.local?.createdAt.timeIntervalSince1970 ?? 0
+            if lhsDate != rhsDate { return lhsDate > rhsDate }
+            return compareAppNames(lhs, rhs)
+        case .added:
+            let lhsDate = lhs.local?.createdAt ?? .distantPast
+            let rhsDate = rhs.local?.createdAt ?? .distantPast
+            if lhsDate != rhsDate { return lhsDate > rhsDate }
+            return compareAppNames(lhs, rhs)
+        }
+    }
+
+    private func groupLastOpened(_ group: LocalGroup) -> Double {
+        var latest = group.createdAt.timeIntervalSince1970
+        for local in controller.localContainers where local.groupID == group.name {
+            if let row = controller.containerRows.first(where: { $0.localID == local.id }),
+               let date = lastOpened[row.id] {
+                latest = max(latest, date)
+            }
+        }
+        return latest
+    }
+
+    private func compareGroups(_ lhs: LocalGroup, _ rhs: LocalGroup) -> Bool {
+        switch appsSort {
+        case .name:
+            let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+            if order != .orderedSame { return order == .orderedAscending }
+            return lhs.name < rhs.name
+        case .lastOpened:
+            let l = groupLastOpened(lhs)
+            let r = groupLastOpened(rhs)
+            if l != r { return l > r }
+        case .added:
+            if lhs.createdAt != rhs.createdAt { return lhs.createdAt > rhs.createdAt }
+        }
+        return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+    }
+
+    private func markOpened(_ id: String) {
+        AppOpenHistory.mark(id)
+        lastOpened = AppOpenHistory.load()
+    }
+
+    private func openDetail(_ item: AppItem) {
+        markOpened(item.id)
+        path.append(.detail(item.id))
+    }
+
     private func groupKey(_ group: LocalGroup) -> String { "group:\(group.name)" }
 
     private var knownGroupNames: Set<String> {
@@ -247,9 +351,7 @@ struct AppsScreen: View {
         return controller.containerGroups
             .filter { !hiddenGroupNames.contains($0.name) }
             .filter { needle.isEmpty || $0.name.lowercased().contains(needle) }
-            .sorted { lhs, rhs in
-                lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-            }
+            .sorted(by: compareGroups)
     }
 
     /// В основном списке только приложения вне групп: участники группы
@@ -268,7 +370,7 @@ struct AppsScreen: View {
         }
         .sorted { lhs, rhs in
             if lhs.isRunning != rhs.isRunning { return lhs.isRunning }
-            return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
+            return compareApps(lhs, rhs)
         }
     }
 
@@ -288,7 +390,7 @@ struct AppsScreen: View {
         }
         .sorted { lhs, rhs in
             if lhs.isRunning != rhs.isRunning { return lhs.isRunning }
-            return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
+            return compareApps(lhs, rhs)
         }
     }
 
@@ -373,14 +475,6 @@ struct AppsScreen: View {
             .scrollIndicators(.hidden)
             .safeAreaPadding(.top, 8)
             .steadScreenBackground()
-            .background(
-                OutsideTapDismiss(
-                    isEnabled: tab == .apps && searchFocused,
-                    ignoringFrame: searchFrame
-                ) {
-                    searchFocused = false
-                }
-            )
             .overlay {
                 if showPlus {
                     Color.black.opacity(0.001)
@@ -472,13 +566,15 @@ struct AppsScreen: View {
             .onChange(of: openGroupName) { _, _ in
                 groupOverlayHeight = 0
             }
+            .onChange(of: path) { _, _ in
+                lastOpened = AppOpenHistory.load()
+            }
             .onChange(of: tab) { _, newValue in
-                if newValue != .apps { searchFocused = false }
+                if newValue == .apps { lastOpened = AppOpenHistory.load() }
             }
             .onChange(of: resetToken) { _, _ in
                 path.removeAll()
                 query = ""
-                searchFocused = false
                 showPlus = false
                 showScanner = false
                 selection = nil
@@ -584,6 +680,22 @@ struct AppsScreen: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(selection != nil)
+                Menu {
+                    Picker("Сортировка", selection: appsSortBinding) {
+                        ForEach(AppsSort.allCases, id: \.self) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(SteadColors.label)
+                        .frame(width: 40, height: 40)
+                        .glassPill(radius: 20)
+                }
+                .buttonStyle(.plain)
+                .disabled(selection != nil)
+                .accessibilityLabel("Сортировка")
                 Button {
                     withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
                         showPlus.toggle()
@@ -625,22 +737,7 @@ struct AppsScreen: View {
     }
 
     private var search: some View {
-        HStack(spacing: 8) {
-            SearchField(placeholder: "Поиск по приложениям", text: $query, focus: $searchFocused)
-            if searchFocused || !query.isEmpty {
-                Button("Отмена") {
-                    query = ""
-                    searchFocused = false
-                }
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(SteadColors.blue)
-                .buttonStyle(.plain)
-                .fixedSize()
-                .accessibilityLabel("Отменить поиск")
-            }
-        }
-        .padding(.top, 12)
-        .trackSearchRowFrame($searchFrame)
+        AppsSearchBar(query: $query, tab: tab, resetToken: resetToken)
     }
 
     // MARK: - Сетка блоков (правило макета: .bgrid auto-fill minmax(113pt, 1fr),
@@ -714,14 +811,14 @@ struct AppsScreen: View {
             VStack(spacing: 7) {
                 AppBlockView(
                     item: item,
-                    onOpenDetail: { path.append(.detail(item.id)) },
+                    onOpenDetail: { openDetail(item) },
                     onToggle: { toggle(item) },
                     onOpenBrowser: { openBrowser(item) },
                     isDropTarget: dropTarget == "app-\(item.id)",
                     isStopping: stoppingIDs.contains(item.id)
                 )
                 Button {
-                    path.append(.detail(item.id))
+                    openDetail(item)
                 } label: {
                     Text(item.displayName)
                         .font(.system(size: 12, weight: .semibold))
@@ -850,16 +947,18 @@ struct AppsScreen: View {
             }
             .disabled(busy || !ready)
         }
-        let stopMode = item.isRunning && !starting
+        let stopMode = item.isRunning || starting
         Button {
             toggle(item)
         } label: {
-            Label(loc(busy ? (starting ? "Запускается…" : "Останавливается…")
-                           : (stopMode ? "Остановить" : "Запустить")),
-                  systemImage: stopMode ? Glyph.stop.systemName : Glyph.play.systemName)
+            Label(
+                loc(stopping ? "Останавливается…" : (stopMode ? "Остановить" : "Запустить")),
+                systemImage: (stopMode && !stopping) ? Glyph.stop.systemName : Glyph.play.systemName
+            )
         }
-        .disabled(busy || (stopMode ? !controller.canStopContainer(item.row) : !controller.uiCanStartContainer(item.row)))
+        .disabled(stopping || (stopMode ? !controller.canStopContainer(item.row) : !controller.uiCanStartContainer(item.row)))
         Button {
+            markOpened(item.id)
             path.append(.terminal(item.id))
         } label: {
             Label("Открыть терминал", systemImage: Glyph.term.systemName)
@@ -917,7 +1016,7 @@ struct AppsScreen: View {
 
     @ViewBuilder
     private func groupMenu(_ group: LocalGroup, members: [AppItem]) -> some View {
-        let anyRunning = members.contains { $0.isRunning }
+        let anyRunning = members.contains { $0.isRunning || controller.isStartingContainer($0.row) }
         Button {
             groupOverlayHeight = 0
             openGroupName = group.name
@@ -1346,10 +1445,12 @@ struct AppsScreen: View {
                                 withAnimation(.easeOut(duration: 0.18)) { openGroupName = nil }
                             },
                             onOpenDetail: { id in
+                                markOpened(id)
                                 openGroupName = nil
                                 path.append(.detail(id))
                             },
                             onOpenTerminal: { id in
+                                markOpened(id)
                                 openGroupName = nil
                                 path.append(.terminal(id))
                             },
@@ -1413,10 +1514,11 @@ struct AppsScreen: View {
     // MARK: - Действия
 
     private func toggle(_ item: AppItem) {
-        // Пока идёт запуск или остановка, кнопка неактивна; повторные нажатия
-        // не должны отменять/дублировать операцию.
-        if controller.isStartingContainer(item.row) || stoppingIDs.contains(item.id) { return }
-        if item.isRunning {
+        // Пока идёт остановка, повторные нажатия не нужны. Запускающееся
+        // приложение можно остановить (отменить запуск) — гейт движка это
+        // разрешает для любого этапа запуска.
+        if stoppingIDs.contains(item.id) { return }
+        if item.isRunning || controller.isStartingContainer(item.row) {
             guard controller.canStopContainer(item.row) else { return }
             stoppingIDs.insert(item.id)
             Haptics.tap()
@@ -1424,6 +1526,7 @@ struct AppsScreen: View {
             clearStoppingSoon(item)
         } else {
             guard controller.uiCanStartContainer(item.row) else { return }
+            markOpened(item.id)
             Haptics.tap()
             controller.startContainer(item.row)
         }
@@ -1450,7 +1553,7 @@ struct AppsScreen: View {
         togglingGroups.insert(group.name)
         Haptics.tap()
         Task { @MainActor in
-            let anyRunning = members.contains { $0.isRunning }
+            let anyRunning = members.contains { $0.isRunning || controller.isStartingContainer($0.row) }
             let error: String?
             if anyRunning {
                 error = await controller.stopGroup(group)
@@ -1486,7 +1589,53 @@ struct AppsScreen: View {
         let localOnly = !controller.containerLanAccess(for: item.row)
         guard controller.containerReadiness(for: item.row).isReady,
               let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
+        markOpened(item.id)
         browser = BrowserTarget(url: url)
+    }
+}
+
+/// Строка поиска «Приложений» с собственным `FocusState`: фокус/клавиатура
+/// перерисовывают только эту строку, а не всю сетку приложений, поэтому
+/// первое открытие поиска не подвисает.
+private struct AppsSearchBar: View {
+    @Binding var query: String
+    let tab: SteadTab
+    let resetToken: Int
+    @FocusState private var focused: Bool
+    @State private var frame: CGRect = .null
+
+    var body: some View {
+        HStack(spacing: 8) {
+            SearchField(placeholder: "Поиск по приложениям", text: $query, focus: $focused)
+            if focused || !query.isEmpty {
+                Button("Отмена") {
+                    query = ""
+                    focused = false
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(SteadColors.blue)
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityLabel("Отменить поиск")
+            }
+        }
+        .padding(.top, 12)
+        .trackSearchRowFrame($frame)
+        .background(
+            OutsideTapDismiss(
+                isEnabled: tab == .apps && focused,
+                ignoringFrame: frame
+            ) {
+                focused = false
+            }
+        )
+        .onChange(of: tab) { _, newValue in
+            if newValue != .apps { focused = false }
+        }
+        .onChange(of: resetToken) { _, _ in
+            query = ""
+            focused = false
+        }
     }
 }
 
@@ -1608,16 +1757,16 @@ struct AppBlockView: View {
                     if groupMode {
                         blockDash(size: s)
                     } else {
-                        let stopMode = item.isRunning && !isStarting
+                        let stopMode = item.isRunning || isStarting
                         blockButton(
-                            glyph: stopMode ? .stop : .play,
-                            enabled: canToggle && !transitioning,
+                            glyph: (stopMode && !isStopping) ? .stop : .play,
+                            enabled: canToggle,
                             size: s,
-                            label: transitioning
-                                ? (isStarting ? "Запускается…" : "Останавливается…")
+                            label: isStopping
+                                ? "Останавливается…"
                                 : (stopMode ? "Остановить" : "Запустить"),
                             action: onToggle,
-                            busy: transitioning
+                            busy: isStopping
                         )
                     }
                     blockButton(
@@ -1664,9 +1813,9 @@ struct AppBlockView: View {
     }
 
     private var canToggle: Bool {
-        if selectionMode || transitioning { return false }
-        if item.isRunning {
-            return controller.canStopContainer(item.row) && !isStopping
+        if selectionMode || isStopping { return false }
+        if item.isRunning || isStarting {
+            return controller.canStopContainer(item.row)
         }
         return controller.uiCanStartContainer(item.row)
     }
