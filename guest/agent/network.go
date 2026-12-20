@@ -407,11 +407,21 @@ func networkMembersIsolated(network string) bool {
 	return canonicalNetworkName(network) == "bridge"
 }
 
+// unprivilegedPortsNetNSStep задаёт в netns контейнера порог привилегированных
+// портов. Спека контейнера с этим sysctl остаётся у старых записей (они созданы
+// агентом до исправления), поэтому значение выставляется при каждом старте,
+// когда netns пересоздаётся; runc его не перезаписывает, если в спеке нет sysctl.
+func unprivilegedPortsNetNSStep(netns string) []string {
+	return []string{"/sbin/ip", "netns", "exec", netns, "/bin/sh", "-c",
+		"echo 0 > /proc/sys/net/ipv4/ip_unprivileged_port_start"}
+}
+
 // containerNetworkSteps — команды создания netns и подключения veth к мосту.
 // Для сети без группы порт моста помечается isolated до поднятия линка.
 func containerNetworkSteps(mc *managedContainer, spec *NetworkSpec, ip, vethPeer, prefix string) [][]string {
 	steps := [][]string{
 		{"/sbin/ip", "netns", "add", mc.NetNS},
+		unprivilegedPortsNetNSStep(mc.NetNS),
 		{"/sbin/ip", "-n", mc.NetNS, "link", "set", "lo", "up"},
 		{"/sbin/ip", "link", "add", mc.Veth, "type", "veth", "peer", "name", vethPeer},
 		{"/sbin/ip", "link", "set", vethPeer, "netns", mc.NetNS},
@@ -510,6 +520,7 @@ func (a *Agent) ensureIsolatedNetNSLocked(mc *managedContainer) error {
 	_, _ = runCmd("/sbin/ip", "netns", "del", mc.NetNS)
 	steps := [][]string{
 		{"/sbin/ip", "netns", "add", mc.NetNS},
+		unprivilegedPortsNetNSStep(mc.NetNS),
 		{"/sbin/ip", "-n", mc.NetNS, "link", "set", "lo", "up"},
 	}
 	for _, step := range steps {

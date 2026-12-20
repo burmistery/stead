@@ -1531,7 +1531,7 @@ func (a *Agent) handleCreateContainer(w http.ResponseWriter, r *http.Request) {
 		oci.WithEnv([]string{"HOSTNAME=" + hostname}),
 		oci.WithMounts(append(containerMounts(id), ociMountsFor(mounts)...)),
 	}
-	specOpts = append(specOpts, runOptionsSpecOpts(runOpts)...)
+	specOpts = append(specOpts, runOptionsSpecOpts(runOpts, mode)...)
 	if len(req.Env) > 0 {
 		// Env из запроса Docker дополняет образ и перекрывает совпадающие
 		// ключи — как в docker create -e KEY=value.

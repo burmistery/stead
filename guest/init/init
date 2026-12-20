@@ -101,6 +101,10 @@ resize_images_fs() {
 mount -t devtmpfs -o mode=0755,nosuid devtmpfs /dev
 mountpoint -q /proc 2>/dev/null || mount -t proc proc /proc
 mountpoint -q /sys 2>/dev/null || mount -t sysfs sysfs /sys
+# Контейнеры с NetworkMode=host живут в корневом netns гостя, свой sysctl им
+# не задать (runc отклоняет sysctl в host-netns); как в Docker, непривилегированный
+# процесс может слушать порты ниже 1024.
+echo 0 >/proc/sys/net/ipv4/ip_unprivileged_port_start 2>/dev/null || true
 mkdir -p /dev/pts /dev/shm
 mountpoint -q /dev/pts 2>/dev/null || mount -t devpts devpts /dev/pts
 mount -t tmpfs -o mode=1777 tmpfs /run

@@ -834,15 +834,20 @@ func unprivilegedPortsSpecOpt() oci.SpecOpts {
 	}
 }
 
-func runOptionsSpecOpts(opts *runOptions) []oci.SpecOpts {
-	out := []oci.SpecOpts{
-		unprivilegedPortsSpecOpt(),
+func runOptionsSpecOpts(opts *runOptions, networkMode string) []oci.SpecOpts {
+	var out []oci.SpecOpts
+	if canonicalNetworkName(networkMode) != "host" {
+		// В host-netns sysctl из спеки runc отклоняет («not allowed in host
+		// network namespace»): там значение задаёт init гостя.
+		out = append(out, unprivilegedPortsSpecOpt())
+	}
+	out = append(out,
 		capabilitySpecOpt(opts.capAdd, opts.capDrop),
 		devicesSpecOpt(opts.resolvedDevices),
 		limitsSpecOpt(opts.pidsLimit, opts.memorySwap, opts.cpuShares),
 		workingDirSpecOpt(opts.workingDir),
 		readonlyRootfsSpecOpt(opts.readonlyRootfs),
-	}
+	)
 	_, rlimits, _ := normalizeUlimits(opts.ulimits)
 	if len(rlimits) > 0 {
 		out = append(out, ulimitsSpecOpt(rlimits))

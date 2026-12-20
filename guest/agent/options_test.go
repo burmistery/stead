@@ -131,7 +131,7 @@ func TestNormalizeRunOptionsAcceptsFullSet(t *testing.T) {
 		Root:    &specs.Root{},
 		Linux:   &specs.Linux{},
 	}
-	for _, opt := range runOptionsSpecOpts(opts) {
+	for _, opt := range runOptionsSpecOpts(opts, "bridge") {
 		if err := opt(context.Background(), nil, nil, spec); err != nil {
 			t.Fatalf("spec opt: %v", err)
 		}
@@ -141,6 +141,19 @@ func TestNormalizeRunOptionsAcceptsFullSet(t *testing.T) {
 	}
 	if got := spec.Linux.Sysctl["net.ipv4.ip_unprivileged_port_start"]; got != "0" {
 		t.Errorf("ip_unprivileged_port_start = %q, нужен \"0\"", got)
+	}
+	hostSpec := &specs.Spec{
+		Process: &specs.Process{},
+		Root:    &specs.Root{},
+		Linux:   &specs.Linux{},
+	}
+	for _, opt := range runOptionsSpecOpts(opts, "host") {
+		if err := opt(context.Background(), nil, nil, hostSpec); err != nil {
+			t.Fatalf("spec opt host: %v", err)
+		}
+	}
+	if got, ok := hostSpec.Linux.Sysctl["net.ipv4.ip_unprivileged_port_start"]; ok {
+		t.Errorf("в host-netns sysctl быть не должно, получено %q", got)
 	}
 	if !spec.Root.Readonly {
 		t.Errorf("Root.Readonly не установлен")
