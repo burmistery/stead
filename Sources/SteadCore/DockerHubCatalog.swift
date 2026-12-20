@@ -703,31 +703,48 @@ public enum DockerHubCatalog {
         var result: [CatalogRepository] = []
         for item in rawResults {
             let rawID = (item["id"] as? String) ?? ""
+            let rawSlug = (item["slug"] as? String) ?? ""
             let publisher = ((item["publisher"] as? [String: Any])?["name"] as? String) ?? ""
-            var name = (item["name"] as? String) ?? (item["slug"] as? String) ?? ""
-            var namespace = publisher
+            // `name` в категории Docker Hub — отображаемое имя карточки
+            // («Envoy Gateway», «ExternalDNS»), а не repo-идентификатор.
+            // Идентификатор образа — `slug` (`dhi/external-dns`), иначе `id`.
+            var locator = rawSlug.trimmingCharacters(in: .whitespacesAndNewlines)
+            if locator.isEmpty {
+                locator = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            var owner = ""
+            var name = locator
+            if let slash = locator.firstIndex(of: "/") {
+                owner = String(locator[..<slash])
+                name = String(locator[locator.index(after: slash)...])
+            }
             var idOwner = ""
+            var idName = ""
             if let slash = rawID.firstIndex(of: "/") {
                 idOwner = String(rawID[..<slash])
-                let idName = String(rawID[rawID.index(after: slash)...])
-                if namespace.isEmpty { namespace = idOwner }
-                if name.isEmpty { name = idName }
+                idName = String(rawID[rawID.index(after: slash)...])
             }
-            if let slash = name.firstIndex(of: "/") {
-                if namespace.isEmpty { namespace = String(name[..<slash]) }
-                name = String(name[name.index(after: slash)...])
-            }
-            name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            namespace = namespace.trimmingCharacters(in: .whitespacesAndNewlines)
+            name = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            owner = owner.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            idOwner = idOwner.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            idName = idName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if name.isEmpty { name = idName }
             guard !name.isEmpty else { continue }
+            var namespace = owner
+            if namespace.isEmpty {
+                namespace = publisher.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            }
+            if namespace.isEmpty { namespace = idOwner }
             guard !Self.isExcludedRepository(namespace: namespace, name: name),
                   !Self.isExcludedRepository(namespace: idOwner, name: name) else {
                 continue
             }
             let badge = (item["badge"] as? String) ?? ""
             let official = badge.lowercased() == "official"
-                || namespace.lowercased() == "library"
+                || namespace == "library"
+                || idOwner == "library"
                 || rawID.lowercased().hasPrefix("library/")
+                || rawSlug.lowercased().hasPrefix("library/")
             let repository = CatalogRepository(
                 name: name,
                 namespace: official ? "library" : namespace,

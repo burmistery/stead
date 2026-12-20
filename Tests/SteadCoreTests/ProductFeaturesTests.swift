@@ -962,6 +962,157 @@ final class DockerHubCatalogTests: XCTestCase {
         XCTAssertNotEqual(info.lastUpdated, formatter.date(from: "2026-12-14T19:52:22Z"))
         XCTAssertEqual(http.calls.count, 3)
     }
+
+    /// Turbo-stream фикстура `.data` категории в формате Docker Hub.
+    private func makeDhiCategoryFixture(
+        _ entries: [(id: String, name: String, slug: String?, publisher: String, badge: String?)]
+    ) -> Data {
+        var items: [Any] = [""]
+        func add(_ value: Any) -> Int {
+            items.append(value)
+            return items.count - 1
+        }
+        func object(_ pairs: [(String, Int)]) -> Int {
+            var raw: [String: Any] = [:]
+            for (key, valueIndex) in pairs {
+                let keyIndex = add(key)
+                raw["_\(keyIndex)"] = valueIndex
+            }
+            return add(raw)
+        }
+        var repositoryIndices: [Any] = []
+        for entry in entries {
+            var pairs: [(String, Int)] = [
+                ("id", add(entry.id)),
+                ("name", add(entry.name)),
+                ("publisher", object([("name", add(entry.publisher))])),
+                ("short_description", add("Описание \(entry.name)")),
+                ("pull_count", add("1K")),
+                ("star_count", add(10)),
+            ]
+            if let slug = entry.slug {
+                pairs.append(("slug", add(slug)))
+            }
+            if let badge = entry.badge {
+                pairs.append(("badge", add(badge)))
+            }
+            repositoryIndices.append(object(pairs))
+        }
+        let results = add(repositoryIndices)
+        let searchResults = object([("results", results)])
+        let data = object([("searchResults", searchResults)])
+        let route = object([("data", data)])
+        let routeKey = add("routes/_layout.categories.$category")
+        items[0] = ["_\(routeKey)": route]
+        return try! JSONSerialization.data(withJSONObject: items)
+    }
+
+    func testParseCategoryUsesSlugForDockerHardenedImagesAndOfficialNames() throws {
+        let fixture = makeDhiCategoryFixture([
+            (
+                id: "dhi/cilium",
+                name: "Cilium",
+                slug: "dhi/cilium",
+                publisher: "dhi",
+                badge: "hardened"
+            ),
+            (
+                id: "dhi/external-dns",
+                name: "ExternalDNS",
+                slug: "dhi/external-dns",
+                publisher: "dhi",
+                badge: "hardened"
+            ),
+            (
+                id: "dhi/envoy-gateway",
+                name: "Envoy Gateway",
+                slug: "dhi/envoy-gateway",
+                publisher: "dhi",
+                badge: "hardened"
+            ),
+            (
+                id: "dhi/envoy",
+                name: "Envoy",
+                slug: "dhi/envoy",
+                publisher: "dhi",
+                badge: "hardened"
+            ),
+            (
+                id: "library/nginx",
+                name: "nginx",
+                slug: "nginx",
+                publisher: "library",
+                badge: "official"
+            ),
+            (
+                id: "linuxserver/ombi",
+                name: "ombi",
+                slug: "ombi",
+                publisher: "linuxserver",
+                badge: nil
+            ),
+        ])
+        let repos = try DockerHubCatalog.parseCategoryRepositoriesResponse(
+            slug: "networking",
+            data: fixture
+        )
+        XCTAssertEqual(
+            repos.map(\.reference),
+            [
+                "dhi/cilium",
+                "dhi/external-dns",
+                "dhi/envoy-gateway",
+                "dhi/envoy",
+                "nginx",
+                "linuxserver/ombi",
+            ]
+        )
+        let cilium = repos[0]
+        XCTAssertEqual(cilium.name, "cilium")
+        XCTAssertEqual(cilium.namespace, "dhi")
+        XCTAssertEqual(cilium.reference, "dhi/cilium")
+        XCTAssertFalse(cilium.isOfficial)
+        XCTAssertEqual(repos[1].name, "external-dns")
+        XCTAssertEqual(repos[1].namespace, "dhi")
+        XCTAssertEqual(repos[1].reference, "dhi/external-dns")
+        XCTAssertFalse(repos[1].isOfficial)
+        XCTAssertEqual(repos[2].name, "envoy-gateway")
+        XCTAssertEqual(repos[2].reference, "dhi/envoy-gateway")
+        XCTAssertFalse(repos[2].isOfficial)
+        XCTAssertEqual(repos[3].name, "envoy")
+        XCTAssertEqual(repos[3].reference, "dhi/envoy")
+        let nginx = repos[4]
+        XCTAssertEqual(nginx.name, "nginx")
+        XCTAssertEqual(nginx.namespace, "library")
+        XCTAssertEqual(nginx.reference, "nginx")
+        XCTAssertTrue(nginx.isOfficial)
+        let ombi = repos[5]
+        XCTAssertEqual(ombi.name, "ombi")
+        XCTAssertEqual(ombi.namespace, "linuxserver")
+        XCTAssertEqual(ombi.reference, "linuxserver/ombi")
+        XCTAssertFalse(ombi.isOfficial)
+    }
+
+    func testParseCategoryFallsBackToIDWhenSlugMissing() throws {
+        let fixture = makeDhiCategoryFixture([
+            (
+                id: "dhi/foo-bar",
+                name: "Foo Bar",
+                slug: nil,
+                publisher: "dhi",
+                badge: "hardened"
+            ),
+        ])
+        let repos = try DockerHubCatalog.parseCategoryRepositoriesResponse(
+            slug: "networking",
+            data: fixture
+        )
+        XCTAssertEqual(repos.count, 1)
+        XCTAssertEqual(repos[0].name, "foo-bar")
+        XCTAssertEqual(repos[0].namespace, "dhi")
+        XCTAssertEqual(repos[0].reference, "dhi/foo-bar")
+        XCTAssertFalse(repos[0].isOfficial)
+    }
 }
 
 final class GroupCatalogMergeTests: XCTestCase {
