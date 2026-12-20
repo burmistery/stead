@@ -412,8 +412,6 @@ struct LibraryScreen: View {
                     VolumeFilesScreen(volume: volume, path: directory, pathStack: $path)
                 case .volumeEdit(let volume, let file):
                     VolumeEditorScreen(volume: volume, path: file, pathStack: $path)
-                case .diagnostics:
-                    DiagnosticsScreen()
                 }
             }
             .sheet(isPresented: $controller.containerLogsVisible, onDismiss: {

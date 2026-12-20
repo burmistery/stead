@@ -319,11 +319,16 @@ struct EngineLogScreen: View {
     @Environment(\.dismiss) private var dismiss
     var inSheet = false
 
-    private static let maxLines = 600
+    /// Порция строк, которая показывается сразу и подгружается сверху.
+    private static let pageSize = 300
 
     @State private var logFilter: LogFilter = .all
     @State private var levelFilter: LogLevelFilter = .info
     @State private var sharePayload: LogSharePayload?
+    @State private var reportError: String?
+    @State private var allLines: [String] = []
+    @State private var filteredLines: [String] = []
+    @State private var visibleCount = 300
 
     /// Категории журнала (макет 5.22): «Всё» и 5 групп категорий.
     /// Показываются выпадающим списком, а не чипами.
@@ -400,15 +405,52 @@ struct EngineLogScreen: View {
         }
     }
 
-    private var lines: [String] {
-        let all = logSource.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        let tail = all.count <= Self.maxLines ? all : Array(all.suffix(Self.maxLines))
-        return tail.filter { line in
+    private var visibleRange: Range<Int> {
+        let end = filteredLines.count
+        let start = max(0, end - min(visibleCount, end))
+        return start..<end
+    }
+
+    private var visibleLineCount: Int {
+        max(0, min(visibleCount, filteredLines.count))
+    }
+
+    private func rebuildSource(resetVisible: Bool) {
+        allLines = logSource
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+        applyFilters(resetVisible: resetVisible)
+    }
+
+    private func applyFilters(resetVisible: Bool) {
+        filteredLines = allLines.filter { line in
             guard let entry = ParsedLogLine.parse(line) else {
                 return logFilter == .all && levelFilter.rank <= 1
             }
             if logFilter != .all, Self.filterGroup(for: entry.category) != logFilter { return false }
             return levelRank(entry.levelTitle) >= levelFilter.rank
+        }
+        if resetVisible { visibleCount = Self.pageSize }
+    }
+
+    /// Прокрутка вверх до начала загруженных строк сразу подгружает более
+    /// ранние строки; жёсткого лимита строк нет. После подгрузки держим
+    /// прежнюю первую строку у верха, чтобы не прыгала прокрутка и можно
+    /// было прокрутить ещё выше за следующей порцией.
+    private func loadOlderIfNeeded(_ proxy: ScrollViewProxy) {
+        guard filteredLines.count > visibleCount else { return }
+        let anchor = visibleRange.lowerBound
+        visibleCount = min(filteredLines.count, visibleCount + Self.pageSize)
+        guard filteredLines.indices.contains(anchor) else { return }
+        DispatchQueue.main.async {
+            proxy.scrollTo(anchor, anchor: .top)
+        }
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy) {
+        guard !filteredLines.isEmpty else { return }
+        DispatchQueue.main.async {
+            proxy.scrollTo("engine-log-bottom", anchor: .bottom)
         }
     }
 
@@ -423,90 +465,62 @@ struct EngineLogScreen: View {
     }
 
     private var content: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                if logSource.isEmpty {
-                    Text("Журнал пуст — ядро ещё не запускалось")
-                        .font(SteadFont.sub)
-                        .foregroundStyle(SteadColors.label2)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 60)
-                } else {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(SteadColors.green)
-                            .frame(width: 7, height: 7)
-                        Text("Обновляется")
-                            .font(.system(size: 12, weight: .semibold))
+        VStack(spacing: 0) {
+            if !logSource.isEmpty {
+                logHeader
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    if logSource.isEmpty {
+                        Text("Журнал пуст — ядро ещё не запускалось")
+                            .font(SteadFont.sub)
                             .foregroundStyle(SteadColors.label2)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(SteadColors.bg3, in: Capsule())
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-
-                    HStack(spacing: 8) {
-                        Menu {
-                            Picker("Категория", selection: $logFilter) {
-                                ForEach(LogFilter.allCases, id: \.self) { filter in
-                                    Text(filter.rawValue).tag(filter)
-                                }
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 60)
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 3) {
+                            if filteredLines.count > visibleCount {
+                                Color.clear
+                                    .frame(height: 1)
+                                    .onAppear { loadOlderIfNeeded(proxy) }
+                                    .id("engine-log-top")
                             }
-                        } label: {
-                            filterPill(title: logFilter.rawValue, active: logFilter != .all)
-                        }
-                        .buttonStyle(.plain)
-
-                        Menu {
-                            Picker("Уровень", selection: $levelFilter) {
-                                ForEach(LogLevelFilter.allCases, id: \.self) { filter in
-                                    Text(filter.rawValue).tag(filter)
-                                }
+                            ForEach(visibleRange, id: \.self) { index in
+                                LogRowView(line: filteredLines[index])
                             }
-                        } label: {
-                            filterPill(title: levelFilter.rawValue, active: levelFilter != .info)
+                            // Отступ под плавающей панелью вкладок стоит ДО
+                            // якоря: scrollTo(anchor: .bottom) ставит последнюю
+                            // строку над панелью, а не под ней.
+                            Color.clear.frame(height: 120)
+                            Color.clear.frame(height: 1).id("engine-log-bottom")
                         }
-                        .buttonStyle(.plain)
-
-                        Spacer(minLength: 0)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 4)
-
-                    LazyVStack(alignment: .leading, spacing: 3) {
-                        if logSource.split(separator: "\n", omittingEmptySubsequences: false).count > Self.maxLines {
-                            Text("…показаны последние \(Self.maxLines) строк, «Поделиться» сохраняет журнал целиком")
-                                .font(SteadFont.small)
-                                .foregroundStyle(SteadColors.label3)
-                                .padding(.bottom, 4)
-                        }
-                        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                            LogRowView(line: line)
-                        }
-                        Color.clear.frame(height: 1).id("engine-log-bottom")
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 120)
                 }
-            }
-            .background(SteadColors.bg)
-            .onChange(of: controller.viewedText) { _, _ in
-                if !lines.isEmpty {
-                    proxy.scrollTo("engine-log-bottom", anchor: .bottom)
+                .background(SteadColors.bg)
+                .onChange(of: controller.viewedText) { _, _ in
+                    rebuildSource(resetVisible: false)
+                    scrollToBottom(proxy)
                 }
-            }
-            .onAppear {
-                if !lines.isEmpty {
-                    DispatchQueue.main.async {
-                        proxy.scrollTo("engine-log-bottom", anchor: .bottom)
-                    }
+                .onChange(of: controller.viewedSession) { _, _ in
+                    visibleCount = Self.pageSize
+                }
+                .onChange(of: logFilter) { _, _ in
+                    applyFilters(resetVisible: true)
+                    scrollToBottom(proxy)
+                }
+                .onChange(of: levelFilter) { _, _ in
+                    applyFilters(resetVisible: true)
+                    scrollToBottom(proxy)
+                }
+                .onAppear {
+                    rebuildSource(resetVisible: true)
+                    scrollToBottom(proxy)
                 }
             }
         }
-        .navigationTitle("Журнал ядра")
+        .navigationTitle(loc("Журнал"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if inSheet {
@@ -530,11 +544,16 @@ struct EngineLogScreen: View {
                         Label("Текстом", systemImage: "doc.on.doc")
                     }
                     Button {
-                        if let url = LogShareBuilder.zipURL(text: logSource, fileName: "engine.log") {
+                        reportError = nil
+                        if let url = controller.makeDiagnosticsBundle() {
                             sharePayload = LogSharePayload(kind: .zip(url))
+                        } else if let error = controller.diagnosticsError, !error.isEmpty {
+                            reportError = error
+                        } else {
+                            reportError = loc("Не удалось собрать отчёт")
                         }
                     } label: {
-                        Label("ZIP", systemImage: "archivebox")
+                        Label("Отчёт об ошибке", systemImage: "archivebox")
                     }
                 } label: {
                     Image(systemName: Glyph.share.systemName)
@@ -546,6 +565,74 @@ struct EngineLogScreen: View {
         .sheet(item: $sharePayload) { payload in
             LogShareSheet(payload: payload).ignoresSafeArea()
         }
+        .alert("Отчёт об ошибке", isPresented: Binding(
+            get: { reportError != nil },
+            set: { if !$0 { reportError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(reportError ?? "")
+        }
+    }
+
+    /// Шапка журнала закреплена под навигационной шапкой: живая пилюля,
+    /// фильтры категории/уровня и счётчик показанных строк не прокручиваются.
+    private var logHeader: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(SteadColors.green)
+                    .frame(width: 7, height: 7)
+                Text("Обновляется")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(SteadColors.label2)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(SteadColors.bg3, in: Capsule())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+
+            HStack(spacing: 8) {
+                Menu {
+                    Picker("Категория", selection: $logFilter) {
+                        ForEach(LogFilter.allCases, id: \.self) { filter in
+                            Text(filter.rawValue).tag(filter)
+                        }
+                    }
+                } label: {
+                    filterPill(title: logFilter.rawValue, active: logFilter != .all)
+                }
+                .buttonStyle(.plain)
+
+                Menu {
+                    Picker("Уровень", selection: $levelFilter) {
+                        ForEach(LogLevelFilter.allCases, id: \.self) { filter in
+                            Text(filter.rawValue).tag(filter)
+                        }
+                    }
+                } label: {
+                    filterPill(title: levelFilter.rawValue, active: levelFilter != .info)
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 4)
+
+            if visibleLineCount > 0 {
+                Text(loc("Показаны последние %lld строк, «Поделиться» сохраняет журнал целиком", visibleLineCount))
+                    .font(SteadFont.small)
+                    .foregroundStyle(SteadColors.label3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 4)
+            }
+        }
+        .background(SteadColors.bg)
     }
 
     private static func sessionTitle(_ session: SessionSummary) -> String {

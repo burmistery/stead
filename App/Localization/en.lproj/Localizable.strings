@@ -405,6 +405,11 @@
 "Убрать capability ядра (docker run --cap-drop), например NET_RAW или ALL." = "Drop engine capability (docker run --cap-drop), e.g. NET_RAW or ALL.";
 "Увеличить диск данных" = "Increase data disk";
 "Увеличить диск данных?" = "Increase data disk?";
+"До %lld ГБ" = "Up to %lld GB";
+"Расширить до %lld ГБ…" = "Extend to %lld GB…";
+"%@ · занято %@" = "%@ · used %@";
+"Показаны последние %lld строк, «Поделиться» сохраняет журнал целиком" = "Showing the last %lld lines, Share saves the full log";
+"Не удалось собрать отчёт" = "Could not build the report";
 "Удалено" = "Deleted";
 "Удалить" = "Delete";
 "Удалить выбранное?" = "Delete selected?";

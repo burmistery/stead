@@ -34,7 +34,6 @@ enum AppRoute: Hashable {
     case volumes
     case volumeFiles(volume: String, path: String)
     case volumeEdit(volume: String, path: String)
-    case diagnostics
 }
 
 /// Одна строка приложения: контейнер приложения (локальная запись) и живое
@@ -543,8 +542,6 @@ struct AppsScreen: View {
             VolumeFilesScreen(volume: volume, path: directory, pathStack: $path)
         case .volumeEdit(let volume, let file):
             VolumeEditorScreen(volume: volume, path: file, pathStack: $path)
-        case .diagnostics:
-            DiagnosticsScreen()
         }
     }
 
