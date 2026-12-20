@@ -10,8 +10,8 @@ final class RegistryAccountsTests: XCTestCase {
             isDockerHub: true,
             allowInsecure: false
         )
-        XCTAssertEqual(hub.displayHost, "Каталог образов")
-        XCTAssertEqual(hub.signInTitle, "Войти в каталог образов")
+        XCTAssertEqual(hub.displayHost, "Docker Hub")
+        XCTAssertEqual(hub.signInTitle, "Войти в Docker Hub")
         XCTAssertEqual(hub.host, "registry-1.docker.io")
 
         let other = RegistryAccount(
