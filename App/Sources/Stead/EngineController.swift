@@ -1272,6 +1272,11 @@ final class EngineController: ObservableObject {
     /// шла другая операция (скачивание образа, синхронизация). Выключим ВМ,
     /// когда операции завершатся и не появится новый запуск.
     private var deferredEngineStopReason: String?
+    /// Был ли в этом запуске ВМ хотя бы один запущенный контейнер по живому
+    /// списку Docker. Нужен, чтобы отличить самостоятельный выход последнего
+    /// контейнера от пустого списка на старте ВМ. Сбрасывается при выключении
+    /// и перезапуске ВМ.
+    private var sawRunningContainerSinceVMStart = false
 
     init() {
         let manager = FileManager.default
@@ -3270,6 +3275,7 @@ final class EngineController: ObservableObject {
     /// запущенного контейнера.
     private func stopEngine(reason: String) {
         deferredEngineStopReason = nil
+        sawRunningContainerSinceVMStart = false
         guard !busy, !operationBusy else { return }
         guard status.isReady, let instance = handle.current, QEMU.isAlive(instance) else { return }
         invalidateDockerRefresh()
@@ -3394,6 +3400,7 @@ final class EngineController: ObservableObject {
         warnedForwardPorts.removeAll()
         lastLoggedImagesSignature = nil
         lastLoggedContainersSignature = nil
+        sawRunningContainerSinceVMStart = false
         let log = self.log
         let paths = self.paths
         let layout = localStore.layout
@@ -3547,6 +3554,42 @@ final class EngineController: ObservableObject {
         dockerContainers = list
         dockerContainersKnown = true
         saveDockerContainerCache(list)
+        let anyRunning = list.contains { $0.isRunning }
+        let transition = ContainerEngineStopFlow.runningTransition(
+            sawRunning: sawRunningContainerSinceVMStart,
+            anyRunning: anyRunning
+        )
+        switch transition {
+        case .runningObserved:
+            sawRunningContainerSinceVMStart = true
+        case .lastRunningStopped:
+            sawRunningContainerSinceVMStart = false
+            if status.isReady, handle.current != nil {
+                let decision = ContainerEngineStopFlow.afterStop(
+                    anyRunning: false,
+                    busy: busy,
+                    operationBusy: operationBusy,
+                    dockerSyncing: dockerSyncing,
+                    imageDownloadActive: !downloadingImageReferences.isEmpty,
+                    pendingStart: !pendingStarts.isEmpty || !startingContainerIDs.isEmpty
+                )
+                switch decision {
+                case .stopNow:
+                    log.info("engine", "остановлен последний контейнер — выключаю ядро")
+                    refreshLog()
+                    stopEngine(reason: "остановлен последний контейнер")
+                case .deferStop:
+                    log.debug("engine", "остановлен последний контейнер; выключение ВМ отложено до конца текущей операции")
+                    deferredEngineStopReason = "остановлен последний контейнер"
+                case .cancelDeferred:
+                    deferredEngineStopReason = nil
+                case .none:
+                    break
+                }
+            }
+        case .idle:
+            break
+        }
         let signature = list
             .map { item in
                 let names = item.names.sorted().joined(separator: ",")
@@ -7877,6 +7920,7 @@ final class EngineController: ObservableObject {
         warnedForwardPorts.removeAll()
         lastLoggedImagesSignature = nil
         lastLoggedContainersSignature = nil
+        sawRunningContainerSinceVMStart = false
         let log = self.log
         log.info("app", "запуск ВМ")
         log.debug("engine", "ресурсы ВМ: \(plannedMemoryMB) МБ RAM, \(plannedCPUs) vCPU, swap \(swapMB) МБ, TCG (TCI), tb-size \(SteadConfig.VM.tbSizeMB) МБ")
@@ -8148,6 +8192,7 @@ final class EngineController: ObservableObject {
                     self.dockerImagesKnown = false
                     self.dockerContainers = []
                     self.dockerContainersKnown = false
+                    self.sawRunningContainerSinceVMStart = false
                     self.clearAllStartTracking()
                     self.markRunningContainersStoppedLocally()
                     self.status.fail("Ядро неожиданно остановилось — перезапустите Stead")
@@ -9209,6 +9254,7 @@ extension EngineController {
         warnedForwardPorts.removeAll()
         lastLoggedImagesSignature = nil
         lastLoggedContainersSignature = nil
+        sawRunningContainerSinceVMStart = false
         clearAllStartTracking()
         dockerImages = []
         dockerImagesKnown = false
@@ -9316,6 +9362,7 @@ extension EngineController {
         warnedForwardPorts.removeAll()
         lastLoggedImagesSignature = nil
         lastLoggedContainersSignature = nil
+        sawRunningContainerSinceVMStart = false
         clearAllStartTracking()
         markRunningContainersStoppedLocally()
         let log = self.log

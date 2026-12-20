@@ -267,4 +267,103 @@ final class ContainerStopFlowTests: XCTestCase {
             )
         )
     }
+
+    func testLastRunningContainerExitTriggersEngineStop() {
+        // Был запущенный контейнер → сейчас простоев нет: это и есть повод
+        // выключить ВМ (в том числе когда контейнер упал сам, в обход stopContainer).
+        XCTAssertEqual(
+            ContainerEngineStopFlow.runningTransition(sawRunning: true, anyRunning: false),
+            .lastRunningStopped
+        )
+        XCTAssertEqual(
+            ContainerEngineStopFlow.afterStop(
+                anyRunning: false,
+                busy: false,
+                operationBusy: false,
+                dockerSyncing: false,
+                imageDownloadActive: false,
+                pendingStart: false
+            ),
+            .stopNow
+        )
+    }
+
+    func testEmptyContainerListAtVMStartDoesNotTriggerEngineStop() {
+        // На старте ВМ контейнеров нет — пустой список не должен выключать ядро.
+        XCTAssertEqual(
+            ContainerEngineStopFlow.runningTransition(sawRunning: false, anyRunning: false),
+            .idle
+        )
+        // Ручной механизм остановки не ломается: с запущенными контейнерами
+        // ВМ не выключается.
+        XCTAssertEqual(
+            ContainerEngineStopFlow.afterStop(
+                anyRunning: true,
+                busy: false,
+                operationBusy: false,
+                dockerSyncing: false,
+                imageDownloadActive: false,
+                pendingStart: false
+            ),
+            .none
+        )
+    }
+
+    func testRemainingRunningContainerKeepsEngineRunning() {
+        // Пока в живом списке есть хоть один запущенный контейнер, перехода к
+        // «последний остановлен» нет, и ВМ не выключается.
+        XCTAssertEqual(
+            ContainerEngineStopFlow.runningTransition(sawRunning: true, anyRunning: true),
+            .runningObserved
+        )
+        XCTAssertEqual(
+            ContainerEngineStopFlow.runningTransition(sawRunning: false, anyRunning: true),
+            .runningObserved
+        )
+        // После срабатывания трекер сбрасывается: повторный пустой список не
+        // даёт повторного перехода и не дёргает выключение.
+        XCTAssertEqual(
+            ContainerEngineStopFlow.runningTransition(sawRunning: false, anyRunning: false),
+            .idle
+        )
+    }
+
+    func testManualStoppedContainerStillUsesSameStopDecision() {
+        // Ручная остановка в stopContainer по-прежнему вызывает afterStop:
+        // последний контейнер — stopNow, занятая операция — deferStop, новый
+        // запуск — cancelDeferred. Поведение не изменилось.
+        XCTAssertEqual(
+            ContainerEngineStopFlow.afterStop(
+                anyRunning: false,
+                busy: false,
+                operationBusy: false,
+                dockerSyncing: false,
+                imageDownloadActive: false,
+                pendingStart: false
+            ),
+            .stopNow
+        )
+        XCTAssertEqual(
+            ContainerEngineStopFlow.afterStop(
+                anyRunning: false,
+                busy: false,
+                operationBusy: true,
+                dockerSyncing: false,
+                imageDownloadActive: false,
+                pendingStart: false
+            ),
+            .deferStop
+        )
+        XCTAssertEqual(
+            ContainerEngineStopFlow.afterStop(
+                anyRunning: false,
+                busy: false,
+                operationBusy: false,
+                dockerSyncing: false,
+                imageDownloadActive: false,
+                pendingStart: true
+            ),
+            .cancelDeferred
+        )
+    }
 }

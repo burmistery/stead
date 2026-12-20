@@ -96,7 +96,27 @@ public enum ContainerEngineStopDecision: Equatable, Sendable {
     case deferStop
 }
 
+/// Переход по живому списку контейнеров этого запуска ВМ: был ли запущен
+/// хотя бы один контейнер и остался ли он запущен сейчас.
+public enum ContainerRunningTransition: Equatable, Sendable {
+    case idle
+    case runningObserved
+    case lastRunningStopped
+}
+
 public enum ContainerEngineStopFlow {
+    /// Решение о выключении ВМ по живому списку Docker. Триггер только на
+    /// переходе «в этом запуске ВМ уже видели запущенный контейнер → сейчас
+    /// запущенных нет»: пустой список при старте ВМ и повторный пустой список
+    /// после сброса трекера выключение не запускают.
+    public static func runningTransition(
+        sawRunning: Bool,
+        anyRunning: Bool
+    ) -> ContainerRunningTransition {
+        if anyRunning { return .runningObserved }
+        return sawRunning ? .lastRunningStopped : .idle
+    }
+
     /// Если в Docker остались запущенные контейнеры — ВМ не трогаем.
     /// Если пользователь уже поставил в очередь новый запуск — отложенное
     /// выключение отменяется. Если идёт другая операция (скачивание образа,
