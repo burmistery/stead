@@ -1397,6 +1397,27 @@ func (a *Agent) handleCreateContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	imageDefaults, _ := a.imageDefaults(image)
+	declaredVolumes, err := missingImageVolumeTargets(imageDefaults.Volumes, mounts)
+	if err != nil {
+		dockerError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(declaredVolumes) > 0 {
+		if !scope.admin {
+			dockerError(w, http.StatusForbidden,
+				fmt.Sprintf("образ объявляет том %s: контейнер группы может использовать только существующие тома только для чтения", strings.Join(declaredVolumes, ", ")))
+			return
+		}
+		mounts, err = addImageVolumeMounts(imageDefaults.Volumes, mounts)
+		if err != nil {
+			dockerError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if err := ensureMountDirs(mounts); err != nil {
+			dockerError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
 
 	ports := buildPortSpecs(req)
 	id := randomHex(32)
@@ -1937,6 +1958,7 @@ type imageDefaultsSpec struct {
 	User       string
 	WorkingDir string
 	Labels     map[string]string
+	Volumes    []string
 }
 
 func (a *Agent) imageDefaults(image containerd.Image) (imageDefaultsSpec, error) {
@@ -1959,6 +1981,7 @@ func (a *Agent) imageDefaults(image containerd.Image) (imageDefaultsSpec, error)
 		User:       img.Config.User,
 		WorkingDir: img.Config.WorkingDir,
 		Labels:     img.Config.Labels,
+		Volumes:    sortedImageVolumes(img.Config.Volumes),
 	}, nil
 }
 

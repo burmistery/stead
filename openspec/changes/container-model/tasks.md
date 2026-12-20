@@ -14,6 +14,7 @@
 - [x] 3.2 `CreateHostConfig` и валидации (`ShmSize`, `Memory`, `NanoCpus`, `ExtraHosts`, лимит тела запроса), `imageDefaults`, `privilegedSpecOpt`, `checkStartPortConflict` с `409`, `handleInspectContainer`, `handleRenameContainer`, `removeContainerVolumes`, `v=1`
 - [x] 3.3 Политики перезапуска: `shouldRestartAfterExit`, `restartBackoff`, `scheduleRestart`, `RestartCount` в метках и inspect, отмена при явной остановке; тесты `TestShouldRestartAfterExit`, `TestRestartBackoffGrowsAndCaps`, `TestRestoreStateHonorsAutoStart`, `go test ./...` в `guest/agent` — ок, `gofmt` чистый
 - [x] 3.4 Автозапуск по полю контейнера (`AutoStart`, `stead.auto_start`, `ContainerConfig.autoStart`); `restoreState` не зависит от политики перезапуска
+- [x] 3.5 Анонимные тома из `VOLUME` образа (`imagevolumes.go`): при create агент создаёт каталог `/var/lib/stead/volumes/<64 hex>`, пишет метаданные и добавляет `MountSpec` для пути образа, если путь не перекрыт явным монтированием; контейнеру группы такие новые тома запрещены (403), проверка `TestMissingImageVolumeTargetsSkipsExplicitMounts`, `TestAddImageVolumeMountsCreatesAnonymousVolume`; `go test ./...` в `guest/agent` — ок, `gofmt` чистый; на устройстве не проверено
 
 ## 4. Приложение
 - [x] 4.1 `createContainer` с новыми параметрами и валидацией; `dockerCreateRequest` передаёт `HostConfig`, метки, пользователя, `AutoStart`
