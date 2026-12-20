@@ -330,6 +330,12 @@ body.light .imgdesc pre{background:#151822}
 .banner{display:flex;gap:11px;align-items:flex-start;background:rgba(255,159,10,.12);box-shadow:inset 0 0 0 1px rgba(255,159,10,.18);color:#ffd9a0;border-radius:14px;padding:11px 13px;font-size:13px;margin-top:14px;line-height:1.4}
 .banner svg{width:18px;height:18px;flex:none;margin-top:1px;color:#ffb340}
 .banner b{font-weight:600;color:#ffe6c4}
+body.firstrun .blk-btn.pw-on:disabled, body.firstrun .blk-btn.pw-off:disabled{opacity:.42;cursor:not-allowed}
+body.firstrun .fld-power:disabled{opacity:.42;cursor:not-allowed}
+.btn:disabled,.btn.disabled{opacity:.42;cursor:not-allowed}
+#s-group .banner{margin:10px 12px 0}
+.qmenu button[disabled]{opacity:.4;cursor:not-allowed;pointer-events:none}
+
 .prow{display:flex;justify-content:space-between;align-items:baseline;font-size:15.5px;font-weight:600}
 .pp{color:var(--label2);font-variant-numeric:tabular-nums;font-weight:500}
 .pbar{height:6px;border-radius:3px;background:var(--bg4);overflow:hidden;margin-top:12px}
@@ -1288,6 +1294,11 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                 </div>
               </header>
 
+              <div class="banner" id="firstRunBannerApps" hidden>
+                <svg class="ic"><use href="#i-warn"/></svg>
+                <div class="grow"><b>Первый запуск дольше обычного</b><br>Это может занять несколько минут. Приложения пока нельзя запускать.</div>
+              </div>
+
               <div id="appsearch" style="flex:1">
                 <div class="searchbox" style="flex:1">
                   <svg class="ic"><use href="#i-search"/></svg>
@@ -1494,6 +1505,10 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                   <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
                 </div>
               </header>
+              <div class="banner" id="firstRunBannerEmpty" hidden>
+                <svg class="ic"><use href="#i-warn"/></svg>
+                <div class="grow"><b>Первый запуск дольше обычного</b><br>Это может занять несколько минут. Приложения пока нельзя запускать.</div>
+              </div>
               <div class="emptyblock">
                 <div class="emptyill"><svg class="ic"><use href="#i-box"/></svg></div>
                 <h2 class="h-big">Пока пусто</h2>
@@ -1545,6 +1560,11 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                   <button class="btn secondary" data-goto="edit"><svg class="ic"><use href="#i-pencil"/></svg>Изменить</button>
                   <button class="btn secondary share-btn" data-goto="sharemenu"><svg class="ic"><use href="#i-share"/></svg>Поделиться</button>
                 </div>
+              </div>
+
+              <div class="banner" id="firstRunBannerDetail" hidden>
+                <svg class="ic"><use href="#i-warn"/></svg>
+                <div class="grow"><b>Первый запуск дольше обычного</b><br>Это может занять несколько минут. Приложения пока нельзя запускать.</div>
               </div>
 
               <div class="mgrid">
@@ -2265,6 +2285,11 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                     <button class="fld-power" title="Остановить группу"><svg class="ic fill"><use href="#i-stop"/></svg>Остановить</button>
                   </div>
 
+                  <div class="banner" id="firstRunBannerGroup" hidden>
+                    <svg class="ic"><use href="#i-warn"/></svg>
+                    <div class="grow"><b>Первый запуск дольше обычного</b><br>Это может занять несколько минут. Приложения пока нельзя запускать.</div>
+                  </div>
+
                   <div class="list" style="margin:10px 12px 0">
                     <div class="row plain">
                       <div class="grow"><div class="t" style="font-size:15px;font-weight:500">Доступ с других устройств <button class="qhelp" data-help="group-lan-access">?</button></div></div>
@@ -2841,6 +2866,7 @@ drwxr-xr-x    1 root     root          4096 Dec 15 14:20 ..
                 <button class="chip on" data-engine-state="ok">Обычное состояние</button>
                 <button class="chip" data-engine-state="err">Ошибка памяти</button>
                 <button class="chip" data-engine-state="off">Ядро выключено</button>
+                <button class="chip" data-engine-state="firstrun">Первый запуск</button>
               </div>
               <div class="card flat" style="margin-top:10px">
                 <div style="display:flex;align-items:center;gap:12px">
@@ -3835,6 +3861,7 @@ CMD ["python3", "app.py"]</textarea>
     return null;
   }
   function beginPowerBusy(btn){
+    if (document.body.classList.contains('firstrun')) return;
     if (!btn || btn.disabled || btn.classList.contains('busy')) return;
     var isField = btn.classList.contains('fld-power');
     var running = isField ? !btn.classList.contains('on') : btn.classList.contains('pw-on');
@@ -4183,7 +4210,12 @@ CMD ["python3", "app.py"]</textarea>
     back.className = 'qback';
     var m = document.createElement('div');
     m.className = 'qmenu qpop';
-    m.innerHTML = (kind === 'group') ? GROUP_ITEMS : (kind === 'groupapp' ? APP_ITEMS_GROUP : APP_ITEMS);
+    var qhtml = (kind === 'group') ? GROUP_ITEMS : (kind === 'groupapp' ? APP_ITEMS_GROUP : APP_ITEMS);
+    if (document.body.classList.contains('firstrun')){
+      qhtml = qhtml.replace(/<button data-act="stop-app">[\s\S]*?<\/button>/, '<button data-act="stop-app" disabled>Запустить <svg class="ic"><use href="#i-play"/></svg></button>');
+      qhtml = qhtml.replace(/<button data-act="stop-group">[\s\S]*?<\/button>/, '<button data-act="stop-group" disabled>Запустить группу <svg class="ic"><use href="#i-play"/></svg></button>');
+    }
+    m.innerHTML = qhtml;
     scr.appendChild(back);
     scr.appendChild(m);
     var w = Math.min(268, sr.width - 16);
@@ -5823,6 +5855,7 @@ CMD ["python3", "app.py"]</textarea>
   });
   var createRunBtn = document.getElementById('createRun');
   if (createRunBtn) createRunBtn.addEventListener('click', function(){
+    if (createRunBtn.disabled || document.body.classList.contains('firstrun')) return;
     showToast('Приложение создано · запускается');
     setTimeout(function(){ go('apps'); }, 350);
   });
@@ -5968,10 +6001,10 @@ CMD ["python3", "app.py"]</textarea>
     var a = el.getAttribute('data-act');
     if (a === 'retry-engine'){ showToast('Ядро запускается…'); setTimeout(function(){ go('apps'); }, 400); }
     else if (a === 'reset-snap'){ showToast('Снимок ядра сброшен · ядро запускается'); setTimeout(function(){ go('apps'); }, 500); }
-    else if (a === 'stop-app'){ if (el.id === 'detailPowerBtn') return; var qpb = quickPowerTargetBtn(); if (qpb){ closeQuick(); beginPowerBusy(qpb); return; } showToast('Приложение остановлено'); }
+    else if (a === 'stop-app'){ if (document.body.classList.contains('firstrun') || el.disabled) return; if (el.id === 'detailPowerBtn') return; var qpb = quickPowerTargetBtn(); if (qpb){ closeQuick(); beginPowerBusy(qpb); return; } showToast('Приложение остановлено'); }
     else if (a === 'clone-app'){ cloneFromMenu(false); }
     else if (a === 'clone-group'){ cloneFromMenu(true); }
-    else if (a === 'stop-group'){ var gpq = quickPowerTargetBtn(); if (gpq){ closeQuick(); beginPowerBusy(gpq); return; } showToast('Группа остановлена'); }
+    else if (a === 'stop-group'){ if (document.body.classList.contains('firstrun') || el.disabled) return; var gpq = quickPowerTargetBtn(); if (gpq){ closeQuick(); beginPowerBusy(gpq); return; } showToast('Группа остановлена'); }
     else if (a === 'engine-log-share-open'){
       showMenuAt(el.getBoundingClientRect(), '<div class="qhead">Поделиться журналом</div>' +
         '<button data-act="engine-log-share" data-format="text">Текстом <svg class="ic"><use href="#i-doc"/></svg></button>' +
@@ -6279,8 +6312,62 @@ CMD ["python3", "app.py"]</textarea>
       }
     });
   });
-  // демо-состояние настроек ядра: ошибка памяти / обычное
+  // демо-состояние настроек ядра: ошибка памяти / обычное / первый запуск
   var engineMode = 'ok';
+  function applyFirstRunLock(on){
+    document.body.classList.toggle('firstrun', on);
+    ['firstRunBannerApps','firstRunBannerEmpty','firstRunBannerDetail','firstRunBannerGroup'].forEach(function(id){
+      var b = document.getElementById(id); if (b) b.hidden = !on;
+    });
+    document.querySelectorAll('#s-apps .blk-btn.pw-on, #s-apps .blk-btn.pw-off').forEach(function(b){
+      if (on){
+        if (b._titleBeforeLock === undefined) b._titleBeforeLock = b.title;
+        b.disabled = true;
+        b.title = 'Первый запуск — запуск приложений недоступен';
+      } else {
+        b.disabled = b.classList.contains('busy');
+        if (b._titleBeforeLock !== undefined){ b.title = b._titleBeforeLock; b._titleBeforeLock = undefined; }
+      }
+    });
+    var fp = document.querySelector('#s-group .fld-power');
+    if (fp){
+      if (on){
+        if (fp._titleBeforeLock === undefined) fp._titleBeforeLock = fp.title;
+        fp.disabled = true;
+        fp.title = 'Первый запуск — запуск приложений недоступен';
+      } else {
+        fp.disabled = fp.classList.contains('busy');
+        if (fp._titleBeforeLock !== undefined){ fp.title = fp._titleBeforeLock; fp._titleBeforeLock = undefined; }
+      }
+    }
+    var dp = document.getElementById('detailPowerBtn');
+    if (dp){
+      if (on){
+        if (dp._titleBeforeLock === undefined) dp._titleBeforeLock = dp.title;
+        dp.disabled = true;
+        dp.title = 'Первый запуск — запуск приложений недоступен';
+      } else {
+        dp.disabled = dp.classList.contains('busy');
+        if (dp._titleBeforeLock !== undefined){ dp.title = dp._titleBeforeLock; dp._titleBeforeLock = undefined; }
+      }
+    }
+    var cr = document.getElementById('createRun');
+    if (cr){
+      cr.disabled = on;
+      cr.classList.toggle('disabled', on);
+      if (on) cr.title = 'Первый запуск — запуск приложений недоступен'; else cr.removeAttribute('title');
+    }
+    document.querySelectorAll('#s-appmenu [data-act="stop-app"], #s-groupmenu [data-act="stop-group"]').forEach(function(b){
+      if (on){
+        if (b._htmlBeforeLock === undefined) b._htmlBeforeLock = b.innerHTML;
+        b.disabled = true;
+        b.innerHTML = (b.getAttribute('data-act') === 'stop-app' ? 'Запустить' : 'Запустить группу') + ' <svg class="ic"><use href="#i-play"/></svg>';
+      } else {
+        b.disabled = false;
+        if (b._htmlBeforeLock !== undefined){ b.innerHTML = b._htmlBeforeLock; b._htmlBeforeLock = undefined; }
+      }
+    });
+  }
   function applyAppsEngineState(off, mode){
     var scr = document.getElementById('s-apps');
     if (scr){
@@ -6330,33 +6417,36 @@ CMD ["python3", "app.py"]</textarea>
     }
     var gscr = document.getElementById('s-group');
     if (gscr) gscr.classList.toggle('engine-off', off || mode === 'err');
-    var headerDot = off ? (mode === 'err' ? 'dot err' : 'dot') : 'dot ok';
-    var headerTitle = off ? (mode === 'err' ? 'Ядро остановлено — параметры' : 'Ядро не запущено — параметры') : 'Ядро работает — параметры';
-    var headerLabel = off ? (mode === 'err' ? 'Ядро остановлено, параметры' : 'Ядро не запущено, параметры') : 'Ядро работает, параметры';
+    var firstRun = mode === 'firstrun';
+    var headerDot = firstRun ? 'dot warm live' : (off ? (mode === 'err' ? 'dot err' : 'dot') : 'dot ok');
+    var headerTitle = firstRun ? 'Первый запуск — параметры' : (off ? (mode === 'err' ? 'Ядро остановлено — параметры' : 'Ядро не запущено — параметры') : 'Ядро работает — параметры');
+    var headerLabel = firstRun ? 'Первый запуск, параметры' : (off ? (mode === 'err' ? 'Ядро остановлено, параметры' : 'Ядро не запущено, параметры') : 'Ядро работает, параметры');
     document.querySelectorAll('.estrip').forEach(function(e){
       var dt = e.querySelector('.dot'); if (dt) dt.className = headerDot;
       e.title = headerTitle; e.setAttribute('aria-label', headerLabel);
       e.querySelectorAll('span').forEach(function(sp){
-        if (sp.textContent === 'Ядро работает' || sp.textContent === 'Ядро не запущено' || sp.textContent === 'Ядро остановлено') sp.textContent = off ? (mode === 'err' ? 'Ядро остановлено' : 'Ядро не запущено') : 'Ядро работает';
+        if (sp.textContent === 'Ядро работает' || sp.textContent === 'Ядро не запущено' || sp.textContent === 'Ядро остановлено' || sp.textContent === 'Первый запуск') sp.textContent = firstRun ? 'Первый запуск' : (off ? (mode === 'err' ? 'Ядро остановлено' : 'Ядро не запущено') : 'Ядро работает');
       });
     });
   }
   function applyEngineState(state){
     if (state === true) state = 'err';
     if (state === false) state = 'ok';
+    var firstRun = state === 'firstrun' || state === 'booting' || state === 'savingGolden';
     var err = state === 'err', off = state === 'off';
-    engineMode = state;
+    engineMode = firstRun ? 'firstrun' : state;
     var dot = document.getElementById('engineStatusDot');
     var title = document.getElementById('engineStatusTitle');
     var sub = document.getElementById('engineStatusSub');
     var box = document.getElementById('engineErrorBox');
-    if (dot){ dot.className = err ? 'dot err' : off ? 'dot' : 'dot ok'; }
-    if (title) title.textContent = err ? 'Ядро остановлено системой' : off ? 'Ядро не запущено' : 'Работает';
-    if (sub) sub.textContent = err ? 'Телефону не хватило памяти · 14:32' : off ? 'Приложения остановлены · запустите ядро снова' : 'Из снимка · 1,2 с · запущен 14:20';
+    if (dot){ dot.className = firstRun ? 'dot warm live' : (err ? 'dot err' : off ? 'dot' : 'dot ok'); }
+    if (title) title.textContent = firstRun ? 'Первый запуск' : (err ? 'Ядро остановлено системой' : off ? 'Ядро не запущено' : 'Работает');
+    if (sub) sub.textContent = firstRun ? 'Готовлю быстрый запуск · это может занять несколько минут' : (err ? 'Телефону не хватило памяти · 14:32' : off ? 'Приложения остановлены · запустите ядро снова' : 'Из снимка · 1,2 с · запущен 14:20');
     if (box) box.hidden = !err;
     var stopBtn = document.getElementById('engineStop');
     if (stopBtn) stopBtn.style.display = (err || off) ? 'none' : '';
-    applyAppsEngineState(off || err, state);
+    applyAppsEngineState(off || err, firstRun ? 'firstrun' : state);
+    applyFirstRunLock(firstRun);
   }
   document.querySelectorAll('#engineDemoChips .chip').forEach(function(ch){
     ch.addEventListener('click', function(){
