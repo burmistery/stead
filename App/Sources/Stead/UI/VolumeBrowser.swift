@@ -67,6 +67,7 @@ struct VolumesScreen: View {
     @State private var showCreate = false
     @State private var actionError: String?
     @State private var pendingDelete: DockerVolume?
+    @State private var searchQuery = ""
 
     private let columns = [
         GridItem(.adaptive(minimum: 70, maximum: 86), spacing: 12, alignment: .top)
@@ -76,6 +77,12 @@ struct VolumesScreen: View {
         controller.volumes.sorted { lhs, rhs in
             controller.volumeDisplayName(for: lhs).localizedCaseInsensitiveCompare(controller.volumeDisplayName(for: rhs)) == .orderedAscending
         }
+    }
+
+    private var filteredVolumes: [DockerVolume] {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return volumes }
+        return volumes.filter { controller.volumeDisplayName(for: $0).localizedCaseInsensitiveContains(query) }
     }
 
     var body: some View {
@@ -112,9 +119,12 @@ struct VolumesScreen: View {
                         .disabled(!controller.canLocalOperate)
                     }
                     .padding(.top, 12)
+                } else if filteredVolumes.isEmpty {
+                    InfoNote(text: loc("Ничего не найдено"))
+                        .padding(.top, 12)
                 } else {
                     LazyVGrid(columns: columns, spacing: 18) {
-                        ForEach(volumes, id: \.name) { volume in
+                        ForEach(filteredVolumes, id: \.name) { volume in
                             volumeTile(volume)
                         }
                     }
@@ -130,9 +140,15 @@ struct VolumesScreen: View {
             .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
         .steadScreenBackground()
         .navigationTitle(loc(rootTitle))
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(
+            text: $searchQuery,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: Text(loc("Поиск по томам"))
+        )
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
@@ -303,6 +319,14 @@ struct VolumeFilesScreen: View {
     @State private var exportedFile: ExportedVolumeFile?
     @State private var showExportSheet = false
 
+    // Вид и поиск
+    @AppStorage("stead.volfiles.view") private var viewModeRaw = "grid"
+    @State private var searchQuery = ""
+    @State private var searchResults: [DockerVolumeFileEntry] = []
+    @State private var searchLoading = false
+    @State private var searchError: String?
+    @State private var searchTruncated = false
+
     private let columns = [
         GridItem(.adaptive(minimum: 66, maximum: 80), spacing: 10, alignment: .top)
     ]
@@ -360,6 +384,12 @@ struct VolumeFilesScreen: View {
         !entries.isEmpty && entries.allSatisfy { selectedPaths.contains($0.path) }
     }
 
+    private var isListView: Bool { viewModeRaw == "list" }
+
+    private var isSearchActive: Bool {
+        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -386,6 +416,7 @@ struct VolumeFilesScreen: View {
             .padding(.bottom, 150)
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
         .steadScreenBackground()
         .contentShape(Rectangle())
         .dropDestination(for: String.self) { items, _ in
@@ -398,8 +429,26 @@ struct VolumeFilesScreen: View {
         .navigationTitle(currentFolderTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
+        .searchable(
+            text: $searchQuery,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: Text(loc("Поиск по файлам"))
+        )
         .toolbar { toolbarContent }
         .task(id: currentPath) { await reload() }
+        .task(id: searchQuery) { await runSearch() }
+        .onChange(of: searchQuery) { _, newValue in
+            if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                searchResults = []
+                searchError = nil
+                searchTruncated = false
+                searchLoading = false
+            } else {
+                searchLoading = true
+                searchError = nil
+                if selectionMode { endSelection() }
+            }
+        }
         .refreshable { await reload() }
         .sheet(item: $prompt) { prompt in
             promptSheet(prompt)
@@ -464,6 +513,15 @@ struct VolumeFilesScreen: View {
 
     @ViewBuilder
     private var content: some View {
+        if isSearchActive {
+            searchContent
+        } else {
+            folderContent
+        }
+    }
+
+    @ViewBuilder
+    private var folderContent: some View {
         if loading && listing == nil {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
@@ -477,10 +535,13 @@ struct VolumeFilesScreen: View {
             InfoNote(text: loadError).padding(.top, 12)
         } else if entries.isEmpty {
             InfoNote(text: loc("Папка пуста")).padding(.top, 12)
+        } else if isListView {
+            fileList(entries, inSearch: false)
+                .padding(.top, 2)
         } else {
             LazyVGrid(columns: columns, spacing: 16) {
                 ForEach(entries) { entry in
-                    fileTile(entry)
+                    fileCell(entry, inSearch: false)
                 }
             }
             .padding(.top, 2)
@@ -488,17 +549,86 @@ struct VolumeFilesScreen: View {
     }
 
     @ViewBuilder
-    private func fileTile(_ entry: DockerVolumeFileEntry) -> some View {
+    private var searchContent: some View {
+        if searchLoading && searchResults.isEmpty {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(loc("Ищу…"))
+                    .font(SteadFont.caption)
+                    .foregroundStyle(SteadColors.label2)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 20)
+        } else if let searchError {
+            InfoNote(text: searchError).padding(.top, 12)
+        } else if searchResults.isEmpty {
+            InfoNote(text: loc("Ничего не найдено")).padding(.top, 12)
+        } else {
+            if isListView {
+                fileList(searchResults, inSearch: true)
+                    .padding(.top, 2)
+            } else {
+                LazyVGrid(columns: columns, spacing: 16) {
+                    ForEach(searchResults) { entry in
+                        fileCell(entry, inSearch: true)
+                    }
+                }
+                .padding(.top, 2)
+            }
+            if searchTruncated {
+                InfoNote(text: loc("Показаны первые результаты — уточните запрос"))
+                    .padding(.top, 10)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func fileList(_ items: [DockerVolumeFileEntry], inSearch: Bool) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, entry in
+                fileCell(entry, inSearch: inSearch)
+                if index < items.count - 1 {
+                    Divider()
+                        .overlay(SteadColors.sep.opacity(0.45))
+                        .padding(.leading, selectionMode && !inSearch ? 104 : 64)
+                }
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(SteadColors.bg2)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(SteadColors.sep.opacity(0.35), lineWidth: 0.6)
+        )
+    }
+
+    @ViewBuilder
+    private func fileCell(_ entry: DockerVolumeFileEntry, inSearch: Bool) -> some View {
         let selected = selectedPaths.contains(entry.path)
-        if selectionMode {
-            tileBody(entry, selected: selected)
+        if inSearch {
+            cellBody(entry, selected: false, inSearch: true)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    open(entry, fromSearch: true)
+                }
+                .contextMenu {
+                    Button {
+                        open(entry, fromSearch: true)
+                    } label: {
+                        Label(loc("Открыть"), systemImage: entry.isDirectory ? Glyph.folder.systemName : Glyph.doc.systemName)
+                    }
+                }
+        } else if selectionMode {
+            cellBody(entry, selected: selected, inSearch: false)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     if selected { selectedPaths.remove(entry.path) } else { selectedPaths.insert(entry.path) }
                     Haptics.tap()
                 }
         } else {
-            tileBody(entry, selected: false)
+            cellBody(entry, selected: false, inSearch: false)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     open(entry)
@@ -524,7 +654,65 @@ struct VolumeFilesScreen: View {
     }
 
     @ViewBuilder
-    private func tileBody(_ entry: DockerVolumeFileEntry, selected: Bool) -> some View {
+    private func cellBody(_ entry: DockerVolumeFileEntry, selected: Bool, inSearch: Bool) -> some View {
+        if isListView {
+            fileRow(entry, selected: selected, inSearch: inSearch)
+        } else {
+            tileBody(entry, selected: selected, inSearch: inSearch)
+        }
+    }
+
+    @ViewBuilder
+    private func fileRow(_ entry: DockerVolumeFileEntry, selected: Bool, inSearch: Bool) -> some View {
+        let tint: GlyphTint = entry.isDirectory ? .blue : .teal
+        let isDropTarget = dropTargetPath == entry.path
+        HStack(spacing: 10) {
+            if selectionMode && !inSearch {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(selected ? SteadColors.blue : SteadColors.label3)
+            }
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(tint.gradient)
+                .frame(width: 40, height: 40)
+                .overlay {
+                    Image(systemName: entry.isDirectory ? Glyph.folder.systemName : Glyph.doc.systemName)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .overlay {
+                    if isDropTarget {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(SteadColors.blue, lineWidth: 2)
+                    }
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: entry.name)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(SteadColors.label)
+                    .lineLimit(2)
+                if let subtitle = rowSubtitle(entry, inSearch: inSearch) {
+                    Text(verbatim: subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(SteadColors.label2)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 4)
+            if entry.isDirectory && !selectionMode && !inSearch {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(SteadColors.label3)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .background(isDropTarget ? SteadColors.blue.opacity(0.08) : Color.clear)
+    }
+
+    @ViewBuilder
+    private func tileBody(_ entry: DockerVolumeFileEntry, selected: Bool, inSearch: Bool) -> some View {
         let tint: GlyphTint = entry.isDirectory ? .blue : .teal
         let isDropTarget = dropTargetPath == entry.path
         VStack(spacing: 5) {
@@ -542,7 +730,7 @@ struct VolumeFilesScreen: View {
                                       lineWidth: isDropTarget ? 2.5 : 0.5)
                 }
                 .overlay(alignment: .topTrailing) {
-                    if selectionMode {
+                    if selectionMode && !inSearch {
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(selected ? SteadColors.blue : Color.white.opacity(0.95))
@@ -559,6 +747,13 @@ struct VolumeFilesScreen: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
+            if inSearch {
+                Text(verbatim: searchResultLocation(entry))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(SteadColors.label2)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+            }
             if let subtitle = entrySubtitle(entry) {
                 Text(verbatim: subtitle)
                     .font(.system(size: 10.5))
@@ -567,6 +762,38 @@ struct VolumeFilesScreen: View {
                     .frame(maxWidth: .infinity)
             }
         }
+    }
+
+    private func rowSubtitle(_ entry: DockerVolumeFileEntry, inSearch: Bool) -> String? {
+        var parts: [String] = []
+        if inSearch { parts.append(searchResultLocation(entry)) }
+        if let subtitle = entrySubtitle(entry) { parts.append(subtitle) }
+        if let date = formattedVolumeDate(entry.modifiedAt) { parts.append(date) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func searchResultLocation(_ entry: DockerVolumeFileEntry) -> String {
+        let parent = parentVolumePath(entry.path)
+        let parts = parent.split(separator: "/").map(String.init)
+        if parts.isEmpty { return displayVolume }
+        return ([displayVolume] + parts).joined(separator: " / ")
+    }
+
+    private func formattedVolumeDate(_ raw: String) -> String? {
+        guard !raw.isEmpty else { return nil }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var date = iso.date(from: raw)
+        if date == nil {
+            iso.formatOptions = [.withInternetDateTime]
+            date = iso.date(from: raw)
+        }
+        guard let date else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale.current
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
     }
 
     @ViewBuilder
@@ -628,8 +855,12 @@ struct VolumeFilesScreen: View {
                     if allSelected { selectedPaths = [] } else { selectedPaths = Set(entries.map(\.path)) }
                 }
                 .disabled(entries.isEmpty)
+            } else if isSearchActive {
+                viewToggleButton
             } else {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    viewToggleButton
+
                     Button(loc("Выбрать")) {
                         selectionMode = true
                         selectedPaths = []
@@ -665,6 +896,18 @@ struct VolumeFilesScreen: View {
         }
     }
 
+    private var viewToggleButton: some View {
+        Button {
+            viewModeRaw = isListView ? "grid" : "list"
+            dropTargetPath = nil
+            Haptics.tap()
+        } label: {
+            Image(systemName: isListView ? "square.grid.2x2" : "list.bullet")
+                .font(.system(size: 16, weight: .semibold))
+        }
+        .accessibilityLabel(isListView ? loc("Показать блоками") : loc("Показать списком"))
+    }
+
     @ViewBuilder
     private var bottomBars: some View {
         if selectionMode {
@@ -698,7 +941,7 @@ struct VolumeFilesScreen: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 96)
             .transition(.move(edge: .bottom).combined(with: .opacity))
-        } else if let pendingTransfer {
+        } else if let pendingTransfer, !isSearchActive {
             HStack(spacing: 8) {
                 Image(systemName: pendingTransfer.move ? "arrow.right.doc.on.clipboard" : "doc.on.doc")
                     .font(.system(size: 13, weight: .semibold))
@@ -823,6 +1066,10 @@ struct VolumeFilesScreen: View {
     // MARK: Действия
 
     private func goBack() {
+        if !searchQuery.isEmpty {
+            searchQuery = ""
+            return
+        }
         if currentPath != "/" {
             currentPath = parentVolumePath(currentPath)
             selectedPaths = []
@@ -831,10 +1078,18 @@ struct VolumeFilesScreen: View {
         }
     }
 
-    private func open(_ entry: DockerVolumeFileEntry) {
+    private func open(_ entry: DockerVolumeFileEntry, fromSearch: Bool = false) {
+        if fromSearch {
+            searchQuery = ""
+            searchResults = []
+            searchError = nil
+            searchLoading = false
+            searchTruncated = false
+        }
         if entry.isDirectory {
             listing = nil
             currentPath = normalizeVolumePath(entry.path)
+            selectedPaths = []
         } else {
             pathStack.append(.volumeEdit(volume: volume, path: entry.path))
         }
@@ -866,6 +1121,73 @@ struct VolumeFilesScreen: View {
             loadError = volumeErrorText(error)
         }
         loading = false
+    }
+
+    private func runSearch() async {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            searchResults = []
+            searchError = nil
+            searchTruncated = false
+            searchLoading = false
+            return
+        }
+        searchLoading = true
+        searchError = nil
+        searchTruncated = false
+        do {
+            try await Task.sleep(nanoseconds: 250_000_000)
+        } catch {
+            return
+        }
+        guard !Task.isCancelled else { return }
+
+        var queue: [String] = [currentPath]
+        var index = 0
+        var directoriesVisited = 0
+        let maxDirectories = 300
+        let maxResults = 300
+        var found: [DockerVolumeFileEntry] = []
+        var rootError: String?
+
+        while index < queue.count, directoriesVisited < maxDirectories, found.count < maxResults {
+            if Task.isCancelled { return }
+            let directory = queue[index]
+            index += 1
+            directoriesVisited += 1
+            do {
+                let result: DockerVolumeListing
+                if directory == currentPath, let listing {
+                    result = listing
+                } else {
+                    result = try await controller.listVolumeFiles(volume: volume, path: directory)
+                }
+                if Task.isCancelled { return }
+                for entry in result.entries {
+                    if entry.name.localizedCaseInsensitiveContains(query) {
+                        found.append(entry)
+                        if found.count >= maxResults { break }
+                    }
+                    if entry.isDirectory, entry.symlink == nil {
+                        queue.append(entry.path)
+                    }
+                }
+            } catch {
+                if directory == currentPath {
+                    rootError = volumeErrorText(error)
+                }
+            }
+        }
+
+        guard !Task.isCancelled else { return }
+        found.sort { lhs, rhs in
+            if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+        searchResults = found
+        searchError = (found.isEmpty && rootError != nil) ? rootError : nil
+        searchTruncated = index < queue.count || found.count >= maxResults
+        searchLoading = false
     }
 
     private func createFolder(named raw: String) async -> String? {

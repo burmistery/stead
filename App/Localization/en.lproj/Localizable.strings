@@ -730,3 +730,15 @@
 "запущен" = "running";
 
 "не отвечает" = "not responding";
+
+"Ищу…" = "Searching…";
+
+"Поиск по томам" = "Search volumes";
+
+"Поиск по файлам" = "Search files";
+
+"Показаны первые результаты — уточните запрос" = "Showing the first results — refine your search";
+
+"Показать блоками" = "Show as grid";
+
+"Показать списком" = "Show as list";
