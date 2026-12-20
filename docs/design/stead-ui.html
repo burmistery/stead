@@ -89,6 +89,7 @@ button{font-family:inherit}
 .device[data-dev="duo"] #duorail .estrip svg.engic{width:19px;height:19px}
 .device[data-dev="duo"] #duorail .estrip .dot{width:11px;height:11px}
 .device[data-dev="duo"] #duorail .iconbtn{width:48px;height:48px;border-radius:24px}
+.device[data-dev="duo"] #duorail [data-apps-sort]{color:#fff;background:rgba(255,255,255,.06);backdrop-filter:blur(16px) saturate(2.3) brightness(1.14) contrast(1.1);-webkit-backdrop-filter:blur(16px) saturate(2.3) brightness(1.14) contrast(1.1);box-shadow:inset 0 1px 1px rgba(255,255,255,.45),inset 0 0 0 .5px rgba(255,255,255,.12),inset 0 -2px 4px rgba(255,255,255,.12),0 14px 30px -12px rgba(0,0,0,.75)}
 .device[data-dev="duo"] #duorail .iconbtn.accent{color:#fff;background:rgba(255,255,255,.06);backdrop-filter:blur(16px) saturate(2.3) brightness(1.14) contrast(1.1);-webkit-backdrop-filter:blur(16px) saturate(2.3) brightness(1.14) contrast(1.1);box-shadow:inset 0 1px 1px rgba(255,255,255,.45),inset 0 0 0 .5px rgba(255,255,255,.12),inset 0 -2px 4px rgba(255,255,255,.12),0 14px 30px -12px rgba(0,0,0,.75)}
 .device[data-dev="duo"] #duorail .iconbtn svg{width:21px;height:21px}
 .device[data-dev="duo"] #s-apps .head-actions{display:none}
@@ -157,6 +158,7 @@ button{font-family:inherit}
 #s-apps .head-actions .estrip .dot{width:10px;height:10px}
 #s-apps .head-actions .estrip .engic{width:15px;height:15px;color:rgba(255,255,255,.88);stroke-width:2}
 #s-apps .head-actions .iconbtn{flex:none}
+#s-apps .head-actions .iconbtn:disabled,#duorail [data-apps-sort]:disabled{opacity:.42;pointer-events:none}
 .iconbtn{width:36px;height:36px;border-radius:50%;background:var(--bg3);display:grid;place-items:center;border:0;color:#fff;cursor:pointer;flex:none}
 .iconbtn.ghost{background:transparent}
 .iconbtn.small{width:28px;height:28px}
@@ -1397,6 +1399,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                       <span class="dot ok"></span>
                       <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
                     </div>
+                    <button class="iconbtn" id="appsSortBtn" data-apps-sort="1" title="Сортировка" aria-label="Сортировка"><svg class="ic"><use href="#i-sort"/></svg></button>
                     <button class="iconbtn accent" data-pop="plus"><svg class="ic"><use href="#i-plus"/></svg></button>
                   </div>
                 </div>
@@ -1523,7 +1526,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                   <button class="bcap" data-goto="detail">Блог</button>
                 </div>
                 <div class="bcell">
-                  <div class="block is-busy" style="--bc:112,226,232">
+                  <div class="block is-busy is-starting" style="--bc:112,226,232">
                     <div class="blk-grid">
                       <button class="blk-cell tl" data-goto="detail">
                         <span class="blk-ico g-teal"><svg class="ic"><use href="#i-folder"/></svg></span>
@@ -1532,7 +1535,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
                         <span class="blk-port"><span class="dot busy live"></span>9000</span>
                         <span class="blk-note"></span>
                       </button>
-                      <button class="blk-cell bl blk-btn pw-off busy" title="Запуск" disabled><span class="spin pw-spin"></span></button>
+                      <button class="blk-cell bl blk-btn pw-on" title="Остановить" aria-label="Остановить" data-starting="1"><svg class="ic fill"><use href="#i-stop"/></svg></button>
                       <button class="blk-cell br blk-btn dim" title="Открыть в браузере"><svg class="ic"><use href="#i-arrow-ne"/></svg></button>
                     </div>
                   </div>
@@ -4035,9 +4038,166 @@ CMD ["python3", "app.py"]</textarea>
     }
     return null;
   }
+  function setGroupPowerRunning(gname, running){
+    if (!GROUPS || !GROUPS[gname]) return;
+    GROUPS[gname].apps.forEach(function(a){ a.on = running; });
+    GROUPS[gname].state = running ? 'работают вместе' : 'остановлена';
+    applyGroupIndicator(gname);
+    var gblk = document.querySelector('#s-apps .block.grp[data-group="' + gname + '"]');
+    if (gblk){
+      gblk.classList.remove('is-busy', 'is-starting');
+      gblk.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot' + (running ? ' ok' : ''); });
+      var gb = gblk.querySelector('.blk-btn');
+      if (gb){
+        gb.disabled = false; gb.classList.remove('busy', 'pw-on', 'pw-off');
+        gb.classList.add(running ? 'pw-on' : 'pw-off');
+        gb.removeAttribute('data-starting');
+        gb.innerHTML = '<svg class="ic fill"><use href="#i-' + (running ? 'stop' : 'play') + '"/></svg>';
+        gb.title = running ? 'Остановить группу' : 'Запустить группу';
+      }
+      var gcell = gblk.closest('.bcell'); var grids = document.querySelectorAll('#s-apps .bgrid');
+      if (gcell && grids.length === 2) moveCellAnimated(gcell, grids[running ? 0 : 1]);
+    }
+    var gscr = document.getElementById('s-group');
+    if (gscr && gscr.getAttribute('data-current-group') === gname) fillGroup(gname);
+  }
+  function finishAppStart(btn){
+    var cell = btn.closest('.bcell'); var block = cell && cell.querySelector('.block');
+    btn._startTimer = null;
+    btn.removeAttribute('data-starting');
+    btn.disabled = false; btn.classList.remove('busy', 'pw-off'); btn.classList.add('pw-on');
+    btn.title = 'Остановить'; btn.setAttribute('aria-label', 'Остановить');
+    btn.innerHTML = '<svg class="ic fill"><use href="#i-stop"/></svg>';
+    if (block){
+      block.classList.remove('is-busy', 'is-starting');
+      block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot ok'; });
+    }
+    var shareBtn = cell && cell.querySelector('.blk-btn.br');
+    if (shareBtn){
+      var noWeb = !!cell.querySelector('[data-goto="shellapp"]');
+      if (!noWeb){ shareBtn.classList.remove('dim'); shareBtn.classList.add('open'); shareBtn.setAttribute('data-goto', 'browser'); shareBtn.title = 'Открыть в браузере'; }
+    }
+    var grids = document.querySelectorAll('#s-apps .bgrid');
+    if (cell && grids.length === 2 && cell.parentNode === grids[1]) moveCellAnimated(cell, grids[0]);
+    setTimeout(function(){ if (typeof applyAppsSort === 'function') applyAppsSort(appsSortMode, true); }, 450);
+  }
+  function finishGroupStart(btn){
+    var cell = btn.closest('.bcell'); var block = cell && cell.querySelector('.block');
+    var gname = block && block.getAttribute('data-group');
+    btn._startTimer = null;
+    btn.removeAttribute('data-starting');
+    btn.disabled = false; btn.classList.remove('busy', 'pw-off'); btn.classList.add('pw-on');
+    btn.title = 'Остановить группу'; btn.innerHTML = '<svg class="ic fill"><use href="#i-stop"/></svg>';
+    if (block){
+      block.classList.remove('is-busy', 'is-starting');
+      block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot ok'; });
+    }
+    if (gname && typeof GROUPS !== 'undefined' && GROUPS[gname]){
+      GROUPS[gname].apps.forEach(function(a){ a.on = true; });
+      GROUPS[gname].state = 'работают вместе';
+      applyGroupIndicator(gname);
+    }
+    var grids = document.querySelectorAll('#s-apps .bgrid');
+    if (cell && grids.length === 2 && cell.parentNode === grids[1]) moveCellAnimated(cell, grids[0]);
+    setTimeout(function(){ if (typeof applyAppsSort === 'function') applyAppsSort(appsSortMode, true); }, 450);
+  }
+  function beginPowerStart(btn){
+    if (document.body.classList.contains('firstrun')) return;
+    if (!btn || btn.disabled || btn.classList.contains('busy') || btn.hasAttribute('data-starting')) return;
+    var isField = btn.classList.contains('fld-power');
+    var cell = isField ? null : btn.closest('.bcell');
+    var block = cell ? cell.querySelector('.block') : null;
+    var isGrp = isField || (block && block.classList.contains('grp'));
+    if (isField){
+      btn.disabled = false; btn.classList.remove('busy'); btn.classList.remove('on');
+      btn.setAttribute('data-starting', '1');
+      btn.innerHTML = '<svg class="ic fill"><use href="#i-stop"/></svg>Остановить';
+      btn.title = 'Остановить группу';
+      var scrG = btn.closest('.screen'); var gcur = (scrG && scrG.getAttribute('data-current-group')) || 'Домашнее облако';
+      var gscr = document.getElementById('s-group');
+      if (gscr) gscr.querySelectorAll('.fld-grid .block').forEach(function(b){ b.classList.add('is-busy', 'is-starting'); b.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); });
+      var gblk = document.querySelector('#s-apps .block.grp[data-group="' + gcur + '"]');
+      if (gblk){ gblk.classList.add('is-busy', 'is-starting'); gblk.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); }
+    } else if (isGrp){
+      if (block){ block.classList.add('is-busy', 'is-starting'); block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); }
+      btn.disabled = false; btn.classList.remove('busy', 'pw-off'); btn.classList.add('pw-on');
+      btn.setAttribute('data-starting', '1'); btn.title = 'Остановить группу';
+      btn.innerHTML = '<svg class="ic fill"><use href="#i-stop"/></svg>';
+    } else {
+      if (block){ block.classList.add('is-busy', 'is-starting'); block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); }
+      btn.disabled = false; btn.classList.remove('busy', 'pw-off'); btn.classList.add('pw-on');
+      btn.setAttribute('data-starting', '1'); btn.title = 'Остановить'; btn.setAttribute('aria-label', 'Остановить');
+      btn.innerHTML = '<svg class="ic fill"><use href="#i-stop"/></svg>';
+    }
+    btn._startTimer = setTimeout(function(){
+      btn._startTimer = null;
+      if (btn.getAttribute('data-starting') !== '1') return;
+      if (isField){
+        btn.removeAttribute('data-starting');
+        var scrG2 = btn.closest('.screen'); var gname = (scrG2 && scrG2.getAttribute('data-current-group')) || 'Домашнее облако';
+        setGroupPowerRunning(gname, true);
+        showToast('Группа запущена');
+      } else if (isGrp){
+        finishGroupStart(btn);
+        showToast('Группа запущена');
+      } else {
+        finishAppStart(btn);
+        showToast('Приложение запущено');
+      }
+    }, 1400);
+  }
+  function cancelPowerStart(btn){
+    if (!btn) return;
+    var isField = btn.classList.contains('fld-power');
+    var cell = isField ? null : btn.closest('.bcell');
+    var block = cell ? cell.querySelector('.block') : null;
+    if (!btn.hasAttribute('data-starting') && !(block && block.classList.contains('is-starting'))) return;
+    if (btn._startTimer){ clearTimeout(btn._startTimer); btn._startTimer = null; }
+    btn.setAttribute('data-starting', 'stopping');
+    btn.disabled = true; btn.classList.add('busy');
+    btn.title = 'Останавливается…';
+    if (isField){
+      btn.innerHTML = '<span class="spin pw-spin"></span>Останавливается…';
+      var scrG = btn.closest('.screen'); var gcur = (scrG && scrG.getAttribute('data-current-group')) || 'Домашнее облако';
+      var gscr = document.getElementById('s-group');
+      if (gscr) gscr.querySelectorAll('.fld-grid .block').forEach(function(b){ b.classList.add('is-busy', 'is-starting'); b.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); });
+      var gblk = document.querySelector('#s-apps .block.grp[data-group="' + gcur + '"]');
+      if (gblk){ gblk.classList.add('is-busy', 'is-starting'); gblk.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); }
+    } else {
+      btn.innerHTML = '<span class="spin pw-spin"></span>';
+      if (block){ block.classList.add('is-busy', 'is-starting'); block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot busy live'; }); }
+    }
+    setTimeout(function(){
+      btn.removeAttribute('data-starting');
+      btn.disabled = false; btn.classList.remove('busy');
+      if (isField){
+        var scrG2 = btn.closest('.screen'); var gname = (scrG2 && scrG2.getAttribute('data-current-group')) || 'Домашнее облако';
+        if (typeof GROUPS !== 'undefined' && GROUPS[gname]) setGroupPowerRunning(gname, false); else fillGroup(gname);
+        showToast('Запуск отменён');
+      } else if (block && block.classList.contains('grp')){
+        var gname2 = block.getAttribute('data-group');
+        block.classList.remove('is-busy', 'is-starting');
+        block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot'; });
+        btn.classList.remove('pw-on', 'busy'); btn.classList.add('pw-off');
+        btn.title = 'Запустить группу'; btn.innerHTML = '<svg class="ic fill"><use href="#i-play"/></svg>';
+        if (gname2 && typeof GROUPS !== 'undefined' && GROUPS[gname2]) setGroupPowerRunning(gname2, false);
+        showToast('Запуск отменён');
+      } else if (block){
+        block.classList.remove('is-busy', 'is-starting');
+        block.querySelectorAll('.dot').forEach(function(d){ d.className = 'dot'; });
+        btn.classList.remove('pw-on', 'busy'); btn.classList.add('pw-off');
+        btn.title = 'Запустить'; btn.setAttribute('aria-label', 'Запустить');
+        btn.innerHTML = '<svg class="ic fill"><use href="#i-play"/></svg>';
+        var sb = cell && cell.querySelector('.blk-btn.br');
+        if (sb){ sb.classList.remove('open'); sb.classList.add('dim'); sb.removeAttribute('data-goto'); sb.title = 'Сервер остановлен'; }
+        showToast('Запуск отменён');
+      }
+    }, 1200);
+  }
   function beginPowerBusy(btn){
     if (document.body.classList.contains('firstrun')) return;
     if (!btn || btn.disabled || btn.classList.contains('busy')) return;
+    if (btn.hasAttribute('data-starting') || (btn.closest('.block') && btn.closest('.block').classList.contains('is-starting'))){ cancelPowerStart(btn); return; }
     var isField = btn.classList.contains('fld-power');
     var running = isField ? !btn.classList.contains('on') : btn.classList.contains('pw-on');
     var label = running ? 'Останавливается…' : 'Запускается…';
@@ -4093,6 +4253,7 @@ CMD ["python3", "app.py"]</textarea>
         }
         togglePower(btn);
       }
+      setTimeout(function(){ if (typeof applyAppsSort === 'function') applyAppsSort(appsSortMode, true); }, 450);
     }, 1400);
   }
   function togglePower(btn){
@@ -4190,9 +4351,14 @@ CMD ["python3", "app.py"]</textarea>
   document.addEventListener('click', function(e){
     var pwb = e.target.closest('#s-apps .blk-btn.pw-on, #s-apps .blk-btn.pw-off, #s-group .fld-power');
     if (pwb){
+      if (document.body.classList.contains('firstrun')) return;
       if (pwb.disabled || pwb.classList.contains('busy')) return;
       var offScr = pwb.closest('#s-apps');
       if (offScr && offScr.classList.contains('engine-off')){ showToast('Ядро не запущено'); return; }
+      if (pwb.hasAttribute('data-starting') || (pwb.closest('.block') && pwb.closest('.block').classList.contains('is-starting'))){ cancelPowerStart(pwb); return; }
+      var isField = pwb.classList.contains('fld-power');
+      var startingFromStopped = isField ? pwb.classList.contains('on') : pwb.classList.contains('pw-off');
+      if (startingFromStopped){ beginPowerStart(pwb); return; }
       beginPowerBusy(pwb); return;
     }
     var shareTrig = e.target.closest('[data-goto="sharemenu"]');
@@ -5304,7 +5470,7 @@ CMD ["python3", "app.py"]</textarea>
   duoRail.id = 'duorail';
   var duoHA = document.querySelector('#s-apps .head-actions');
   if (duoHA){
-    Array.prototype.forEach.call(duoHA.children, function(ch){ duoRail.appendChild(ch.cloneNode(true)); });
+    Array.prototype.forEach.call(duoHA.children, function(ch){ var cl = ch.cloneNode(true); cl.removeAttribute('id'); duoRail.appendChild(cl); });
   }
   var swrap = document.getElementById('screen-wrap');
   if (swrap) swrap.appendChild(duoRail);
@@ -6359,6 +6525,13 @@ CMD ["python3", "app.py"]</textarea>
     else if (a === 'add-app'){ go('create'); }
     else if (a === 'logs-sessions'){ var lg = document.getElementById('s-logs'); if (lg) go('logs'); showToast('Сеанс: 3 · сегодня 14:02'); }
     else if (a === 'engine-stop'){ if (typeof clearFirstRunTimers === 'function') clearFirstRunTimers(); enginePrepared = true; applyEngineState('off'); setEngineChipActive('off'); showToast('Ядро остановлено'); }
+    else if (a === 'apps-sort'){
+      appsSortMode = el.getAttribute('data-sort') || 'name';
+      try { localStorage.setItem('stead.apps.sort', appsSortMode); } catch(err){}
+      applyAppsSort(appsSortMode);
+      closeQuick();
+      showToast('Сортировка: ' + APPS_SORT_LABELS[appsSortMode]);
+    }
     else if (a === 'lib-sort'){
       libSortMode = el.getAttribute('data-sort') || 'pulls';
       sortLibCards();
@@ -6503,6 +6676,9 @@ CMD ["python3", "app.py"]</textarea>
 
   // демо-состояние детали: порт занят / обычное / запускается / кнопка питания в процессе
   var detailRunning = true;
+  var detailStarting = false;
+  var detailTimer = null;
+  function clearDetailTimer(){ if (detailTimer){ clearTimeout(detailTimer); detailTimer = null; } }
   var detailPowerBtn = document.getElementById('detailPowerBtn');
   function setDetailStatus(running, busyText){
     var row = document.getElementById('detailStatusRow');
@@ -6510,7 +6686,7 @@ CMD ["python3", "app.py"]</textarea>
     var txt = document.getElementById('detailStatusText');
     if (busyText){
       if (dot) dot.className = 'dot busy live';
-      if (txt) txt.textContent = '';
+      if (txt) txt.textContent = busyText;
       if (row) row.style.color = 'var(--orange)';
       return;
     }
@@ -6541,17 +6717,67 @@ CMD ["python3", "app.py"]</textarea>
     detailPowerBtn.title = label;
     setDetailStatus(detailRunning, label);
   }
+  function setDetailPowerStarting(){
+    if (!detailPowerBtn) return;
+    detailPowerBtn.disabled = false;
+    detailPowerBtn.classList.remove('busy');
+    detailPowerBtn.classList.add('is-starting');
+    detailPowerBtn.innerHTML = '<svg class="ic"><use href="#i-stop"/></svg>Остановить';
+    detailPowerBtn.title = 'Остановить';
+    detailPowerBtn.setAttribute('aria-label', 'Остановить');
+  }
+  function setDetailPowerStopping(label){
+    if (!detailPowerBtn) return;
+    detailPowerBtn.disabled = true;
+    detailPowerBtn.classList.add('busy');
+    detailPowerBtn.classList.remove('is-starting');
+    detailPowerBtn.innerHTML = '<span class="spin pw-spin"></span>' + (label || 'Останавливается…');
+    detailPowerBtn.title = label || 'Останавливается…';
+  }
   if (detailPowerBtn){
     detailPowerBtn.addEventListener('click', function(){
       if (detailPowerBtn.disabled || detailPowerBtn.classList.contains('busy')) return;
-      var stopping = detailRunning;
-      var label = stopping ? 'Останавливается…' : 'Запускается…';
-      setDetailPowerBusy(label);
-      detailRunning = !stopping;
-      setTimeout(function(){
-        setDetailPowerIdle(detailRunning);
-        setDetailStatus(detailRunning);
-        showToast(detailRunning ? 'Приложение запущено' : 'Приложение остановлено');
+      clearDetailTimer();
+      if (detailStarting){
+        detailStarting = false;
+        setDetailPowerStopping('Останавливается…');
+        setDetailStatus(false, 'Останавливается…');
+        detailTimer = setTimeout(function(){
+          detailTimer = null;
+          detailRunning = false;
+          setDetailPowerIdle(false);
+          detailPowerBtn.classList.remove('is-starting');
+          setDetailStatus(false);
+          showToast('Запуск отменён');
+        }, 1200);
+        return;
+      }
+      if (detailRunning){
+        setDetailPowerStopping('Останавливается…');
+        setDetailStatus(true, 'Останавливается…');
+        detailTimer = setTimeout(function(){
+          detailTimer = null;
+          detailRunning = false;
+          setDetailPowerIdle(false);
+          detailPowerBtn.classList.remove('is-starting');
+          setDetailStatus(false);
+          showToast('Приложение остановлено');
+        }, 1400);
+        return;
+      }
+      detailStarting = true;
+      detailRunning = false;
+      setDetailPowerStarting();
+      setDetailStatus(false, 'Запускается…');
+      detailTimer = setTimeout(function(){
+        detailTimer = null;
+        if (!detailStarting) return;
+        detailStarting = false;
+        detailRunning = true;
+        setDetailPowerIdle(true);
+        detailPowerBtn.classList.remove('is-starting');
+        setDetailStatus(true);
+        showToast('Приложение запущено');
       }, 1400);
     });
   }
@@ -6593,8 +6819,10 @@ CMD ["python3", "app.py"]</textarea>
       if (!clearDataBusy) return;
       setClearDataBusyView(false);
       hideDetailClearError();
+      clearDetailTimer(); detailStarting = false;
       detailRunning = false;
       if (typeof setDetailPowerIdle === 'function') setDetailPowerIdle(false);
+      if (detailPowerBtn) detailPowerBtn.classList.remove('is-starting');
       if (typeof setDetailStatus === 'function') setDetailStatus(false);
       showToast('Данные очищены');
     }, 1500);
@@ -6608,20 +6836,27 @@ CMD ["python3", "app.py"]</textarea>
       var st = ch.getAttribute('data-detail-state');
       var pv = document.getElementById('detailPortVal');
       if (st === 'clear-error'){
+        clearDetailTimer(); detailStarting = false;
         detailRunning = true;
         setDetailPowerIdle(true);
+        detailPowerBtn.classList.remove('is-starting');
         setDetailStatus(true);
         showDetailClearError('Дождитесь остановки приложения и повторите.');
         if (pv){ pv.textContent = '8081 · свободен'; pv.style.color = ''; }
         return;
       }
       hideDetailClearError();
+      clearDetailTimer();
       if (st === 'starting'){
-        detailRunning = true;
-        setDetailPowerBusy('Запускается…');
+        detailStarting = true;
+        detailRunning = false;
+        setDetailPowerStarting();
+        setDetailStatus(false, 'Запускается…');
       } else {
+        detailStarting = false;
         detailRunning = true;
         setDetailPowerIdle(true);
+        detailPowerBtn.classList.remove('is-starting');
         setDetailStatus(true);
       }
       if (pv){
@@ -7979,14 +8214,17 @@ CMD ["python3", "app.py"]</textarea>
     endMulti();
     multi.screen = screen; multi.selector = selector;
     screen.classList.add('selmode');
+    if (screen.id === 's-apps') document.querySelectorAll('[data-apps-sort]').forEach(function(b){ b.disabled = true; });
     if (item) item.classList.add('sel');
     multiBar.style.display = 'flex';
     multiSync();
   }
   function endMulti(){
+    var wasApps = multi.screen && multi.screen.id === 's-apps';
     if (multi.screen) multi.screen.classList.remove('selmode');
     multi.screen = null; multi.selector = null;
     multiBar.style.display = 'none';
+    if (wasApps) document.querySelectorAll('[data-apps-sort]').forEach(function(b){ b.disabled = false; });
   }
   multiBar.addEventListener('click', function(e){
     if (e.target.closest('#mbCancel')){ endMulti(); return; }
@@ -8544,6 +8782,122 @@ CMD ["python3", "app.py"]</textarea>
     suppressLibCardClickUntil = Date.now() + 400;
   });
 
+  var APPS_SORT_LABELS = { name: 'По имени', opened: 'По дате открытия', added: 'По дате добавления' };
+  var appsSortMode = 'name';
+  try { var storedAppsSort = localStorage.getItem('stead.apps.sort'); if (storedAppsSort === 'name' || storedAppsSort === 'opened' || storedAppsSort === 'added') appsSortMode = storedAppsSort; } catch(err){}
+  var APP_OPENED = {
+    'Домашнее облако': '2026-12-22T10:00:00',
+    'Веб-сервер': '2026-12-23T14:25:00',
+    'Терминал': '2026-12-23T15:55:00',
+    'Графики': '2026-12-21T11:15:00',
+    'Вики': '2026-12-19T09:30:00',
+    'Блог': '2026-12-22T16:00:00',
+    'Архив': '2026-12-18T12:00:00',
+    'it-tools': '2026-12-23T15:40:00',
+    'Медиа': '2026-12-20T16:40:00',
+    'Умный дом': '2026-12-23T16:00:00',
+    'Кэш': '2026-12-23T15:30:00',
+    'База данных': '2026-12-18T09:00:00',
+    'Хаб': '2026-12-23T14:00:00',
+    'Панель': '2026-12-22T08:00:00',
+    'База': '2026-12-20T08:00:00',
+    'Правила': '2026-12-19T08:00:00',
+    'Кино': '2026-12-23T12:00:00',
+    'Фото': '2026-12-19T12:00:00',
+    'Музыка': '2026-12-20T12:00:00',
+    'Плеер': '2026-12-18T12:00:00'
+  };
+  var APP_ADDED = {};
+  var appsMetaReady = false;
+  function appCellName(cell){
+    if (!cell) return '';
+    var cap = cell.querySelector('.bcap');
+    if (cap) return cap.textContent.trim();
+    var grp = cell.querySelector('.block.grp[data-group]');
+    return grp ? (grp.getAttribute('data-group') || '') : '';
+  }
+  function ensureAppsMeta(){
+    if (appsMetaReady) return;
+    appsMetaReady = true;
+    var idx = 0;
+    var base = Date.UTC(2026, 11, 1, 9, 0, 0);
+    function addName(n){
+      if (!n || APP_ADDED[n]) return;
+      APP_ADDED[n] = new Date(base + idx * 86400000).toISOString();
+      idx++;
+    }
+    document.querySelectorAll('#s-apps .bgrid > .bcell').forEach(function(c){ addName(appCellName(c)); });
+    if (typeof GROUPS !== 'undefined'){
+      Object.keys(GROUPS).forEach(function(g){ (GROUPS[g].apps || []).forEach(function(a){ addName(a.name); }); });
+    }
+  }
+  function compareAppNames(aName, bName){
+    if (appsSortMode === 'name') return aName.localeCompare(bName, 'ru');
+    ensureAppsMeta();
+    var aT, bT;
+    if (appsSortMode === 'opened'){
+      aT = APP_OPENED[aName] || APP_ADDED[aName] || '';
+      bT = APP_OPENED[bName] || APP_ADDED[bName] || '';
+    } else {
+      aT = APP_ADDED[aName] || '';
+      bT = APP_ADDED[bName] || '';
+    }
+    if (aT !== bT) return bT.localeCompare(aT);
+    return aName.localeCompare(bName, 'ru');
+  }
+  function applyAppsSort(mode, silent){
+    appsSortMode = mode || appsSortMode || 'name';
+    if (!APPS_SORT_LABELS[appsSortMode]) appsSortMode = 'name';
+    ensureAppsMeta();
+    document.querySelectorAll('#s-apps .bgrid').forEach(function(grid){
+      var cells = Array.prototype.slice.call(grid.querySelectorAll(':scope > .bcell:not(.addcell)'));
+      cells.sort(function(a, b){ return compareAppNames(appCellName(a), appCellName(b)); });
+      cells.forEach(function(c){ grid.appendChild(c); });
+    });
+    if (typeof GROUPS !== 'undefined'){
+      Object.keys(GROUPS).forEach(function(gname){
+        if (GROUPS[gname] && GROUPS[gname].apps){
+          GROUPS[gname].apps.sort(function(a, b){ return compareAppNames(a.name, b.name); });
+        }
+      });
+    }
+    var gscr = document.getElementById('s-group');
+    if (gscr && gscr.getAttribute('data-current-group') && typeof fillGroup === 'function'){
+      var gcur = gscr.getAttribute('data-current-group');
+      if (GROUPS && GROUPS[gcur]) fillGroup(gcur);
+    }
+    var qinp = document.getElementById('qinput');
+    if (qinp && typeof filterApps === 'function') filterApps(qinp.value);
+    if (!silent) showToast('Сортировка: ' + APPS_SORT_LABELS[appsSortMode]);
+  }
+  function openAppsSortMenu(btn){
+    if (!btn || btn.disabled) return;
+    var order = ['name', 'opened', 'added'];
+    var items = order.map(function(k){
+      var sel = k === appsSortMode;
+      return '<button data-act="apps-sort" data-sort="' + k + '">' + APPS_SORT_LABELS[k] + (sel ? '<svg class="ic"><use href="#i-check"/></svg>' : '<span style="width:19px;flex:none"></span>') + '</button>';
+    }).join('');
+    showMenuAt(btn.getBoundingClientRect(), '<div class="qhead">Сортировка</div>' + items, 232);
+  }
+  document.querySelectorAll('[data-apps-sort]').forEach(function(btn){
+    btn.addEventListener('click', function(e){
+      e.preventDefault(); e.stopPropagation();
+      openAppsSortMenu(btn);
+    });
+  });
+  document.addEventListener('click', function(e){
+    var cell = e.target.closest && e.target.closest('#s-apps .bcell');
+    if (!cell) return;
+    var name = appCellName(cell);
+    if (!name) return;
+    var trig = e.target.closest('[data-goto="detail"], [data-goto="browser"], [data-goto="shellapp"], [data-goto="group"], .blk-btn.pw-off');
+    if (!trig) return;
+    APP_OPENED[name] = new Date().toISOString();
+    if (appsSortMode === 'opened' && trig.getAttribute('data-goto')){
+      setTimeout(function(){ applyAppsSort('opened', true); }, 0);
+    }
+  });
+  applyAppsSort(appsSortMode, true);
   var libSortBtn = document.getElementById('libSortBtn');
   if (libSortBtn) libSortBtn.addEventListener('click', function(e){
     e.stopPropagation();
