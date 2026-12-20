@@ -69,6 +69,7 @@ struct VolumesScreen: View {
     @State private var actionError: String?
     @State private var pendingDelete: DockerVolume?
     @State private var searchQuery = ""
+    @State private var deviceFreeCaptionText: String?
 
     private let columns = [
         GridItem(.adaptive(minimum: 70, maximum: 86), spacing: 12, alignment: .top)
@@ -78,6 +79,16 @@ struct VolumesScreen: View {
         controller.volumes.sorted { lhs, rhs in
             controller.volumeDisplayName(for: lhs).localizedCaseInsensitiveCompare(controller.volumeDisplayName(for: rhs)) == .orderedAscending
         }
+    }
+
+    /// Опрашиваем список, только пока экран реально виден: корневая вкладка
+    /// «Тома» (стек пуст) или push-экран `.volumes` поверх стека. Когда поверх
+    /// открыты файлы тома или вкладка неактивна, опрос останавливается.
+    private var pollActive: Bool {
+        guard isActive else { return false }
+        guard let last = path.last else { return true }
+        if case .volumes = last { return true }
+        return false
     }
 
     private var filteredVolumes: [DockerVolume] {
@@ -93,7 +104,7 @@ struct VolumesScreen: View {
                 SearchField(placeholder: "Поиск по томам", text: $searchQuery)
                     .padding(.top, 10)
                 if showDeviceFree {
-                    Text(deviceFreeCaption)
+                    Text(deviceFreeCaptionText ?? loc("Тома данных ваших приложений"))
                         .font(SteadFont.caption)
                         .foregroundStyle(SteadColors.label2)
                         .padding(.top, 8)
@@ -148,8 +159,9 @@ struct VolumesScreen: View {
         .safeAreaPadding(.top, 8)
         .steadScreenBackground()
         .steadHideTopEdgeEffect()
-        .task(id: isActive) {
-            guard isActive else { return }
+        .task(id: pollActive) {
+            guard pollActive else { return }
+            if showDeviceFree { deviceFreeCaptionText = deviceFreeCaption }
             await controller.loadVolumes()
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
@@ -1128,10 +1140,12 @@ struct VolumeFilesScreen: View {
         if !silent { loadError = nil }
         do {
             let result = try await controller.listVolumeFiles(volume: volume, path: currentPath)
-            listing = result
+            if listing != result { listing = result }
             let existing = Set(result.entries.map(\.path))
-            selectedPaths = selectedPaths.intersection(existing)
-            loadError = nil
+            if !selectedPaths.isSubset(of: existing) {
+                selectedPaths = selectedPaths.intersection(existing)
+            }
+            if loadError != nil { loadError = nil }
         } catch {
             if !silent {
                 listing = nil

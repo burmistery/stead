@@ -1096,7 +1096,10 @@ final class EngineController: ObservableObject {
     @Published var volumes: [DockerVolume] = []
     @Published var volumesKnown = false
     @Published var volumesLoading = false
+    private var volumesInFlight = false
+    private var volumesLoadStarted = false
     private var volumesReloadPending = false
+    private var lastVolumeListError: String?
     @Published var volumesError: String?
     /// Готовность запущенных контейнеров (порт/healthcheck), ключ — `ContainerRow.id`.
     @Published private(set) var containerReadinessByRowID: [String: ContainerReadiness] = [:]
@@ -1676,7 +1679,7 @@ final class EngineController: ObservableObject {
 
     /// Перечитать список томов (асинхронно, для `.task`/`.refreshable` экрана).
     func refreshVolumes() {
-        if volumesLoading {
+        if volumesInFlight {
             volumesReloadPending = true
             return
         }
@@ -1685,11 +1688,21 @@ final class EngineController: ObservableObject {
 
     /// Загрузить список томов и обновить published-состояние. При выключенном
     /// Docker список читается прямо из `data.img` силами iPhone.
+    ///
+    /// Фоновый опрос (раз в 2,5 с) не должен ничего публиковать, если список
+    /// не изменился: иначе SwiftUI перерисовывает экран томов и все
+    /// подписанные на контроллер вкладки каждые несколько секунд, и плитки
+    /// заметно мигают. `volumesLoading` поднимается только для самой первой
+    /// загрузки (когда показать «Читаю тома…»).
     func loadVolumes() async {
-        guard !volumesLoading else { return }
-        volumesLoading = true
+        guard !volumesInFlight else { return }
+        volumesInFlight = true
+        let showInitialLoading = !volumesLoadStarted && volumes.isEmpty
+        volumesLoadStarted = true
+        if showInitialLoading && !volumesLoading { volumesLoading = true }
         defer {
-            volumesLoading = false
+            volumesInFlight = false
+            if volumesLoading { volumesLoading = false }
             if volumesReloadPending {
                 volumesReloadPending = false
                 refreshVolumes()
@@ -1698,18 +1711,17 @@ final class EngineController: ObservableObject {
         if dockerVolumeReady {
             do {
                 let loaded = try await dockerClient.listVolumes()
-                volumes = loaded
-                Self.rememberVolumeLabels(from: loaded)
-                volumesKnown = true
-                volumesError = nil
+                applyLoadedVolumes(loaded)
             } catch {
-                volumesError = Self.volumeErrorMessage(error)
-                log.warn("тома", "список томов недоступен: \(volumesError ?? "")")
+                applyVolumesError(Self.volumeErrorMessage(error), prefix: "список томов недоступен")
             }
             return
         }
         guard localVolumeDiskAvailable else {
-            volumesError = "Ядро запускается — управление томами станет доступно после запуска"
+            applyVolumesError(
+                "Ядро запускается — управление томами станет доступно после запуска",
+                prefix: nil
+            )
             return
         }
         do {
@@ -1717,13 +1729,26 @@ final class EngineController: ObservableObject {
             let loaded = try await offlineVolumeWork { store in
                 try store.listVolumes(refCounts: refCounts)
             }
-            volumes = loaded
-            Self.rememberVolumeLabels(from: loaded)
-            volumesKnown = true
-            volumesError = nil
+            applyLoadedVolumes(loaded)
         } catch {
-            volumesError = Self.volumeErrorMessage(error)
-            log.warn("тома", "список томов на диске iPhone недоступен: \(volumesError ?? "")")
+            applyVolumesError(Self.volumeErrorMessage(error), prefix: "список томов на диске iPhone недоступен")
+        }
+    }
+
+    private func applyLoadedVolumes(_ loaded: [DockerVolume]) {
+        Self.rememberVolumeLabels(from: loaded)
+        if volumes != loaded { volumes = loaded }
+        if !volumesKnown { volumesKnown = true }
+        if volumesError != nil { volumesError = nil }
+        lastVolumeListError = nil
+    }
+
+    private func applyVolumesError(_ message: String, prefix: String?) {
+        if volumesError != message { volumesError = message }
+        guard let prefix else { return }
+        if lastVolumeListError != message {
+            lastVolumeListError = message
+            log.warn("тома", "\(prefix): \(message)")
         }
     }
 
