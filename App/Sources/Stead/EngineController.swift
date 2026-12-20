@@ -643,6 +643,133 @@ enum EngineRunner {
         return nil
     }
 
+    /// Пересоздать ранний golden в уже работающем QEMU, не поднимая второй
+    /// `qemu_init` (он в одном процессе на iOS падает на статике QEMU:
+    /// `qemu_clock_init`, `drive_config_groups`). Гость штатно останавливается,
+    /// старый внутренний снимок удаляется, машина перезагружается
+    /// `system_reset` до раннего шлагбаума, снимается новый golden и ВМ
+    /// замораживается на паузе.
+    static func recreateGolden(
+        instance: OpaquePointer,
+        paths: SteadPaths,
+        store: GoldenSnapshotStore,
+        identity: String,
+        log: EngineLog,
+        plan: ResourcePlan,
+        guestWasRunning: Bool,
+        dataDiskTargetBytes: UInt64? = nil,
+        clock: ActiveTimeClock,
+        report: @escaping @Sendable (EngineStatus) async -> Void
+    ) async -> EngineRunResult {
+        var status = EngineStatus(phase: .preparing, detail: "пересоздаю золотой снимок")
+        await report(status)
+
+        func failed(_ reason: String) async -> EngineRunResult {
+            status.fail(reason)
+            log.error("engine", "отказ: \(reason)")
+            await report(status)
+            return EngineRunResult(status: status, readySeconds: nil)
+        }
+
+        guard QEMU.isAlive(instance) else {
+            return await failed("движок QEMU завершился — перезапустите приложение")
+        }
+        if guestWasRunning {
+            log.info("golden", "пересоздаю золотой снимок: штатно останавливаю гостя")
+            if let error = await suspendGuest(instance: instance, log: log) {
+                return await failed(error)
+            }
+        } else {
+            log.debug("qmp", "pause, flushDisk root/data/images (пересоздание golden)")
+            guard QEMU.pause(instance) == 0 else {
+                return await failed("пауза перед пересозданием: \(QEMU.lastError)")
+            }
+            _ = QEMU.flushDisk(instance, id: "root")
+            _ = QEMU.flushDataDisk(instance)
+            _ = QEMU.flushImagesDisk(instance)
+        }
+
+        if let targetBytes = dataDiskTargetBytes {
+            do {
+                let newBytes = try StateDisk.resize(paths.dataDisk, toBytes: targetBytes)
+                log.info(
+                    "диск",
+                    "data.img расширен: \(newBytes / (1024 * 1024)) МБ"
+                )
+                if QEMU.blockResize(instance, device: "data", bytes: Int64(newBytes)) != 0 {
+                    return await failed("QEMU не принял новый размер data.img: \(QEMU.lastError)")
+                }
+            } catch {
+                return await failed("расширение data.img: \(error)")
+            }
+        }
+
+        log.debug("qmp", "snapshot-delete tag=golden")
+        if QEMU.snapshotDelete(instance, tag: "golden") != 0 {
+            return await failed("удаление старого снимка golden: \(QEMU.lastError)")
+        }
+        log.debug("qmp", "system_reset (пересоздание golden)")
+        if QEMU.reset(instance) != 0 {
+            return await failed("сброс машины: \(QEMU.lastError)")
+        }
+        // После system_reset из паузы машина стоит в prelaunch — запускаем
+        // гостя. Если он уже пошёл сам, ошибка cont не отменяет пересоздание.
+        if QEMU.resume(instance) != 0 {
+            log.debug("qmp", "cont после system_reset: \(QEMU.lastError)")
+        }
+
+        status.phase = .booting
+        status.detail = "загружаю гостя для нового золотого снимка"
+        await report(status)
+        switch await waitForEarlyHandoff(
+            instance: instance,
+            timeout: coldTimeout,
+            log: log,
+            console: paths.consoleLog,
+            clock: clock
+        ) {
+        case .failed(let reason):
+            return await failed(reason)
+        case .ready:
+            break
+        }
+
+        status.phase = .savingGolden
+        status.detail = "готовлю новый золотой снимок"
+        await report(status)
+        let base = EngineStatus(
+            phase: .savingGolden,
+            detail: "",
+            dockerPort: status.dockerPort
+        )
+        if let error = await captureEarlyGolden(
+            instance: instance,
+            paths: paths,
+            store: store,
+            identity: identity,
+            log: log,
+            plan: plan,
+            progress: { stage in
+                var next = base
+                next.detail = "готовлю новый золотой снимок: \(stage)"
+                await report(next)
+            }
+        ) {
+            return await failed(error)
+        }
+        if let freezeError = await freezeEarlyGuest(instance: instance, log: log) {
+            return await failed(freezeError)
+        }
+
+        var idle = EngineStatus()
+        idle.phase = .idle
+        idle.source = nil
+        idle.detail = "золотой снимок пересоздан — нажмите «Включить ВМ»"
+        await report(idle)
+        log.info("golden", "золотой снапшот пересоздан в текущем движке; ВМ выключена")
+        return EngineRunResult(status: idle, readySeconds: nil)
+    }
+
     /// Штатно выключить гостя: остановить контейнеры, синхронизировать диски,
     /// поставить машину на паузу и сбросить кэши. Процесс QEMU не
     /// завершается: второй `qemu_init` в том же процессе на iOS невозможен,
@@ -8504,14 +8631,22 @@ extension EngineController {
         }
     }
 
-    /// Пересоздать золотой снимок: остановить ВМ, удалить golden и заново
-    /// пройти холодную загрузку (новый снимок снимется автоматически).
+    /// Пересоздать золотой снимок: в живом QEMU — перезагрузкой гостя через
+    /// `system_reset` без второго `qemu_init` (иначе движок падает на статике
+    /// QEMU); если QEMU в этом процессе ещё не поднимался — обычный холодный
+    /// запуск.
     @discardableResult
     func recreateGoldenSnapshot() async -> String? {
         guard !busy, !operationBusy, !engineResetActive else {
             return "Дождитесь завершения текущей операции"
         }
-        guard templates != nil else { return "В сборке нет гостевых файлов" }
+        guard let templates else { return "В сборке нет гостевых файлов" }
+        if let instance = handle.current {
+            guard QEMU.isAlive(instance) else {
+                return "движок QEMU завершился — перезапустите приложение"
+            }
+            return await recreateGoldenInCurrentEngine(instance: instance, templates: templates)
+        }
         engineResetActive = true
         defer { engineResetActive = false }
         if let error = stopEngineForReset() {
@@ -8526,6 +8661,81 @@ extension EngineController {
         }
         if status.phase != .ready {
             return "Не дождался готовности движка после сброса"
+        }
+        return nil
+    }
+
+    /// Пересоздание golden в уже работающем QEMU: без остановки движка и без
+    /// второго `qemu_init`. Гость останавливается, снимок переснимается на
+    /// раннем шлагбауме после `system_reset`, ВМ остаётся на паузе.
+    private func recreateGoldenInCurrentEngine(
+        instance: OpaquePointer,
+        templates: GuestTemplates,
+        dataDiskTargetBytes: UInt64? = nil,
+        failureLabel: String = "Золотой снимок не пересоздан"
+    ) async -> String? {
+        guard !busy, !operationBusy, !engineResetActive else {
+            return "Дождитесь завершения текущей операции"
+        }
+        engineResetActive = true
+        defer { engineResetActive = false }
+        monitorTask?.cancel()
+        monitorTask = nil
+        invalidateDockerRefresh()
+        let guestWasRunning = status.isReady
+        busy = true
+        readySeconds = nil
+        dockerImages = []
+        dockerImagesKnown = false
+        dockerContainers = []
+        dockerContainersKnown = false
+        operationError = nil
+        operationStage = ""
+        pullProgress = nil
+        forwardedPorts = []
+        forwardedBindAddresses = [:]
+        warnedForwardPorts.removeAll()
+        lastLoggedImagesSignature = nil
+        lastLoggedContainersSignature = nil
+        clearAllStartTracking()
+        markRunningContainersStoppedLocally()
+        let log = self.log
+        let paths = self.paths
+        let store = self.store
+        let plan = self.resources
+        let identity = assets.guestIdentity(templates: templates)
+        let clock = self.clock
+        clock.reset()
+        log.info("golden", "пересоздаю золотой снимок в текущем движке (system_reset, без нового qemu_init)")
+        nonisolated(unsafe) let engine = instance
+        let result = await Task.detached(priority: .userInitiated) { [weak self] in
+            let report: @Sendable (EngineStatus) async -> Void = { status in
+                await MainActor.run { self?.status = status }
+            }
+            return await EngineRunner.recreateGolden(
+                instance: engine,
+                paths: paths,
+                store: store,
+                identity: identity,
+                log: log,
+                plan: plan,
+                guestWasRunning: guestWasRunning,
+                dataDiskTargetBytes: dataDiskTargetBytes,
+                clock: clock,
+                report: report
+            )
+        }.value
+        busy = false
+        endBackgroundTaskIfNeeded()
+        status = result.status
+        readySeconds = result.readySeconds
+        refreshLog()
+        loadLocalState()
+        if status.phase == .failed {
+            return "\(failureLabel): \(status.detail)"
+        }
+        if status.phase != .idle {
+            return "\(failureLabel): не дождался готовности движка"
         }
         return nil
     }
@@ -8547,11 +8757,37 @@ extension EngineController {
         guard gigabytes > 0, gigabytes <= 4096 else {
             return "Недопустимый размер диска: \(gigabytes) ГБ"
         }
-        guard templates != nil else { return "В сборке нет гостевых файлов" }
+        guard let templates else { return "В сборке нет гостевых файлов" }
         let target = UInt64(gigabytes) * 1024 * 1024 * 1024
         let current = GuestAssets.fileSize(paths.dataDisk)
         guard UInt64(max(0, current)) < target else {
             return "Диск данных уже не меньше \(gigabytes) ГБ"
+        }
+        let oldMB = current / (1024 * 1024)
+        if let instance = handle.current {
+            guard QEMU.isAlive(instance) else {
+                return "движок QEMU завершился — перезапустите приложение"
+            }
+            dataDiskResizeActive = true
+            dataDiskResizeError = nil
+            defer { dataDiskResizeActive = false }
+            log.info("диск", "расширяю data.img: \(oldMB) МБ → \(target / (1024 * 1024)) МБ без перезапуска движка")
+            if let error = await recreateGoldenInCurrentEngine(
+                instance: instance,
+                templates: templates,
+                dataDiskTargetBytes: target,
+                failureLabel: "Не удалось расширить data.img"
+            ) {
+                dataDiskResizeError = error
+                return error
+            }
+            let newBytes = GuestAssets.fileSize(paths.dataDisk)
+            dataDiskSizeBytes = Int64(newBytes)
+            log.info(
+                "диск",
+                "data.img расширен: \(oldMB) МБ → \(newBytes / (1024 * 1024)) МБ; золотой снимок пересоздан, ФС расширится при запуске ВМ"
+            )
+            return nil
         }
         dataDiskResizeActive = true
         dataDiskResizeError = nil
@@ -8560,7 +8796,6 @@ extension EngineController {
             dataDiskResizeError = error
             return error
         }
-        let oldMB = current / (1024 * 1024)
         do {
             let newBytes = try StateDisk.resize(paths.dataDisk, toBytes: target)
             dataDiskSizeBytes = Int64(newBytes)
@@ -8579,17 +8814,6 @@ extension EngineController {
             let message = "Диск расширен, но ВМ не запустилась: \(status.detail)"
             dataDiskResizeError = message
             return message
-        }
-        if status.isReady {
-            do {
-                let resized = try await dockerClient.resizeGuestDataDisk()
-                if resized.fsBytes > 0 {
-                    dataDiskSizeBytes = resized.fsBytes
-                }
-                log.info("диск", "гость расширил ФС: \(resized.fsBytes / (1024 * 1024)) МБ (\(resized.device))")
-            } catch {
-                log.warn("диск", "гость не ответил resize2fs: \(error)")
-            }
         }
         return nil
     }
