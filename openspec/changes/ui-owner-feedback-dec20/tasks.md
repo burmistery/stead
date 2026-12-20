@@ -71,7 +71,7 @@
 - [x] `designer`: режим выбора нескольких образов в «Библиотеке», редактируемое поле тега и создание с любым тегом в макете/`ui-concept.md`
 - [x] `dev`: стабильная/быстрая загрузка тегов Envoy/Cilium (таймаут 3 с + один повтор при 429, `name=latest`/`name=stable` для шумных больших репозиториев, фильтр артефактов и шума в модели, порядок `latest`/`stable`/версии, кэш), тесты `DockerHubImageTagsStabilityTests` (4) в `OwnerFeedbackDec20Tests.swift`
 - [x] `dev`: бэкенд пакетного удаления образов — `EngineController.removeImages(_ rows: [ImageRow]) async -> String?` (ждёт чужую операцию, один `operationBusy`, TaskGroup для Docker, один `ContainerdStore.sync` офлайн, один refresh в конце)
-- [ ] `frontend`: подключить `removeImages` в «Библиотеке» и «Хранилище» вместо последовательных `removeImage`/`waitForOperationIdle`
+- [x] `frontend`: подключить `removeImages` в «Библиотеке» и «Хранилище» вместо последовательных `removeImage`/`waitForOperationIdle`
 - [ ] Проверка на iPhone: выбрать несколько образов и удалить; в карточке Envoy/Cilium ввести существующий и несуществующий тег и нажать «Создать приложение»
 
 ## Первый запуск (снятие золотого снимка)

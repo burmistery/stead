@@ -457,12 +457,15 @@ struct StorageSheet: View {
         Task { @MainActor in
             var errors: [String] = []
             var removed = 0
-            for row in imageTargets {
-                await waitForIdle()
-                if let error = await controller.removeImage(reference: row.reference) {
-                    if !error.isEmpty { errors.append(error) }
+            if !imageTargets.isEmpty {
+                let before = Set(imageTargets.map { $0.reference.lowercased() })
+                let error = await controller.removeImages(imageTargets)
+                if let error, !error.isEmpty {
+                    errors.append(error)
+                    let remaining = Set(controller.imageRows.map { $0.reference.lowercased() })
+                    removed += before.subtracting(remaining).count
                 } else {
-                    removed += 1
+                    removed += imageTargets.count
                 }
             }
             for volume in volumeTargets {

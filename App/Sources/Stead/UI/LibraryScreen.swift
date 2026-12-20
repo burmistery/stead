@@ -82,8 +82,8 @@ struct LibraryScreen: View {
     }
 
     /// Удаление выбранных образов: строки скрываются сразу, удаление идёт
-    /// в фоне по очереди (каждый вызов ждёт завершения предыдущего), ошибки
-    /// собираются и показываются баннером; неудалённое возвращается в список.
+    /// одним пакетом на бэкенде (`removeImages`), ошибки показываются баннером;
+    /// неудалённое возвращается в список.
     private func deleteSelectedImages() {
         pendingBulkImageDelete = false
         let rows = imageSelectionCandidates.filter { selectedImageIDs.contains($0.id) }
@@ -93,27 +93,11 @@ struct LibraryScreen: View {
         exitImageSelection()
         Haptics.tap()
         Task { @MainActor in
-            var errors: [String] = []
-            for row in rows {
-                await waitForOperationIdle()
-                if let error = await controller.removeImage(reference: row.reference),
-                   !error.isEmpty {
-                    errors.append(error)
-                }
-            }
+            let error = await controller.removeImages(rows)
             hiddenImageIDs.subtract(ids)
-            if !errors.isEmpty {
-                controller.operationError = errors.joined(separator: "; ")
+            if let error, !error.isEmpty {
+                controller.operationError = error
             }
-        }
-    }
-
-    @MainActor
-    private func waitForOperationIdle() async {
-        var tries = 0
-        while controller.operationBusy && tries < 900 {
-            try? await Task.sleep(nanoseconds: 100_000_000)
-            tries += 1
         }
     }
 
