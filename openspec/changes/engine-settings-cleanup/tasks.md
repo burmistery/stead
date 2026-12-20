@@ -5,6 +5,6 @@
 - [x] SwiftUI `DiagnosticsScreen`: убрать раздел «Ядро» (перезапуск, пересоздать снимок, сбросить ядро) и подтверждения; оставить увеличение диска данных
 - [x] Строки локализации `en.lproj`: «Снимок ядра», «Состояние», «готов · %@ · %@», «создаётся…», «нет снимка», «Приложения и данные сохранятся»
 - [x] `ui-requirements.md` §1.5/§2 п.10: зафиксировать удаление перезапуска и сброса, перенос пересоздания снимка в параметры, сохранение фонового снятия снимка
-- [ ] `designer`: убрать `engine-restart`, блок «Сбросить ядро» (`resetEngineRow`), модалку `resetEngineModal` и их JS; оставить блок «Снимок ядра» с `snapRecreate`; обновить `ui-concept.md`
-- [ ] Проверка: `./scripts/ios.sh build` без предупреждений, `./scripts/test.sh --fast`, `openspec validate engine-settings-cleanup --strict --no-interactive`, `node --check` + `mockup-audit.py` для макета
+- [x] `designer`: убрать `engine-restart`, блок «Сбросить ядро» (`resetEngineRow`), модалку `resetEngineModal` и их JS; оставить блок «Снимок ядра» с `snapRecreate`; обновить `ui-concept.md` (коммит `e98f525`)
+- [x] Проверка: `./scripts/ios.sh build` без предупреждений (`Stead 0.5 (794)`), `./scripts/test.sh --fast` (167/0), `openspec validate engine-settings-cleanup --strict --no-interactive`, `node --check` + `mockup-audit.py` (ids 309, dups none, data-act unhandled none, JS_OK)
 - [ ] Проверка на iPhone: в параметрах Docker нет «Перезапустить», перезапуск через «Остановить» → «Включить ядро»; «Снимок ядра» → «Пересоздать» работает и не теряет приложения/данные; в «Обслуживании» остался только диск данных
