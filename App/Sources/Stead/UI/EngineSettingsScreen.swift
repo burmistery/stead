@@ -821,19 +821,6 @@ struct EngineSettingsScreen: View {
                     }
                     .buttonStyle(SecondaryButtonStyle())
                     .disabled(controller.status.isBusy || !controller.canToggleVM)
-
-                    Button {
-                        path.append(.engineLog)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: Glyph.doc.systemName)
-                                .font(.system(size: 13, weight: .semibold))
-                            Text("Журнал")
-                                .font(.system(size: 14, weight: .semibold))
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
                 }
                 .padding(.top, 12)
             }
