@@ -48,4 +48,6 @@
 
 - [x] `frontend`: при старте drag-превью плитки сбрасывать начавшийся свайп вкладок (ContentView), чтобы страница не застревала в частичном сдвиге
 - [x] `frontend`: после drop/удаления не ждать простоя движка для collapse групп; ошибка `GroupLanAccess` не отменяет перенос остальных приложений; после неудачного drop группа 0/1 схлопывается
-- [ ] `dev`: группы управляются локально без Docker/ядра: `createGroup`/`setContainerGroup`/`deleteGroup`/`collapseLoneGroups`/`setContainerLanAccess`, сеть в фоне, 0/1-групп не существует, нормализация старых групп — задание отправлено
+- [x] `dev`: группы управляются локально без Docker/ядра: `createGroup`/`setContainerGroup`/`deleteGroup`/`collapseLoneGroups`/`setContainerLanAccess`, сеть в фоне, 0/1-групп не существует, нормализация старых групп — сделано (`d0916bb`, `d25fbc5`)
+- [x] `frontend`: переключатель «Доступ с других устройств» в окне группы не блокируется `canLocalOperate` (работает при занятом ядре)
+- [ ] `dev`: после удаления приложения/группы `collapseLoneGroups()` всё ещё ждёт `waitForEngineIdle(timeout: 120)` перед локальной свёрткой (EngineController.swift:6887, 7163) — убрать ожидание, чтобы 0/1-группа исчезала сразу при занятом ядре/скачивании образа

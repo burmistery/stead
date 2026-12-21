@@ -307,7 +307,7 @@ struct GroupFolderView: View {
             ))
             .labelsHidden()
             .tint(SteadColors.green)
-            .disabled(selection != nil || members.isEmpty || !controller.canLocalOperate)
+            .disabled(selection != nil || members.isEmpty)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
