@@ -74,6 +74,7 @@ struct GroupFolderView: View {
         else if (2...4).contains(count % 10) && !(12...14).contains(count % 100) { noun = loc("приложения") }
         else { noun = loc("приложений") }
         if anyRunning { return "\(count) \(noun) · \(loc("работают вместе"))" }
+        if startingMembers { return "\(count) \(noun) · \(loc("запускаются…"))" }
         return "\(count) \(noun) · \(loc("остановлены"))"
     }
 

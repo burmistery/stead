@@ -268,6 +268,9 @@ struct ContainerFormScreen: View {
         if let row = editRow, controller.isImageDownloading(for: row) {
             return loc("Скачивается…")
         }
+        if let row = editRow, controller.isStartingContainer(row) {
+            return loc("Запускается…")
+        }
         return isRunning(draft)
             ? loc("Работает · изменения применятся после перезапуска")
             : loc("Остановлено")

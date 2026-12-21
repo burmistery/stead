@@ -539,8 +539,25 @@ struct AppsScreen: View {
         controller.containerRows.isEmpty && controller.containerGroups.isEmpty
     }
 
-    private var running: [AppItem] { items.filter { $0.isRunning } }
-    private var stopped: [AppItem] { items.filter { !$0.isRunning } }
+    private func isStarting(_ item: AppItem) -> Bool {
+        controller.isStartingContainer(item.row)
+    }
+
+    /// Активность группы для секций «Работают»/«Остановлены»: запускающаяся
+    /// группа сразу уходит из «Остановлены», чтобы не мелькать там во время
+    /// старта участников.
+    private func groupIsActive(_ group: LocalGroup) -> Bool {
+        if togglingGroups.contains(group.name) { return true }
+        return members(of: group).contains { $0.isRunning || isStarting($0) }
+    }
+
+    private var running: [AppItem] {
+        items.filter { $0.isRunning || isStarting($0) }
+    }
+
+    private var stopped: [AppItem] {
+        items.filter { !$0.isRunning && !isStarting($0) }
+    }
 
     private func members(of group: LocalGroup) -> [AppItem] {
         controller.containerRows.compactMap { row in
@@ -550,26 +567,26 @@ struct AppsScreen: View {
             return controller.appItem(for: row)
         }
         .sorted { lhs, rhs in
-            if lhs.isRunning != rhs.isRunning { return lhs.isRunning }
+            let lActive = lhs.isRunning || isStarting(lhs)
+            let rActive = rhs.isRunning || isStarting(rhs)
+            if lActive != rActive { return lActive }
             return compareApps(lhs, rhs)
         }
     }
 
-    /// Активные — только реально работающие приложения; «Создаётся…» и
-    /// запускающиеся остаются в «Остановлены», пока Docker не подтвердит старт.
+    /// Активные — работающие и запускающиеся (последние показывают оранжевый
+    /// индикатор и не остаются в «Остановлены» до подтверждения Docker).
     private var runningCells: [GridCell] {
         let cells = groups.compactMap { group -> GridCell? in
             let list = members(of: group)
-            guard list.contains(where: { $0.isRunning }) else { return nil }
+            guard groupIsActive(group) else { return nil }
             return .group(group, list)
         }
         return cells + running.map { GridCell.app($0) }
     }
 
     private var stoppedCells: [GridCell] {
-        let activeGroupNames = Set(groups.filter { group in
-            members(of: group).contains { $0.isRunning }
-        }.map(\.name))
+        let activeGroupNames = Set(groups.filter { groupIsActive($0) }.map(\.name))
         let cells = groups.compactMap { group -> GridCell? in
             guard !activeGroupNames.contains(group.name) else { return nil }
             return .group(group, members(of: group))

@@ -499,6 +499,7 @@
 "приложений: %lld" = "apps: %lld";
 "работает приложений: %lld" = "running apps: %lld";
 "работают вместе" = "running together";
+"запускаются…" = "starting…";
 "свободно %@" = "free %@";
 "томов: %lld" = "volumes: %lld";
 
