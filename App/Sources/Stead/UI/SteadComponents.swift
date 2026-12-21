@@ -212,7 +212,7 @@ struct StatusDot: View {
     private let state: State
     private let size: CGFloat
     private let pulse: Bool
-    @State private var breathing = false
+    @State private var dimmed = false
 
     init(state: State, size: CGFloat = 8, pulse: Bool = false) {
         self.state = state
@@ -229,24 +229,24 @@ struct StatusDot: View {
                     .strokeBorder(halo.opacity(0.15), lineWidth: 3)
                     .frame(width: size + 6, height: size + 6)
             )
-            .opacity(pulse ? (breathing ? 0.32 : 1) : 1)
-            .scaleEffect(pulse && breathing ? 0.86 : 1)
-            .onAppear { syncPulseAnimation() }
-            .onChange(of: pulse) { _, _ in syncPulseAnimation() }
-            .animation(.easeOut(duration: 0.2), value: pulse)
-    }
-
-    private func syncPulseAnimation() {
-        if pulse {
-            breathing = false
-            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
-                breathing = true
+            .opacity(pulse ? (dimmed ? 0.25 : 1) : 1)
+            .scaleEffect(pulse && dimmed ? 0.84 : 1)
+            .task(id: pulse) {
+                if !pulse {
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { dimmed = false }
+                    return
+                }
+                dimmed = false
+                while !Task.isCancelled {
+                    withAnimation(.easeInOut(duration: 0.7)) { dimmed = true }
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    if Task.isCancelled { break }
+                    withAnimation(.easeInOut(duration: 0.7)) { dimmed = false }
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                }
             }
-        } else {
-            withAnimation(.easeOut(duration: 0.2)) {
-                breathing = false
-            }
-        }
     }
 
     private var color: Color {

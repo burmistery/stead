@@ -1230,6 +1230,10 @@ final class EngineController: ObservableObject {
     private var readinessTask: Task<Void, Never>?
     private var readinessStartedAt: [String: Date] = [:]
     private var readinessLastProbe: [String: Date] = [:]
+    /// Когда порт последний раз реально ответил HTTP. Нужен, чтобы после
+    /// короткого сбоя не зажигать красный сразу: окно ожидания 60 с отсчитывается
+    /// от последнего успешного ответа, а не от старта контейнера.
+    private var readinessLastReachable: [String: Date] = [:]
     private var readinessTick = 0
     private var readinessRefreshing = false
     /// Порты, которые приложение уже пробросило с телефона в гостя через QEMU.
@@ -8169,10 +8173,57 @@ final class EngineController: ObservableObject {
     private func resetContainerReadiness(rowID: String) {
         readinessStartedAt.removeValue(forKey: rowID)
         readinessLastProbe.removeValue(forKey: rowID)
+        readinessLastReachable.removeValue(forKey: rowID)
         containerReadinessByRowID[rowID] = ContainerReadiness(
             state: .starting,
             detail: "проверяю доступность…"
         )
+    }
+
+    /// Живая проверка адреса прямо перед открытием в браузере: не даёт
+    /// открыть Safari по устаревшему «готов» (например, приложение уже
+    /// перезапустилось или сервис внутри ещё не поднялся).
+    func confirmContainerWebReachable(_ row: ContainerRow) async -> Bool {
+        guard status.isReady, handle.current != nil, !backgroundSuspended else { return false }
+        let local = localContainer(for: row)
+        let localPorts = local?.ports.compactMap(\.hostPort) ?? []
+        let containerPorts = dockerContainers.first(where: { $0.id == row.dockerID })?.ports ?? []
+        let reserved = Self.reservedHostPorts()
+        let port: Int? = {
+            if let web = localPorts.first(where: { ContainerReadinessPolicy.webPorts.contains($0) }) {
+                return web
+            }
+            if let first = localPorts.first { return first }
+            return ContainerReadinessPolicy.primaryPublishedTCPPort(ports: containerPorts, excluding: reserved)
+        }()
+        guard let port else { return false }
+        let reachable = await Task.detached(priority: .userInitiated) {
+            await HTTPPortProbe.isStablyResponding(port: port, timeout: 0.9, confirmDelay: 0.2)
+        }.value
+        guard status.isReady, handle.current != nil, !backgroundSuspended else { return false }
+        let now = Date()
+        let value: ContainerReadiness
+        if reachable {
+            readinessStartedAt[row.id] = readinessStartedAt[row.id] ?? now
+            readinessLastReachable[row.id] = now
+            value = ContainerReadiness(
+                state: .ready,
+                detail: "порт \(port) отвечает",
+                port: port,
+                checkedAt: now
+            )
+        } else {
+            value = ContainerReadiness(
+                state: .starting,
+                detail: "жду ответа на порту \(port)",
+                port: port,
+                checkedAt: now
+            )
+        }
+        if containerReadinessByRowID[row.id] != value {
+            containerReadinessByRowID[row.id] = value
+        }
+        return reachable
     }
 
     private func startReadinessMonitor() {
@@ -8205,6 +8256,7 @@ final class EngineController: ObservableObject {
     private func clearContainerReadiness() {
         readinessStartedAt.removeAll()
         readinessLastProbe.removeAll()
+        readinessLastReachable.removeAll()
         readinessTick = 0
         readinessRefreshing = false
         if !containerReadinessByRowID.isEmpty {
@@ -8256,7 +8308,7 @@ final class EngineController: ObservableObject {
                 continue
             }
             let known = containerReadinessByRowID[rowID]
-            let interval: TimeInterval = known?.isReady == true ? 5 : 1
+            let interval: TimeInterval = known?.isReady == true ? 3 : 1
             if let last = readinessLastProbe[rowID],
                now.timeIntervalSince(last) < interval {
                 if let known { next[rowID] = known }
@@ -8274,7 +8326,7 @@ final class EngineController: ObservableObject {
                 await withTaskGroup(of: (String, Bool).self) { group in
                     for target in targets {
                         group.addTask {
-                            (target.id, HTTPPortProbe.isResponding(port: target.port, timeout: 0.7))
+                            (target.id, await HTTPPortProbe.isStablyResponding(port: target.port, timeout: 0.7))
                         }
                     }
                     var out: [String: Bool] = [:]
@@ -8285,19 +8337,31 @@ final class EngineController: ObservableObject {
                 }
             }.value
             guard status.isReady, handle.current != nil, !backgroundSuspended else { return }
+            let checkedAt = Date()
             for target in targets {
                 guard var input = pendingInputs[target.id] else { continue }
-                input.primaryReachable = results[target.id] ?? false
-                input.now = Date()
+                let reachable = results[target.id] ?? false
+                input.primaryReachable = reachable
+                input.now = checkedAt
+                if reachable {
+                    readinessLastReachable[target.id] = checkedAt
+                } else if let lastSuccess = readinessLastReachable[target.id] {
+                    // Короткий сбой после готовности — не ошибка: остаёмся в
+                    // «запускается…»/зелёном мигании, окно ожидания — от
+                    // последнего успешного ответа.
+                    input.runningSince = lastSuccess
+                }
                 next[target.id] = ContainerReadinessPolicy.evaluate(input)
             }
         }
         let stale = containerReadinessByRowID.keys.filter { !active.contains($0) }
             + readinessStartedAt.keys.filter { !active.contains($0) }
             + readinessLastProbe.keys.filter { !active.contains($0) }
+            + readinessLastReachable.keys.filter { !active.contains($0) }
         for id in Set(stale) {
             readinessStartedAt.removeValue(forKey: id)
             readinessLastProbe.removeValue(forKey: id)
+            readinessLastReachable.removeValue(forKey: id)
         }
         for (id, value) in next {
             let previous = containerReadinessByRowID[id]
@@ -8916,6 +8980,10 @@ extension EngineController {
             diskUsage = try await dockerClient.diskUsage()
             diskUsageError = nil
         } catch {
+            // Опрос экрана регулярно перезапускается/отменяется при уходе с
+            // экрана — отмена URLSession это не ошибка, не показываем
+            // «NSURLErrorDomain -999 отменено» под кнопкой диска.
+            if Self.isCancellationError(error) { return }
             diskUsageError = String(describing: error)
         }
     }

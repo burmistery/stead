@@ -286,8 +286,10 @@ func appLaunchPhase(
     }
     switch readiness.state {
     case .ready: return .ready
-    case .starting: return .waiting
-    case .unhealthy, .unknown: return .failed
+    // Контейнер работает, но страница ещё не отвечает (или ответила
+    // ошибкой): индикатор мигает зелёным, пока адрес не откроется
+    // стабильно. Красный остаётся только для реальной ошибки запуска.
+    case .starting, .unhealthy, .unknown: return .waiting
     case .stopped: return .off
     }
 }
@@ -1750,11 +1752,17 @@ struct AppsScreen: View {
     }
 
     private func openBrowser(_ item: AppItem) {
+        guard controller.containerReadiness(for: item.row).isReady else { return }
         let localOnly = !controller.containerLanAccess(for: item.row)
-        guard controller.containerReadiness(for: item.row).isReady,
-              let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
-        markOpened(item.id)
-        browser = BrowserTarget(url: url)
+        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
+        Task { @MainActor in
+            // Перед открытием Safari убеждаемся, что страница отвечает прямо
+            // сейчас: иначе показывается «страница недоступна», хотя
+            // индикатор ещё должен мигать зелёным.
+            guard await controller.confirmContainerWebReachable(item.row) else { return }
+            markOpened(item.id)
+            browser = BrowserTarget(url: url)
+        }
     }
 }
 

@@ -116,9 +116,9 @@ struct AppDetailScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    if let url = browserURL(item) {
+                    if browserURL(item) != nil {
                         Button {
-                            browser = BrowserTarget(url: url)
+                            openWebBrowser(item)
                         } label: {
                             Label("Открыть в браузере", systemImage: Glyph.arrowNE.systemName)
                         }
@@ -325,9 +325,7 @@ struct AppDetailScreen: View {
 
             if item.webPort != nil, item.isRunning {
                 Button {
-                    if let url = browserURL(item) {
-                        browser = BrowserTarget(url: url)
-                    }
+                    openWebBrowser(item)
                 } label: {
                     Label("Открыть в браузере", systemImage: Glyph.arrowNE.systemName)
                 }
@@ -439,6 +437,16 @@ struct AppDetailScreen: View {
     private func browserURL(_ item: AppItem) -> URL? {
         let localOnly = !controller.containerLanAccess(for: item.row)
         return item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly, scheme: item.webScheme.rawValue)
+    }
+
+    /// Открыть Safari только после живой проверки ответа страницы.
+    private func openWebBrowser(_ item: AppItem) {
+        guard controller.containerReadiness(for: item.row).isReady,
+              let url = browserURL(item) else { return }
+        Task { @MainActor in
+            guard await controller.confirmContainerWebReachable(item.row) else { return }
+            browser = BrowserTarget(url: url)
+        }
     }
 
     private func addressText(_ item: AppItem) -> String? {

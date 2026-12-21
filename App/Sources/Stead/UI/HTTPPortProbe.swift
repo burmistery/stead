@@ -6,10 +6,14 @@ import Glibc
 #endif
 
 /// Проверка, что по адресу уже отвечает именно HTTP-служба приложения, а не
-/// просто открыт TCP-порт. QEMU hostfwd принимает соединение сразу после
-/// старта контейнера, до того как сервис внутри успевает подняться, поэтому
-/// TCP-проба давала ложную «готовность» и зелёный индикатор горел, хотя
-/// страница в браузере ещё недоступна.
+/// просто открыт TCP-порт или что-то ещё. QEMU hostfwd принимает соединение
+/// сразу после старта контейнера, а гостевой прокси отвечает на TCP раньше,
+/// чем сервис внутри успевает подняться, поэтому одной TCP-пробы мало.
+///
+/// Успехом считается только корректная строка ответа `HTTP/1.x NNN` со
+/// статусом меньше 500: если сервер прислал TLS-предупреждение, мусор или
+/// 502/503 (приложение ещё не готово), страница в браузере не откроется —
+/// значит индикатор должен продолжать мигать зелёным, а не гореть.
 enum HTTPPortProbe {
     static func isResponding(
         host: String = "127.0.0.1",
@@ -51,25 +55,48 @@ enum HTTPPortProbe {
                         isConnected = opt == 0 && soError == 0
                     }
                 }
-                if isConnected && sendRequest(fd: fd, deadline: deadline) {
-                    if waitFor(fd: fd, event: Int16(POLLIN), deadline: deadline) {
-                        var byte: UInt8 = 0
-                        let received = recv(fd, &byte, 1, 0)
-                        if received > 0 {
-                            close(fd)
-                            return true
-                        }
-                    }
+                if isConnected && sendRequest(fd: fd, host: host, port: port, deadline: deadline) {
+                    let response = readStatusLine(fd: fd, deadline: deadline)
+                    close(fd)
+                    if isUsableHTTPStatusLine(response) { return true }
+                } else {
+                    close(fd)
                 }
-                close(fd)
             }
             cursor = info.pointee.ai_next
         }
         return false
     }
 
-    private static func sendRequest(fd: Int32, deadline: Date) -> Bool {
-        let payload = Array("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".utf8)
+    /// Повторная проверка с паузой: первый кадр сервер может отдать ещё в
+    /// процессе инициализации; сплошной зелёный — только когда страница
+    /// отвечает стабильно.
+    static func isStablyResponding(
+        host: String = "127.0.0.1",
+        port: Int,
+        timeout: TimeInterval = 0.7,
+        confirmDelay: TimeInterval = 0.25
+    ) async -> Bool {
+        guard isResponding(host: host, port: port, timeout: timeout) else { return false }
+        try? await Task.sleep(nanoseconds: UInt64(confirmDelay * 1_000_000_000))
+        if Task.isCancelled { return false }
+        return isResponding(host: host, port: port, timeout: timeout)
+    }
+
+    /// Строка статуса ответа целиком должна начинаться с `HTTP/1.` или `HTTP/2`.
+    static func isUsableHTTPStatusLine(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("HTTP/1.") || trimmed.hasPrefix("HTTP/2") else { return false }
+        let parts = trimmed.split(separator: " ", maxSplits: 2)
+        guard parts.count >= 2, let code = Int(parts[1]), code >= 100, code < 500 else {
+            return false
+        }
+        return true
+    }
+
+    private static func sendRequest(fd: Int32, host: String, port: Int, deadline: Date) -> Bool {
+        let hostHeader = port == 80 ? host : "\(host):\(port)"
+        let payload = Array("GET / HTTP/1.1\r\nHost: \(hostHeader)\r\nAccept: */*\r\nConnection: close\r\n\r\n".utf8)
         var offset = 0
         while offset < payload.count {
             let sent: Int = payload.withUnsafeBytes { raw in
@@ -88,6 +115,29 @@ enum HTTPPortProbe {
             return false
         }
         return true
+    }
+
+    private static func readStatusLine(fd: Int32, deadline: Date) -> String {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(160)
+        while bytes.count < 160 && Date() < deadline {
+            let remaining = deadline.timeIntervalSinceNow
+            if remaining <= 0 { break }
+            guard waitFor(fd: fd, event: Int16(POLLIN), deadline: min(deadline, Date().addingTimeInterval(0.25))) else {
+                break
+            }
+            var chunk = [UInt8](repeating: 0, count: 64)
+            let received = recv(fd, &chunk, chunk.count, 0)
+            if received > 0 {
+                bytes.append(contentsOf: chunk[0..<received])
+                if bytes.contains(UInt8(ascii: "\n")) { break }
+                continue
+            }
+            if received < 0 && errno == EINTR { continue }
+            break
+        }
+        let lineBytes = bytes.prefix { $0 != UInt8(ascii: "\r") && $0 != UInt8(ascii: "\n") }
+        return String(bytes: lineBytes, encoding: .ascii) ?? ""
     }
 
     private static func waitFor(fd: Int32, event: Int16, deadline: Date) -> Bool {

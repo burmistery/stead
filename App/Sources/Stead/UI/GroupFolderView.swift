@@ -374,9 +374,7 @@ struct GroupFolderView: View {
                     onOpenDetail: { onOpenDetail(item.id) },
                     onToggle: {},
                     onOpenBrowser: {
-                        let localOnly = !controller.containerLanAccess(for: item.row)
-                        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
-                        browser = BrowserTarget(url: url)
+                        openWebBrowser(item)
                     },
                     groupMode: true
                 )
@@ -413,16 +411,26 @@ struct GroupFolderView: View {
 
     /// Долгое нажатие на приложение внутри группы — те же пункты, что и вне
     /// группы, кроме «Запустить/Остановить» (питание группы общее).
+    private func openWebBrowser(_ item: AppItem) {
+        guard controller.containerReadiness(for: item.row).isReady else { return }
+        let localOnly = !controller.containerLanAccess(for: item.row)
+        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
+        Task { @MainActor in
+            guard await controller.confirmContainerWebReachable(item.row) else { return }
+            browser = BrowserTarget(url: url)
+        }
+    }
+
     @ViewBuilder
     private func memberMenu(_ item: AppItem) -> some View {
         if item.isRunning || controller.isStartingContainer(item.row), item.webPort != nil {
             Button {
-                let localOnly = !controller.containerLanAccess(for: item.row)
-                guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
-                browser = BrowserTarget(url: url)
+                openWebBrowser(item)
             } label: {
                 Label("Открыть в браузере", systemImage: Glyph.arrowNE.systemName)
             }
+            .disabled(!controller.containerReadiness(for: item.row).isReady
+                      || controller.isStartingContainer(item.row))
         }
         Button {
             onOpenTerminal(item.id)

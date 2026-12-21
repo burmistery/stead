@@ -139,32 +139,32 @@ struct EngineSettingsScreen: View {
     private var engineLaunchSection: some View {
         Group {
             PlainSectionLabel(text: "Запуск")
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Text("Запуск ядра")
-                        .font(SteadFont.body)
-                        .foregroundStyle(SteadColors.label)
-                    Spacer(minLength: 8)
-                    Picker("Запуск ядра", selection: Binding(
-                        get: { launchMode },
-                        set: { newValue in
-                            launchMode = newValue
-                            EngineLaunchMode.set(newValue)
-                            if newValue == .withApp,
-                               controller.status.phase == .idle,
-                               !controller.operationBusy {
-                                controller.toggleVM()
-                            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Запуск ядра")
+                    .font(SteadFont.sub)
+                    .foregroundStyle(SteadColors.label2)
+                Picker("Запуск ядра", selection: Binding(
+                    get: { launchMode },
+                    set: { newValue in
+                        launchMode = newValue
+                        EngineLaunchMode.set(newValue)
+                        if newValue == .withApp,
+                           controller.status.phase == .idle,
+                           !controller.operationBusy {
+                            controller.toggleVM()
                         }
-                    )) {
-                        Text(loc("Вместе со Stead")).tag(EngineLaunchMode.withApp)
-                        Text(loc("При запуске приложений")).tag(EngineLaunchMode.onApp)
                     }
-                    .pickerStyle(.menu)
+                )) {
+                    Text(loc("Вместе со Stead")).tag(EngineLaunchMode.withApp)
+                    Text(loc("При запуске приложений")).tag(EngineLaunchMode.onApp)
                 }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 48)
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(minHeight: 48, alignment: .leading)
             .steadCard()
         }
     }
