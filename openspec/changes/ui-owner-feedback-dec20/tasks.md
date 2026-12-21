@@ -206,6 +206,9 @@
 - [x] Индикатор готовности мигает зелёным до реального ответа страницы: `HTTPPortProbe` (HTTP-запрос на опубликованный порт вместо TCP-connect) в `EngineController.refreshContainerReadinessTick`; сплошной зелёный и кнопка «Открыть в браузере» — только после ответа HTTP (статус < 500, повторная проба `isStablyResponding`, живая проверка `confirmContainerWebReachable` перед Safari)
 - [x] Поле «Запуск ядра» в `EngineSettingsScreen` перестроено вертикально (подпись сверху, меню на всю ширину), чтобы «При запуске приложений»/«Вместе со Stead» помещались целиком
 - [x] Ошибка отмены `URLSession` (`NSURLErrorDomain -999`) в `loadDiskUsage` игнорируется — не мелькает под кнопкой «Расширить диск данных»
+- [x] Терминология платформы: захардкоженные «iPhone»/«телефон» в UI, локализации, макете и сообщениях заменены на «устройство» (iPad и другие устройства)
+- [x] Политика перезапуска: «Пока запущено» → «Пока не остановлено», help описывает фактическое поведение
+- [x] Свайп влево по строке удаления блокирует свайп страницы вкладок (`pageSwipeBlockMarker` + `PageSwipeDragLock` в `SwipeDeleteRow`)
 - [x] dev: ускорить добавление/удаление приложений из групп при запущенном ядре (быстрый путь network connect/disconnect без пересоздания контейнера; сделано `762dd21`)
 - [x] dev: все автоматические тома в формате `image-XXXXXXXX`, миграция существующих `filebrowser` / `filebrowser-edfdc939` без потери данных (`guest/agent/imagevolumes.go`; сделано `762dd21`)
 - [x] `designer`: в `docs/design/stead-ui.html` секция «Запуск» с выпадающим списком `#engineStartModeSelect` в `s-enginesettings`; в `ui-concept.md` поведение режимов и заметка о `image-XXXXXXXX` (`2703d19`)
