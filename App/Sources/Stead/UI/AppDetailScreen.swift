@@ -299,9 +299,8 @@ struct AppDetailScreen: View {
                         .font(.system(size: 21, weight: .bold))
                         .foregroundStyle(SteadColors.label)
                     HStack(spacing: 7) {
-                        let starting = isStarting(item)
                         let stoppingNow = isStoppingNow(item)
-                        let downloading = !item.isRunning && !starting && !stoppingNow && controller.isImageDownloading(for: item.row)
+                        let downloading = !item.isRunning && !stoppingNow && controller.isImageDownloading(for: item.row)
                         let readiness = controller.containerReadiness(for: item.row)
                         let phase = appLaunchPhase(
                             for: item,
@@ -319,7 +318,7 @@ struct AppDetailScreen: View {
                                 : appLaunchText(phase, readiness: readiness)))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(
-                                stoppingNow || phase == .starting ? SteadColors.orange
+                                stoppingNow || phase == .downloading || phase == .starting ? SteadColors.orange
                                     : (phase == .waiting || phase == .ready ? SteadColors.green
                                        : (phase == .failed ? SteadColors.red : SteadColors.label2))
                             )

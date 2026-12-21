@@ -183,7 +183,7 @@ struct ContainerFormScreen: View {
                 Text(AppCatalog.displayName(name: draft.name, image: draft.imageReference, labels: draft.labels))
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(SteadColors.label)
-                Text(isRunning(draft) ? loc("Работает · изменения применятся после перезапуска") : loc("Остановлено"))
+                Text(editStatusText(draft))
                     .font(SteadFont.caption)
                     .foregroundStyle(SteadColors.label2)
             }
@@ -196,6 +196,17 @@ struct ContainerFormScreen: View {
 
     private func isRunning(_ draft: LocalContainer) -> Bool {
         draft.state == .running
+    }
+
+    /// Состояние в шапке «Настроек приложения»: пока образ ещё скачивается,
+    /// не показываем «Остановлено», чтобы было понятно, что идёт загрузка.
+    private func editStatusText(_ draft: LocalContainer) -> String {
+        if let row = editRow, controller.isImageDownloading(for: row) {
+            return loc("Скачивается…")
+        }
+        return isRunning(draft)
+            ? loc("Работает · изменения применятся после перезапуска")
+            : loc("Остановлено")
     }
 
     private var formFields: some View {

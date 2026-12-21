@@ -275,6 +275,12 @@ struct SettingsScreen: View {
     /// Состояние Docker показываем индикатором (StatusDot), без слова
     /// «выключено»: при выключенном Docker подписи нет.
     private var engineSubtitle: String {
+        if controller.operationBusy,
+           controller.pullProgress != nil
+            || !controller.downloadingImageReferences.isEmpty
+            || controller.operationStage.hasPrefix("скачиваю") {
+            return loc("Скачивается…")
+        }
         switch controller.status.phase {
         case .ready:
             let active = controller.containerRows.filter { $0.isRunning }.count

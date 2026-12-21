@@ -351,7 +351,7 @@ struct LibraryScreen: View {
                         .frame(height: 0)
                         .id("libraryTop")
                     header
-                    if controller.operationBusy && !isSearchMode {
+                    if showsOperationBanner {
                         operationBanner
                     }
                     searchBar
@@ -682,6 +682,9 @@ struct LibraryScreen: View {
                     .accessibilityLabel("Сортировка")
                 }
             }
+            // Ширина панели действий не меняется при входе в выбор образов,
+            // иначе подзаголовок шапки переносится по-разному.
+            .frame(width: 136, alignment: .trailing)
         }
     }
 
@@ -715,11 +718,73 @@ struct LibraryScreen: View {
         .glassPill(radius: 22)
     }
 
+    /// Идёт ли сейчас скачивание образа и какая ссылка скачивается.
+    private var activeDownloadReference: String? {
+        let stage = controller.operationStage
+        let prefix = "скачиваю "
+        if stage.hasPrefix(prefix) {
+            let ref = String(stage.dropFirst(prefix.count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !ref.isEmpty { return ref }
+        }
+        if stage == "готовлю образ на устройстве" || stage == "отменяю скачивание" {
+            return controller.downloadingImageReferences.first
+        }
+        if controller.operationBusy, controller.pullProgress != nil,
+           let ref = controller.downloadingImageReferences.first {
+            return ref
+        }
+        return nil
+    }
+
+    private var showsOperationBanner: Bool {
+        if activeDownloadReference != nil { return true }
+        return controller.operationBusy && !isSearchMode
+    }
+
+    /// Название реестра для сообщения о скачивании: явный хост из ссылки,
+    /// иначе Docker Hub.
+    private func registryLabel(for reference: String) -> String {
+        let clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        let first = clean.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+            .first.map(String.init) ?? ""
+        let hasHost = first.contains(".") || first.contains(":") || first == "localhost"
+        guard hasHost else { return "Docker Hub" }
+        let host = first.lowercased()
+        if host == RegistryPriority.dockerHubHost.lowercased() || host == "index.docker.io" {
+            return "Docker Hub"
+        }
+        return first
+    }
+
+    private func downloadTitle(for reference: String) -> String {
+        let registry = registryLabel(for: reference)
+        var shown = reference
+        if registry != "Docker Hub" {
+            let prefix = registry + "/"
+            if shown.lowercased().hasPrefix(prefix.lowercased()) {
+                shown = String(shown.dropFirst(prefix.count))
+            }
+        }
+        return loc("Скачиваю образ %@ из %@…", shown, registry)
+    }
+
+    private var operationTitle: String {
+        if let reference = activeDownloadReference {
+            return downloadTitle(for: reference)
+        }
+        if controller.operationStage == "отменяю скачивание" {
+            return loc("Отменяю скачивание…")
+        }
+        return controller.operationStage.isEmpty ? loc("Работаю…") : controller.operationStage
+    }
+
     private var operationBanner: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let downloading = activeDownloadReference != nil
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(controller.operationStage.isEmpty ? "Работаю…" : controller.operationStage)
+                Text(operationTitle)
                     .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(SteadColors.label)
                     .lineLimit(2)
@@ -733,6 +798,10 @@ struct LibraryScreen: View {
                         .foregroundStyle(SteadColors.label2)
                         .lineLimit(2)
                 }
+            } else if downloading {
+                ProgressView()
+                    .progressViewStyle(.linear)
+                    .tint(SteadColors.blue)
             }
         }
         .padding(12)
@@ -740,7 +809,8 @@ struct LibraryScreen: View {
         .padding(.top, 10)
     }
 
-    /// Прогресс скачивания образа: полоса по доле байтов + проценты и объём.
+    /// Прогресс скачивания образа: полоса по доле байтов + проценты и объём;
+    /// пока объём ещё неизвестен, показываем полосу без значения.
     @ViewBuilder
     private func pullProgressBar(_ progress: DockerPullProgress) -> some View {
         if progress.totalBytes > 0 {
@@ -755,6 +825,10 @@ struct LibraryScreen: View {
             }
             .font(SteadFont.small)
             .foregroundStyle(SteadColors.label2)
+        } else {
+            ProgressView()
+                .progressViewStyle(.linear)
+                .tint(SteadColors.blue)
         }
     }
 

@@ -248,6 +248,7 @@ func appReadinessDot(_ readiness: ContainerReadiness) -> StatusDot.State {
 /// красный — проверка не прошла/ошибка, серый — остановлено.
 enum AppLaunchPhase: Equatable {
     case off
+    case downloading
     case starting
     case waiting
     case ready
@@ -292,8 +293,8 @@ func appLaunchPhase(
     controller: EngineController,
     downloading: Bool = false
 ) -> AppLaunchPhase {
+    if downloading && !item.isRunning { return .downloading }
     if controller.isStartingContainer(item.row) { return .starting }
-    if downloading { return .starting }
     // Ядро после самостоятельного выхода последнего контейнера может уже
     // выключиться, а кэш Docker потерять код выхода — ошибка (выхода или
     // запуска) остаётся красной по сохранённой записи, пока пользователь её
@@ -317,7 +318,7 @@ func appLaunchPhase(
 
 func appLaunchDotState(_ phase: AppLaunchPhase) -> StatusDot.State {
     switch phase {
-    case .starting: return .busy
+    case .downloading, .starting: return .busy
     case .waiting: return .ok
     case .ready: return .ok
     case .failed: return .error
@@ -326,12 +327,13 @@ func appLaunchDotState(_ phase: AppLaunchPhase) -> StatusDot.State {
 }
 
 func appLaunchPulse(_ phase: AppLaunchPhase) -> Bool {
-    phase == .starting || phase == .waiting
+    phase == .downloading || phase == .starting || phase == .waiting
 }
 
 @MainActor
 func appLaunchText(_ phase: AppLaunchPhase, readiness: ContainerReadiness) -> String {
     switch phase {
+    case .downloading: return loc("Скачивается…")
     case .starting: return loc("Запускается…")
     case .waiting: return loc("Проверяю доступность…")
     case .ready: return appReadinessText(readiness)

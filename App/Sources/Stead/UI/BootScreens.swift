@@ -675,8 +675,19 @@ struct ContainerLogsSheet: View {
 
     /// Текст журнала для показа и обмена: без ANSI, `\r`, пустых строк
     /// и хвостовых пробелов — строка лога ровно одна строка.
+    /// Пока ядро уже включено, но приложение ещё не запущено, журнала нет —
+    /// говорим о запуске приложения, а не о включении ядра.
+    private var displayedLogText: String {
+        let raw = controller.containerLogsText
+        if controller.status.isReady,
+           raw == "Приложение ещё не запущено: журнал появится после включения ядра." {
+            return "Приложение ещё не запущено: журнал появится после запуска."
+        }
+        return raw
+    }
+
     private var normalizedLogText: String {
-        let clean = TerminalScreen.cleanOutput(controller.containerLogsText)
+        let clean = TerminalScreen.cleanOutput(displayedLogText)
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
         let lines = clean
@@ -781,7 +792,7 @@ struct ContainerLogsSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(SteadColors.bg2)
                         }
-                        if controller.containerLogsLoading && controller.containerLogsText.isEmpty {
+                        if controller.containerLogsLoading && displayedLogText.isEmpty {
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
                                 Text("Читаю журнал…")
