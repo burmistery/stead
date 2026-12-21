@@ -9,8 +9,8 @@
 - [x] Строка в `App/Localization/en.lproj` («Support»)
 
 ## Бот (dev)
-- [ ] Сервис бота (Python 3 stdlib, long polling): меню, заявки владельцу, конфиг поддержки, тесты
-- [ ] Инструкция запуска (systemd/env-файл с токеном) и `support.json`-пример без реальных реквизитов
+- [x] Сервис бота (Python 3 stdlib, long polling): меню, заявки владельцу, конфиг поддержки, тесты (`bot/`, 26 офлайн-тестов)
+- [x] Инструкция запуска (systemd/env-файл с токеном) и `support.json`-пример без реальных реквизитов (`bot/README.md`, `bot/support.example.json`)
 
 ## Владелец
 - [ ] Хостинг/VPS с доступом в Telegram (на машине разработки api.telegram.org недоступен)

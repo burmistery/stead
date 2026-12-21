@@ -1,0 +1,6 @@
+# Локальные секреты и состояние бота — не коммитить.
+state.json
+support.json
+.env
+__pycache__/
+*.pyc
