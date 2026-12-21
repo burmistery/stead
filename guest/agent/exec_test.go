@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	specs "github.com/opencontainers/runtime-spec/specs-go"
 )
@@ -75,5 +76,89 @@ func TestExecInputWritesToStdinPipe(t *testing.T) {
 	}
 	if text := <-got; text != "ls\n" {
 		t.Fatalf("в stdin попало %q, ждали %q", text, "ls\n")
+	}
+}
+
+func TestTerminalExecCommandPrefersBash(t *testing.T) {
+	cases := []struct {
+		name string
+		tty  bool
+		cmd  []string
+		want []string
+	}{
+		{"пустая команда в TTY", true, nil, []string{"/bin/sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh; fi"}},
+		{"дефолтный sh в TTY", true, []string{"/bin/sh"}, []string{"/bin/sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh; fi"}},
+		{"короткое sh в TTY", true, []string{"sh"}, []string{"/bin/sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh; fi"}},
+		{"явный bash не трогаем", true, []string{"/bin/bash"}, []string{"/bin/bash"}},
+		{"явная команда не трогаем", true, []string{"/bin/sh", "-c", "echo hi"}, []string{"/bin/sh", "-c", "echo hi"}},
+		{"без TTY остаётся sh", false, []string{"/bin/sh"}, []string{"/bin/sh"}},
+		{"без TTY пустая — sh", false, nil, []string{"/bin/sh"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := terminalExecCommand(tc.tty, tc.cmd)
+			if len(got) != len(tc.want) {
+				t.Fatalf("terminalExecCommand(%v, %v) = %q, ждали %q", tc.tty, tc.cmd, got, tc.want)
+			}
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Fatalf("terminalExecCommand(%v, %v) = %q, ждали %q", tc.tty, tc.cmd, got, tc.want)
+				}
+			}
+		})
+	}
+}
+
+type countingExecWriter struct {
+	header  http.Header
+	body    []byte
+	writes  int
+	flushes int
+}
+
+func (w *countingExecWriter) Header() http.Header {
+	if w.header == nil {
+		w.header = make(http.Header)
+	}
+	return w.header
+}
+func (w *countingExecWriter) WriteHeader(int) {}
+func (w *countingExecWriter) Write(p []byte) (int, error) {
+	w.writes++
+	w.body = append(w.body, p...)
+	return len(p), nil
+}
+func (w *countingExecWriter) Flush() { w.flushes++ }
+
+func TestStreamExecOutputCoalescesSmallChunks(t *testing.T) {
+	a := &Agent{}
+	sess := &execSession{Done: make(chan struct{})}
+	chunks := make(chan []byte, 16)
+	w := &countingExecWriter{}
+	done := make(chan struct{})
+	go func() {
+		a.streamExecOutput(w, httptest.NewRequest(http.MethodPost, "/exec/1/start", nil), sess, chunks)
+		close(done)
+	}()
+	// Эхо PTY приходит по несколько байтов; поток должен собрать их в один
+	// Write по таймеру, а не отдавать по байту.
+	for _, part := range []string{"r", "o", "o", "t", "@", "x", ":", "/", "#"} {
+		chunks <- []byte(part)
+	}
+	time.Sleep(80 * time.Millisecond)
+	if got := string(w.body); got != "root@x:/#" {
+		t.Fatalf("вывод = %q, ждали %q", got, "root@x:/#")
+	}
+	if w.writes != 1 {
+		t.Fatalf("записей %d, ждали одну коалесценцию", w.writes)
+	}
+	if w.flushes != 1 {
+		t.Fatalf("Flush %d, ждали один", w.flushes)
+	}
+	close(sess.Done)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("поток не завершился после Done")
 	}
 }

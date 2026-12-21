@@ -417,9 +417,11 @@ func (a *Agent) startContainer(mc *managedContainer) (bool, error) {
 	}
 	var taskIO cio.IO
 	var stdinR io.Reader
+	var stdinW *io.PipeWriter
 	if mc.OpenStdin || mc.AttachStdin || mc.Tty {
 		pr, pw := io.Pipe()
 		stdinR = pr
+		stdinW = pw
 		a.storeContainerStdin(mc.ID, pw)
 	}
 	outWriter := &containerOutputWriter{a: a, id: mc.ID, log: logWriter}
@@ -436,13 +438,14 @@ func (a *Agent) startContainer(mc *managedContainer) (bool, error) {
 	task, err := container.NewTask(a.ctx, creator)
 	if err != nil {
 		removeFailedSession()
+		a.cleanupContainerIO(mc.ID, stdinW, nil)
 		return false, fmt.Errorf("создание задачи: %w", err)
 	}
 	statusC, err := task.Wait(a.ctx)
 	if err != nil {
 		_, _ = task.Delete(a.ctx, containerd.WithProcessKill)
 		removeFailedSession()
-		a.cleanupContainerIO(mc.ID)
+		a.cleanupContainerIO(mc.ID, stdinW, nil)
 		return false, fmt.Errorf("ожидание задачи: %w", err)
 	}
 	a.mu.Lock()
@@ -465,6 +468,7 @@ func (a *Agent) startContainer(mc *managedContainer) (bool, error) {
 		a.mu.Unlock()
 		_, _ = task.Delete(a.ctx, containerd.WithProcessKill)
 		removeFailedSession()
+		a.cleanupContainerIO(mc.ID, stdinW, nil)
 		return false, fmt.Errorf("запуск задачи: %w", err)
 	}
 	a.mu.Lock()
@@ -479,8 +483,10 @@ func (a *Agent) startContainer(mc *managedContainer) (bool, error) {
 	}
 	if err := a.startProxies(mc); err != nil {
 		// Задачу убиваем; waitTask/finishTask закроет писатель и зафиксирует
-		// код выхода и конец сеанса.
+		// код выхода и конец сеанса (без запуска waitTask состояние осталось
+		// бы running навсегда).
 		_ = task.Kill(a.ctx, syscall.SIGKILL)
+		go a.waitTask(mc, task, statusC, stdinW)
 		return false, err
 	}
 	_, _ = container.SetLabels(a.ctx, map[string]string{
@@ -494,18 +500,18 @@ func (a *Agent) startContainer(mc *managedContainer) (bool, error) {
 		fmt.Sprintf("запущен контейнер %s (сеанс %d)", mc.Name, sessionID))
 
 	a.startHealthcheck(mc)
-	go a.waitTask(mc, task, statusC)
+	go a.waitTask(mc, task, statusC, stdinW)
 	return false, nil
 }
 
-func (a *Agent) waitTask(mc *managedContainer, task containerd.Task, statusC <-chan containerd.ExitStatus) {
+func (a *Agent) waitTask(mc *managedContainer, task containerd.Task, statusC <-chan containerd.ExitStatus, stdinW *io.PipeWriter) {
 	status := <-statusC
 	code := 0
 	if exitCode, _, err := status.Result(); err == nil {
 		code = int(exitCode)
 	}
 	a.deleteTask(task)
-	a.cleanupContainerIO(mc.ID)
+	a.cleanupContainerIO(mc.ID, stdinW, task)
 	a.finishTask(mc, task, &code)
 }
 

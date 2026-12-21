@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
@@ -24,16 +25,28 @@ import (
 
 // execSink — широковещательный приёмник вывода процесса: несколько
 // подписчиков (HTTP-потоки) получают одни и те же байты. Медленный
-// подписчик не тормозит процесс (буфер на подписчика).
+// подписчик создаёт обратное давление (буфер на подписчика), но не теряет
+// данные: раньше канал переполнялся и куски вывода молча выбрасывались.
 type execSink struct {
 	mu     sync.Mutex
 	next   int
-	subs   map[int]chan []byte
+	subs   map[int]*execSubscriber
+	done   chan struct{}
 	closed bool
 }
 
+type execSubscriber struct {
+	ch   chan []byte
+	done chan struct{}
+	once sync.Once
+}
+
+func (sub *execSubscriber) close() {
+	sub.once.Do(func() { close(sub.done) })
+}
+
 func newExecSink() *execSink {
-	return &execSink{subs: make(map[int]chan []byte)}
+	return &execSink{subs: make(map[int]*execSubscriber), done: make(chan struct{})}
 }
 
 func (s *execSink) Write(p []byte) (int, error) {
@@ -42,14 +55,22 @@ func (s *execSink) Write(p []byte) (int, error) {
 	}
 	data := append([]byte{}, p...)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed {
+		s.mu.Unlock()
 		return len(p), nil
 	}
-	for _, ch := range s.subs {
+	subs := make([]*execSubscriber, 0, len(s.subs))
+	for _, sub := range s.subs {
+		subs = append(subs, sub)
+	}
+	done := s.done
+	s.mu.Unlock()
+	for _, sub := range subs {
 		select {
-		case ch <- data:
-		default:
+		case sub.ch <- data:
+		case <-sub.done:
+		case <-done:
+			return len(p), nil
 		}
 	}
 	return len(p), nil
@@ -63,30 +84,34 @@ func (s *execSink) subscribe() (int, <-chan []byte, bool) {
 	}
 	s.next++
 	id := s.next
-	ch := make(chan []byte, 128)
-	s.subs[id] = ch
-	return id, ch, true
+	sub := &execSubscriber{ch: make(chan []byte, 256), done: make(chan struct{})}
+	s.subs[id] = sub
+	return id, sub.ch, true
 }
 
 func (s *execSink) unsubscribe(id int) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if ch, ok := s.subs[id]; ok {
-		delete(s.subs, id)
-		close(ch)
+	sub := s.subs[id]
+	delete(s.subs, id)
+	s.mu.Unlock()
+	if sub != nil {
+		sub.close()
 	}
 }
 
 func (s *execSink) Close() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed {
+		s.mu.Unlock()
 		return
 	}
 	s.closed = true
-	for id, ch := range s.subs {
-		close(ch)
-		delete(s.subs, id)
+	close(s.done)
+	subs := s.subs
+	s.subs = make(map[int]*execSubscriber)
+	s.mu.Unlock()
+	for _, sub := range subs {
+		sub.close()
 	}
 }
 
@@ -165,9 +190,16 @@ func (a *Agent) handleCreateExec(w http.ResponseWriter, r *http.Request, contain
 		dockerError(w, dockerStatusForError(err), err.Error())
 		return
 	}
-	if len(req.Cmd) == 0 {
-		req.Cmd = []string{"/bin/sh"}
+	a.mu.Lock()
+	state := mc.State
+	task := mc.Task
+	mcName := mc.Name
+	a.mu.Unlock()
+	if state != "running" || task == nil {
+		dockerError(w, http.StatusConflict, stoppedContainerTerminalMessage(mcName))
+		return
 	}
+	req.Cmd = terminalExecCommand(req.Tty, req.Cmd)
 	if !req.AttachStdin && !req.AttachStdout && !req.AttachStderr && !req.Tty {
 		req.AttachStdout = true
 		req.AttachStderr = true
@@ -218,7 +250,7 @@ func (a *Agent) startExecProcess(sess *execSession, stdin io.Reader, stdout, std
 	mcUser := mc.User
 	a.mu.Unlock()
 	if state != "running" || task == nil {
-		return fmt.Errorf("%w: контейнер %s не запущен", errdefs.ErrConflict, mc.Name)
+		return fmt.Errorf("%w: %s", errdefs.ErrConflict, stoppedContainerTerminalMessage(mc.Name))
 	}
 	container, err := a.client.LoadContainer(a.ctx, mc.ID)
 	if err != nil {
@@ -448,44 +480,109 @@ func (a *Agent) handleExecStart(w http.ResponseWriter, r *http.Request, id strin
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Stead-Exec-ID", sess.ID)
 	w.WriteHeader(http.StatusOK)
+	a.streamExecOutput(w, r, sess, chunks)
+}
+
+// Параметры коалесценции вывода exec. PTY отдаёт эхо и мелкие порции по
+// нескольким байтам; раньше каждая порция уходила отдельным HTTP-чанком и
+// iOS-транспорт отдавал её в терминал посимвольно. Копим до 12 мс или 8 КБ,
+// затем пишем одним куском и Flush: интерактивность не страдает, а поток
+// перестаёт быть посимвольным.
+const (
+	execOutputFlushBytes = 8 * 1024
+	execOutputFlushDelay = 12 * time.Millisecond
+)
+
+func (a *Agent) streamExecOutput(w http.ResponseWriter, r *http.Request, sess *execSession, chunks <-chan []byte) {
 	flusher, _ := w.(http.Flusher)
-	ctx := r.Context()
-	for {
-		select {
-		case data, open := <-chunks:
-			if !open {
-				return
+	buf := make([]byte, 0, execOutputFlushBytes)
+	var timer *time.Timer
+	stopTimer := func() {
+		if timer == nil {
+			return
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
 			}
-			if _, err := w.Write(data); err != nil {
+		}
+		timer = nil
+	}
+	defer stopTimer()
+	flush := func() error {
+		if len(buf) == 0 {
+			return nil
+		}
+		if _, err := w.Write(buf); err != nil {
+			return err
+		}
+		buf = buf[:0]
+		if flusher != nil {
+			flusher.Flush()
+		}
+		return nil
+	}
+	for {
+		var timerC <-chan time.Time
+		if timer != nil {
+			timerC = timer.C
+		}
+		select {
+		case data := <-chunks:
+			if len(data) == 0 {
+				continue
+			}
+			buf = append(buf, data...)
+			if len(buf) >= execOutputFlushBytes {
+				if err := flush(); err != nil {
+					a.killExec(sess)
+					return
+				}
+				stopTimer()
+			} else if timer == nil {
+				timer = time.NewTimer(execOutputFlushDelay)
+			}
+		case <-timerC:
+			if err := flush(); err != nil {
 				a.killExec(sess)
 				return
 			}
-			if flusher != nil {
-				flusher.Flush()
-			}
-		case <-ctx.Done():
-			a.killExec(sess)
-			return
+			timer = nil
 		case <-sess.Done:
-			// Дождаться остатка буфера.
+			// Процесс завершился: дописываем всё, что уже лежит в канале,
+			// не дожидаясь таймера, и закрываем поток.
 			for {
 				select {
-				case data, open := <-chunks:
-					if !open {
-						return
-					}
-					if _, err := w.Write(data); err != nil {
-						return
-					}
-					if flusher != nil {
-						flusher.Flush()
-					}
+				case data := <-chunks:
+					buf = append(buf, data...)
 				default:
+					_ = flush()
 					return
 				}
 			}
+		case <-r.Context().Done():
+			a.killExec(sess)
+			return
 		}
 	}
+}
+
+// terminalExecCommand превращает стандартную команду терминала `/bin/sh`
+// в оболочку, которая предпочитает bash, если он есть в образе, иначе
+// остаётся sh. Явно заданные команды (в том числе `/bin/bash`) не трогаем.
+func terminalExecCommand(tty bool, cmd []string) []string {
+	if len(cmd) == 0 {
+		cmd = []string{"/bin/sh"}
+	}
+	if tty && len(cmd) == 1 && (cmd[0] == "/bin/sh" || cmd[0] == "sh") {
+		return []string{"/bin/sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh; fi"}
+	}
+	return cmd
+}
+
+func stoppedContainerTerminalMessage(name string) string {
+	return fmt.Sprintf("приложение «%s» остановлено — запустите его, чтобы открыть терминал", name)
 }
 
 type dockerStreamWriter struct {
@@ -954,16 +1051,46 @@ func (a *Agent) handleContainerResize(w http.ResponseWriter, r *http.Request, id
 	w.WriteHeader(http.StatusOK)
 }
 
-func (a *Agent) cleanupContainerIO(id string) {
+// cleanupContainerIO закрывает потоки конкретного запуска контейнера.
+// owner — задача, которой принадлежит stdin-пайп и подписчики attach.
+// Если контейнер уже перезапущен с новой задачей (owner не совпадает с
+// mc.Task), закрывать новый stdin, новых подписчиков и его exec нельзя:
+// иначе новый bash получает EOF сразу после приглашения, а открытый
+// терминал рвётся при перезапуске контейнера.
+func (a *Agent) cleanupContainerIO(id string, stdin *io.PipeWriter, owner containerd.Task) {
+	owned := true
+	if owner != nil {
+		a.mu.Lock()
+		if mc := a.containers[id]; mc != nil {
+			owned = mc.Task == owner
+		}
+		a.mu.Unlock()
+	}
 	a.attachMu.Lock()
-	if writer := a.attachStdin[id]; writer != nil {
-		_ = writer.Close()
-		delete(a.attachStdin, id)
+	if stdin != nil {
+		// В карте уже может лежать писатель нового запуска: значит, этот
+		// cleanup относится к старой задаче и не должен трогать новый сеанс.
+		if current := a.attachStdin[id]; current != nil && current != stdin {
+			owned = false
+		}
+		_ = stdin.Close()
+		if a.attachStdin[id] == stdin {
+			delete(a.attachStdin, id)
+		}
+	} else if owned {
+		if writer := a.attachStdin[id]; writer != nil {
+			_ = writer.Close()
+			delete(a.attachStdin, id)
+		}
 	}
-	for _, ch := range a.attachSubs[id] {
-		close(ch)
+	if owned {
+		for _, ch := range a.attachSubs[id] {
+			close(ch)
+		}
+		delete(a.attachSubs, id)
 	}
-	delete(a.attachSubs, id)
 	a.attachMu.Unlock()
-	a.cleanupExecsForContainer(id)
+	if owned {
+		a.cleanupExecsForContainer(id)
+	}
 }

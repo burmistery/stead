@@ -29,6 +29,10 @@
       образы, system, pause/top/wait/commit; тесты
 - [x] 3.4 `EngineController`: методы терминала/пауза/top/wait/commit/образы/
       system для UI
+- [x] 3.5 Живой TTY: stdin нового запуска не закрывается cleanup старой
+      задачи, дефолтная оболочка выбирает bash, вывод exec коалесцируется
+      (8 КБ/12 мс), exec остановленного контейнера отвечает 409; Go-тесты
+      и e2e на госте с ubuntu:24.04
 
 ## 4. Сборка Dockerfile
 - [x] 4.1 `guest/agent/build.go`: парсер Dockerfile и сборка подмножества,
