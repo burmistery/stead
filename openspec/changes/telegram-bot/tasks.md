@@ -2,7 +2,7 @@
 
 ## Требования и макет
 - [x] Требование зафиксировано в `docs/design/ui-requirements.md` §1.88 (владелец: `@stead_app`, `@burmistery`, строка «Поддержка»)
-- [ ] `designer`: строка «Поддержка» в `s-settings` (paperplane) и описание в `ui-concept.md`/`META.settings`
+- [x] `designer`: строка «Поддержка» в `s-settings` (paperplane) и описание в `ui-concept.md`/`META.settings` (`c6c69a8`)
 
 ## UI (frontend)
 - [x] Строка «Поддержка» в `SettingsScreen`, открывает `https://t.me/stead_app` внешним приложением
