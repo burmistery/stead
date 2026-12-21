@@ -11,9 +11,7 @@ struct RegistriesScreen: View {
     @State private var pendingDelete: RegistryAccount?
     @State private var reorderError: String?
     @State private var order: [String] = []
-    @State private var dragHost: String?
-    @State private var dragStartOrder: [String] = []
-    @State private var rowFrames: [String: CGRect] = [:]
+    @State private var editMode: EditMode = .inactive
 
     private struct RegistryRow: Identifiable {
         let host: String
@@ -53,15 +51,8 @@ struct RegistriesScreen: View {
             Section {
                 ForEach(rows) { row in
                     registryRow(row)
-                        .background(
-                            GeometryReader { proxy in
-                                Color.clear.preference(
-                                    key: RegistryRowFramesKey.self,
-                                    value: [row.id: proxy.frame(in: .named("registryList"))]
-                                )
-                            }
-                        )
                 }
+                .onMove(perform: moveRows)
             } header: {
                 Text(loc("Верхний реестр — приоритетный при поиске образов. Перетаскивайте строки, чтобы изменить порядок."))
                     .font(SteadFont.caption)
@@ -81,14 +72,14 @@ struct RegistriesScreen: View {
         .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
         .steadScreenBackground()
-        .coordinateSpace(name: "registryList")
-        .onPreferenceChange(RegistryRowFramesKey.self) { rowFrames = $0 }
+        .environment(\.editMode, $editMode)
         .padding(.bottom, 16)
         .navigationTitle("Реестры и входы")
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                EditButton()
                 Button {
                     path.append(.registry(nil))
                 } label: {
@@ -131,19 +122,12 @@ struct RegistriesScreen: View {
     @ViewBuilder
     private func registryRow(_ row: RegistryRow) -> some View {
         if let account = row.account {
-            HStack(spacing: 8) {
-                Button {
-                    guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
-                    path.append(.registry(account.displayHost))
-                } label: {
-                    rowContent(
-                        host: account.displayHost,
-                        subtitle: subtitle(for: account),
-                        tint: row.isDockerHub ? .blue : .indigo
-                    )
-                }
-                .buttonStyle(.plain)
-                reorderHandle(row.host)
+            NavigationLink(value: AppRoute.registry(account.displayHost)) {
+                registryLabel(
+                    host: account.displayHost,
+                    subtitle: subtitle(for: account),
+                    tint: row.isDockerHub ? .blue : .indigo
+                )
             }
             .contextMenu {
                 Button(role: .destructive) {
@@ -153,99 +137,14 @@ struct RegistriesScreen: View {
                 }
             }
         } else if row.isDockerHub {
-            HStack(alignment: .top, spacing: 8) {
-                dockerHubSignedOutRow(host: row.host)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                reorderHandle(row.host)
-            }
+            dockerHubSignedOutRow(host: row.host)
         } else {
-            HStack(spacing: 8) {
-                Button {
-                    guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
-                    path.append(.registry(row.host))
-                } label: {
-                    rowContent(host: row.host, subtitle: "Без входа", tint: .indigo)
-                }
-                .buttonStyle(.plain)
-                reorderHandle(row.host)
-            }
-        }
-    }
-
-    private func rowContent(host: String, subtitle: String, tint: GlyphTint) -> some View {
-        HStack(spacing: 12) {
-            registryLabel(host: host, subtitle: subtitle, tint: tint)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(SteadColors.label3)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-
-    /// Ручка перетаскивания — горизонтальные полоски справа в строке (как в
-    /// макете `s-registries`). Тянется сразу за ручку, без режима правки и без
-    /// долгого нажатия на строку; тап по строке открывает форму реестра.
-    private func reorderHandle(_ host: String) -> some View {
-        Image(systemName: "line.3.horizontal")
-            .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(dragHost == host ? SteadColors.label : SteadColors.label3)
-            .frame(width: 32, height: 38)
-            .contentShape(Rectangle())
-            .accessibilityLabel("Перетащить реестр")
-            .accessibilityAddTraits(.isButton)
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .named("registryList"))
-                    .onChanged { value in
-                        handleDragChanged(host: host, y: value.location.y)
-                    }
-                    .onEnded { _ in
-                        handleDragEnded()
-                    }
-            )
-    }
-
-    private func handleDragChanged(host: String, y: CGFloat) {
-        if dragHost == nil {
-            dragHost = host
-            dragStartOrder = rows.map(\.host)
-            Haptics.tap()
-        }
-        guard dragHost == host else { return }
-        let current = rows.map(\.host)
-        guard let currentIndex = current.firstIndex(of: host) else { return }
-        var target = 0
-        for other in current where other != host {
-            if let frame = rowFrames[other], frame.midY < y { target += 1 }
-        }
-        guard target != currentIndex else { return }
-        if order.isEmpty { order = current }
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-            order.move(
-                fromOffsets: IndexSet(integer: currentIndex),
-                toOffset: target > currentIndex ? target + 1 : target
-            )
-        }
-        Haptics.tap()
-    }
-
-    private func handleDragEnded() {
-        guard let host = dragHost else { return }
-        dragHost = nil
-        let start = dragStartOrder
-        dragStartOrder = []
-        let final = rows.map(\.host)
-        guard let from = start.firstIndex(of: host),
-              let to = final.firstIndex(of: host),
-              from != to else { return }
-        let source = IndexSet(integer: from)
-        let destination = to > from ? to + 1 : to
-        Task { @MainActor in
-            if let error = await controller.moveRegistry(fromOffsets: source, toOffset: destination) {
-                reorderError = error
-                order = controller.registryOrder
-            } else {
-                reorderError = nil
+            NavigationLink(value: AppRoute.registry(row.host)) {
+                registryLabel(
+                    host: row.host,
+                    subtitle: "Без входа",
+                    tint: .indigo
+                )
             }
         }
     }
@@ -264,6 +163,23 @@ struct RegistriesScreen: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 4)
+    }
+
+    private func moveRows(from source: IndexSet, to destination: Int) {
+        withAnimation {
+            order.move(fromOffsets: source, toOffset: destination)
+        }
+        Task { @MainActor in
+            if let error = await controller.moveRegistry(
+                fromOffsets: source,
+                toOffset: destination
+            ) {
+                reorderError = error
+                if order != controller.registryOrder { order = controller.registryOrder }
+            } else {
+                reorderError = nil
+            }
+        }
     }
 
     @ViewBuilder
@@ -287,13 +203,6 @@ struct RegistriesScreen: View {
             .buttonStyle(PrimaryButtonStyle())
         }
         .padding(14)
-    }
-}
-
-private struct RegistryRowFramesKey: PreferenceKey {
-    static let defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
 
