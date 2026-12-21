@@ -1078,6 +1078,10 @@ final class EngineController: ObservableObject {
     /// Образы, которые прямо сейчас скачиваются/готовятся (строки, как их
     /// запросили). Пока образ качается, запускать контейнер с ним нельзя.
     @Published private(set) var downloadingImageReferences: Set<String> = []
+    /// Ссылка образа и канонический хост реестра текущего скачивания для UI
+    /// (включая Docker-путь, где реестр становится известен после поиска).
+    @Published private(set) var imageDownloadReference: String?
+    @Published private(set) var imageDownloadRegistryHost: String?
     /// IPv4 устройства в локальной сети для ссылок приложений (диагностика;
     /// обновляется `refreshDeviceLanAddress()`).
     @Published private(set) var deviceLanAddress: String?
@@ -4258,6 +4262,13 @@ final class EngineController: ObservableObject {
         pullProgress = DockerPullProgress(statusText: "получаю описание образа")
         operationStage = "скачиваю \(reference)"
         downloadingImageReferences = ImageDownloadState.started(reference)
+        if imageDownloadReference != reference {
+            imageDownloadReference = reference
+        }
+        let initialHost = initialImageDownloadHost(for: reference)
+        if imageDownloadRegistryHost != initialHost {
+            imageDownloadRegistryHost = initialHost
+        }
         let layout = localStore.layout
         let paths = self.paths
         let log = self.log
@@ -4295,6 +4306,16 @@ final class EngineController: ObservableObject {
                     log: { message in log.info("образы", message) }
                 )
                 let targetReference = resolved.reference
+                let resolvedHost = RegistryPriority.canonicalHost(resolved.host)
+                await MainActor.run { [weak self] in
+                    guard let self, self.imageDownloadToken === token, !token.isCancelled else { return }
+                    if self.imageDownloadReference != reference {
+                        self.imageDownloadReference = reference
+                    }
+                    if self.imageDownloadRegistryHost != resolvedHost {
+                        self.imageDownloadRegistryHost = resolvedHost
+                    }
+                }
                 let hadImageBefore = (try? layout.image(reference: targetReference)) != nil
                 let stored = try await client.pull(reference: targetReference, into: layout) { progress in
                     let mapped = Self.mapPullProgress(progress)
@@ -4363,6 +4384,12 @@ final class EngineController: ObservableObject {
                     self.imageDownloadToken = nil
                     self.pendingStartImagePreparation = nil
                     ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
+                    if self.imageDownloadReference == reference {
+                        self.imageDownloadReference = nil
+                    }
+                    if self.imageDownloadRegistryHost != nil {
+                        self.imageDownloadRegistryHost = nil
+                    }
                     self.loadLocalState()
                     let size = ByteCountFormatter.string(fromByteCount: stored.sizeBytes, countStyle: .file)
                     log.info("образы", "образ скачан на устройстве: \(stored.reference) · \(size) · \(stored.digest)")
@@ -4399,6 +4426,12 @@ final class EngineController: ObservableObject {
                     self.imageDownloadTask = nil
                     self.imageDownloadToken = nil
                     ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
+                    if self.imageDownloadReference == reference {
+                        self.imageDownloadReference = nil
+                    }
+                    if self.imageDownloadRegistryHost != nil {
+                        self.imageDownloadRegistryHost = nil
+                    }
                     self.operationBusy = false
                     self.operationStage = ""
                     self.pullProgress = nil
@@ -5290,24 +5323,88 @@ final class EngineController: ObservableObject {
         startEngineIfNeeded()
     }
 
+    /// Начало реального скачивания в гостевой Docker: запоминаем ссылку,
+    /// реестр и этап для UI (Docker-путь).
+    private nonisolated static func pullStartedHandler(
+        owner: EngineController?,
+        reference: String
+    ) -> @Sendable (String) -> Void {
+        { host in
+            Task { @MainActor in
+                guard let owner else { return }
+                owner.beginDockerImagePull(reference: reference, host: host)
+            }
+        }
+    }
+
     /// Обновляет этап и прогресс при скачивании образа гостевым Docker:
     /// строки NDJSON от агента приходят с транспортного потока, поэтому
-    /// состояние интерфейса меняем на MainActor.
+    /// состояние интерфейса меняем на MainActor. Устаревшие колбэки после
+    /// окончания/отмены скачивания игнорируются.
     private nonisolated static func pullProgressHandler(
         owner: EngineController?,
         reference: String
     ) -> @Sendable (DockerPullProgress) -> Void {
         { value in
             Task { @MainActor in
-                guard let owner else { return }
+                guard let owner,
+                      ImageDownloadState.isDownloading(reference, in: owner.downloadingImageReferences)
+                else { return }
                 let stage = "скачиваю \(reference)"
-                if owner.operationBusy, owner.operationStage != stage {
+                if owner.imageDownloadReference != reference {
+                    owner.imageDownloadReference = reference
+                }
+                if owner.operationStage != stage {
                     owner.operationStage = stage
                 }
                 if owner.pullProgress != value {
                     owner.pullProgress = value
                 }
             }
+        }
+    }
+
+    /// Начальный хост для баннера до поиска по реестрам: явный хост из
+    /// ссылки, иначе Docker Hub (первый по умолчанию).
+    private func initialImageDownloadHost(for rawReference: String) -> String {
+        if let explicit = RegistryPriority.explicitRegistry(in: rawReference) {
+            return RegistryPriority.canonicalHost(explicit)
+        }
+        return RegistryPriority.dockerHubHost
+    }
+
+    private func beginDockerImagePull(reference: String, host: String) {
+        ImageDownloadState.add(reference, active: &downloadingImageReferences)
+        if imageDownloadReference != reference {
+            imageDownloadReference = reference
+        }
+        let canonical = RegistryPriority.canonicalHost(host)
+        if !canonical.isEmpty, imageDownloadRegistryHost != canonical {
+            imageDownloadRegistryHost = canonical
+        }
+        let stage = "скачиваю \(reference)"
+        if operationStage != stage {
+            operationStage = stage
+        }
+        if pullProgress == nil {
+            pullProgress = DockerPullProgress(statusText: "скачиваю \(reference)")
+        }
+    }
+
+    /// Завершить/снять состояние Docker-скачивания для UI. Не трогает
+    /// `operationBusy` и `operationStage`: их владелец (sync/старт/правка)
+    /// восстанавливает своё состояние сам, чтобы не затереть вложенную
+    /// операцию.
+    private func finishDockerImagePull(reference: String) {
+        ImageDownloadState.finish(reference, active: &downloadingImageReferences)
+        if imageDownloadReference == reference {
+            imageDownloadReference = nil
+            imageDownloadRegistryHost = nil
+        }
+        if downloadingImageReferences.isEmpty {
+            if imageDownloadReference != nil { imageDownloadReference = nil }
+            if imageDownloadRegistryHost != nil { imageDownloadRegistryHost = nil }
+            if pullProgress != nil { pullProgress = nil }
         }
     }
 
@@ -5562,12 +5659,15 @@ final class EngineController: ObservableObject {
                         client: client,
                         registry: registry,
                         log: log,
+                        onPullStarted: Self.pullStartedHandler(owner: self, reference: row.image),
                         onProgress: Self.pullProgressHandler(owner: self, reference: row.image)
                     )
                     await MainActor.run { [weak self] in
                         guard let self else { return }
-                        if self.pullProgress != nil { self.pullProgress = nil }
-                        if self.operationStage.hasPrefix("скачиваю ") { self.operationStage = "" }
+                        self.finishDockerImagePull(reference: row.image)
+                        if self.operationStage == "скачиваю \(row.image)" {
+                            self.operationStage = ""
+                        }
                     }
                 }
                 // Запуск могли отменить кнопкой «Остановить», пока качался
@@ -5630,6 +5730,13 @@ final class EngineController: ObservableObject {
                 }
             } catch {
                 let message = String(describing: error)
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.finishDockerImagePull(reference: row.image)
+                    if self.operationStage == "скачиваю \(row.image)" {
+                        self.operationStage = ""
+                    }
+                }
                 var missing = false
                 if case DockerClientError.unexpectedStatus(let code, _) = error, code == 404 {
                     missing = true
@@ -7196,6 +7303,13 @@ final class EngineController: ObservableObject {
             operationStage = "скачиваю \(updated.imageReference)"
             pullProgress = DockerPullProgress(statusText: "скачиваю образ \(updated.imageReference)")
             ImageDownloadState.add(updated.imageReference, active: &downloadingImageReferences)
+            if imageDownloadReference != updated.imageReference {
+                imageDownloadReference = updated.imageReference
+            }
+            let initialHost = initialImageDownloadHost(for: updated.imageReference)
+            if imageDownloadRegistryHost != initialHost {
+                imageDownloadRegistryHost = initialHost
+            }
             refreshLog()
             let client = dockerClient
             let log = self.log
@@ -7209,10 +7323,12 @@ final class EngineController: ObservableObject {
                         client: client,
                         registry: registry,
                         log: log,
+                        onPullStarted: Self.pullStartedHandler(owner: self, reference: reference),
                         onProgress: Self.pullProgressHandler(owner: self, reference: reference)
                     )
                     await MainActor.run { [weak self] in
                         guard let self else { return }
+                        self.finishDockerImagePull(reference: reference)
                         if let oldDockerID {
                             self.operationStage = "пересоздаю приложение \(newLocal.displayName)"
                             self.pullProgress = nil
@@ -7225,7 +7341,6 @@ final class EngineController: ObservableObject {
                                 checkImageInDocker: false
                             )
                         } else {
-                            ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
                             self.pullProgress = nil
                             self.operationBusy = false
                             self.operationStage = ""
@@ -7244,7 +7359,7 @@ final class EngineController: ObservableObject {
                     let message = String(describing: error)
                     await MainActor.run { [weak self] in
                         guard let self else { return }
-                        ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
+                        self.finishDockerImagePull(reference: reference)
                         self.pullProgress = nil
                         self.operationBusy = false
                         self.operationStage = ""
@@ -7361,8 +7476,16 @@ final class EngineController: ObservableObject {
                         client: client,
                         registry: registry,
                         log: log,
+                        onPullStarted: Self.pullStartedHandler(owner: self, reference: reference),
                         onProgress: Self.pullProgressHandler(owner: self, reference: reference)
                     )
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        self.finishDockerImagePull(reference: reference)
+                        if self.operationStage == "скачиваю \(reference)" {
+                            self.operationStage = "пересоздаю приложение \(updated.displayName)"
+                        }
+                    }
                 }
                 preparingImage = false
                 // Анонимный том образа (VOLUME в Dockerfile, например
@@ -7384,7 +7507,7 @@ final class EngineController: ObservableObject {
                 try Self.updateContainer(saved, in: store)
                 await MainActor.run { [weak self] in
                     guard let self else { return }
-                    ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
+                    self.finishDockerImagePull(reference: reference)
                     self.pullProgress = nil
                     self.operationBusy = false
                     self.operationStage = ""
@@ -7406,7 +7529,7 @@ final class EngineController: ObservableObject {
                     : message
                 await MainActor.run { [weak self] in
                     guard let self else { return }
-                    ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
+                    self.finishDockerImagePull(reference: reference)
                     self.pullProgress = nil
                     self.operationBusy = false
                     self.operationStage = ""
@@ -8024,6 +8147,10 @@ final class EngineController: ObservableObject {
                         client: client,
                         registry: registry,
                         log: log,
+                        onPullStarted: Self.pullStartedHandler(
+                            owner: self,
+                            reference: container.imageReference
+                        ),
                         onProgress: Self.pullProgressHandler(
                             owner: self,
                             reference: container.imageReference
@@ -8031,8 +8158,8 @@ final class EngineController: ObservableObject {
                     )
                     await MainActor.run { [weak self] in
                         guard let self else { return }
-                        if self.pullProgress != nil { self.pullProgress = nil }
-                        if self.operationStage.hasPrefix("скачиваю ") {
+                        self.finishDockerImagePull(reference: container.imageReference)
+                        if self.operationStage == "скачиваю \(container.imageReference)" {
                             self.operationStage = "готовлю приложения в ядре"
                         }
                     }
@@ -8096,6 +8223,13 @@ final class EngineController: ObservableObject {
                     try Self.updateContainer(container, in: store)
                     log.debug("контейнеры", "контейнер \(container.displayName) создан в Docker (\(createdID.prefix(12))) и остановлен")
                 } catch {
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        self.finishDockerImagePull(reference: container.imageReference)
+                        if self.operationStage == "скачиваю \(container.imageReference)" {
+                            self.operationStage = "готовлю приложения в ядре"
+                        }
+                    }
                     container.state = .failed
                     let message = String(describing: error)
                     container.error = message
@@ -8113,8 +8247,12 @@ final class EngineController: ObservableObject {
                 guard let self else { return }
                 self.operationBusy = false
                 self.dockerSyncing = false
-                self.operationStage = ""
-                self.pullProgress = nil
+                if self.downloadingImageReferences.isEmpty {
+                    self.imageDownloadReference = nil
+                    self.imageDownloadRegistryHost = nil
+                    self.operationStage = ""
+                    self.pullProgress = nil
+                }
                 if let refreshed {
                     self.dockerStateGeneration &+= 1
                     self.applyDockerContainers(.success(refreshed), reason: reason)
@@ -8296,6 +8434,7 @@ final class EngineController: ObservableObject {
         client: DockerClient,
         registry: RegistrySearchContext,
         log: EngineLog,
+        onPullStarted: (@Sendable (String) -> Void)? = nil,
         onProgress: (@Sendable (DockerPullProgress) -> Void)? = nil
     ) async throws -> String {
         let clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -8332,14 +8471,18 @@ final class EngineController: ObservableObject {
             "образы",
             "скачиваю \(resolved.reference) в Docker из реестра \(resolved.host)"
         )
+        let resolvedHost = RegistryPriority.canonicalHost(resolved.host)
+        onPullStarted?(resolvedHost)
         try await client.pullImage(
             reference: resolved.reference,
             platform: "linux/arm64",
             registryAuth: registry.dockerAuthHeader(for: resolved.host),
             progress: { value in
                 onProgress?(value)
+                // Построчный прогресс слоёв идёт в UI; в журнал — только
+                // смена содержательного статуса (начало, распаковка, итог).
                 let text = value.statusText.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty {
+                if !text.isEmpty, text != "скачиваю слой" {
                     log.debug("образы", "скачивание \(resolved.reference) в Docker: \(text)")
                 }
             }
