@@ -470,7 +470,13 @@ body.firstrun .fld-power:disabled{opacity:.42;cursor:not-allowed}
 .logbox.engine .ln.lvl-i .msg{color:#d7dbe0}
 .logbox.engine .ln.lvl-w .msg{color:#ffb340}
 .logbox.engine .ln.lvl-e .msg{color:#ff6b61}
-.logbox.pure{background:#0b0b0d;border-radius:14px;padding:12px;font-family:var(--mono);font-size:11px;line-height:1.55;color:#d7dbe0;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06)}
+.logbox.pure{background:var(--bg);border-radius:14px;padding:12px;font-family:var(--mono);font-size:11px;line-height:1.55;color:var(--label);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06)}
+#s-container-log{background:var(--bg);color:var(--label)}
+body.light #s-container-log{background:var(--bg);color:var(--label)}
+body.light .logbox.pure{background:var(--bg2);color:var(--label);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08)}
+body.light .logbox.pure .ln.err{color:#d70015}
+body.light .logbox.pure .ln.warn{color:#b25000}
+body.light .logbox.pure .ln.ok{color:#248a3d}
 .logbox.pure .ln{display:block;padding:1px 0;white-space:pre-wrap;word-break:break-word;color:inherit}
 .logbox.pure .ln.err{color:#ff6b61}
 .logbox.pure .ln.warn{color:#ffd166}
@@ -801,7 +807,7 @@ body.light .block.is-busy .blk-note{color:#b86a00}
 .blk-add svg{width:26px;height:26px}
 .folderwrap{flex:1;display:flex;flex-direction:column;gap:10px;min-height:100%;margin:0 -16px;padding:122px 0 24px;background:0;position:relative;transform-origin:38% 34%;animation:folderIn .34s cubic-bezier(.32,.86,.36,1)}
 .folderwrap.closing{animation:folderOut .34s cubic-bezier(.32,.86,.36,1) both}
-.folderwrap>.folder{background:rgba(18,18,22,.42);backdrop-filter:blur(18px) saturate(1.15);-webkit-backdrop-filter:blur(18px) saturate(1.15);border-radius:26px;box-shadow:0 24px 50px -20px rgba(0,0,0,.7);padding:14px 0 16px;margin:0;overflow:hidden;border-top:.5px solid rgba(255,255,255,.22);border-bottom:.5px solid rgba(255,255,255,.22)}
+.folderwrap>.folder{background:rgba(18,18,22,.46);backdrop-filter:blur(18px) saturate(1.15);-webkit-backdrop-filter:blur(18px) saturate(1.15);border-radius:26px;box-shadow:0 24px 50px -20px rgba(0,0,0,.7);padding:14px 0 16px;margin:0;overflow:hidden;border-top:.5px solid rgba(255,255,255,.22);border-bottom:.5px solid rgba(255,255,255,.22)}
 .fld-head{display:flex;align-items:center;gap:10px;padding:12px 14px;margin:0 16px 14px;border-radius:18px;border:1.5px solid color-mix(in srgb, var(--gc, #ff375f) 85%, transparent);box-shadow:none;background:rgba(0,0,0,.14)}
 .fld-name{font-size:19px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fld-sub{font-size:11.5px;color:var(--label2);margin-top:2px}
@@ -1136,6 +1142,7 @@ body.light .port-plus{background:rgba(0,0,0,.06);color:#111}
 #createExtraPorts:empty,#editExtraPorts:empty{display:none}
 .port-extra-row .v{width:100%;justify-content:flex-end}
 .param-pick-row{width:100%;border:0;background:transparent;font-family:inherit;color:var(--label);text-align:left}
+.param-arg{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--label3);line-height:1.2;display:block}
 .input.adv-num{width:64px;max-width:64px;text-align:right;font-size:12.5px;flex:none;padding-left:8px;padding-right:8px}
 .input.adv-input{width:168px;max-width:168px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;text-align:right;flex:none;min-width:0}
 body.light .adv-select{background:rgba(0,0,0,.06);color:#111}
@@ -1232,13 +1239,14 @@ body.light .statusbar .time{color:#000}
 body.light .statusbar .sb-right{color:#000}
 body.light .statusbar .sb-right svg{color:#000}
 body.light .homebar{background:rgba(0,0,0,.45)}
-body.light .folderwrap>.folder{background:rgba(250,250,255,.72);box-shadow:0 12px 28px -18px rgba(31,61,107,.3);border-top-color:rgba(255,255,255,.8);border-bottom-color:rgba(255,255,255,.8)}
+body.light .folderwrap>.folder{background:rgba(255,255,255,.62);box-shadow:0 10px 22px -16px rgba(31,61,107,.22);border-top-color:rgba(255,255,255,.8);border-bottom-color:rgba(255,255,255,.8)}
 body.light #s-apps .bgrid + .secl::before{background:linear-gradient(90deg,transparent,rgba(0,0,0,.24) 8%,rgba(0,0,0,.24) 92%,transparent);box-shadow:none}
 #s-group.screen.overlay{background:rgba(0,0,0,.38)}
 #s-group .scroll{height:100%;overflow-y:auto}
 #s-group .folderwrap{flex:none;min-height:0;height:auto;max-height:calc(var(--sh, 852px) - 24px);overflow-y:auto;padding:122px 12px 24px}
 #s-group .folderwrap>.folder{flex:none;height:auto}
 #s-group .folderwrap>.folder{border-radius:24px;box-shadow:0 28px 60px -20px rgba(0,0,0,.8)}
+body.light #s-group .folderwrap>.folder{box-shadow:0 12px 26px -18px rgba(31,61,107,.22)}
 .fld-head{gap:10px}
 .fld-ico{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);color:var(--gc,#ff375f)}
 .fld-ico svg{width:19px;height:19px}
@@ -1848,7 +1856,7 @@ body.light .reg-handle:active{background:rgba(0,0,0,.06)}
 
           <!-- ============ LOGS ============ -->
           <section class="screen sheetmode" id="s-logs">
-            <div class="sheet" id="s-container-log" style="background:#0b0b0d;color:#f5f5f7">
+            <div class="sheet" id="s-container-log">
               <div class="grabber"></div>
               <div class="sheethead" style="padding:2px 12px 8px;gap:6px">
                 <button class="btn ghost small" data-back style="width:auto;flex:none;padding:7px 4px;font-size:12.5px">Готово</button>
@@ -1858,7 +1866,7 @@ body.light .reg-handle:active{background:rgba(0,0,0,.06)}
                   <button class="iconbtn ghost" data-act="container-log-share-open" title="Поделиться" aria-label="Поделиться"><svg class="ic"><use href="#i-share"/></svg></button>
                 </div>
               </div>
-              <div id="containerLogSessionCap" style="padding:0 16px 4px;font-size:12px;color:#9b9ba6">Сеанс: сегодня 14:02 · текущий</div>
+              <div id="containerLogSessionCap" style="padding:0 16px 4px;font-size:12px;color:var(--label2)">Сеанс: сегодня 14:02 · текущий</div>
               <div class="scroll" id="containerLogScroll" style="padding:6px 16px 28px">
                 <div class="logbox pure" id="containerLogBox" data-session="current">
                   <div class="ln">14:02:11 Starting Nextcloud 29.0.1 (nextcloud:29)</div>
@@ -3951,11 +3959,11 @@ CMD ["python3", "app.py"]</textarea>
     empty: ["4", "Приложения · пусто", "Первое, что видит человек. Два пути крупными кнопками: установить готовое из библиотеки или добавить то, чем поделились (QR, буфер, вручную)."],
     detail: ["5", "Приложение · обзор", "Пример — «Веб-сервер»: что это, работает ли, что можно сделать. Строка «Доступ» — выпадающий список из двух вариантов: «Всем в локальной сети» / «Только с этого устройства» (не переход в редактирование); адрес http(s)://192.168.1.10:8081 или http(s)://127.0.0.1:8081 по выбранному протоколу и доступ, подпись «доступно с других устройств» / «только с этого устройства»; тап по адресу и «Показать QR-код для подключения» показывают QR с этим же адресом. Адреса везде с локальным IP 192.168.1.10. Главная кнопка — «Открыть в браузере» (встроенный браузер), ниже три компактные горизонтальные кнопки (иконка + текст в одну строку): «Остановить», «Изменить», «Поделиться». «Поделиться» всегда активна и открывает меню только с QR-пунктами: «Показать QR-код настроек», а для приложения «Показать QR-код адреса»; в QR-листе есть кнопка «Поделиться» (системный лист iOS), даже если доступ выключен. Строка «Группа» — только для чтения (состав меняется перетаскиванием). Строка «Образ» показывает полное имя с тегом (например nginx:latest) и открывает карточку образа как в Библиотеке, но без пары кнопок «Создать приложение» и «Удалить». В нижнем блоке над «Удалить приложение» — строка «Очистить данные приложения» (#clearDataRow, data-act=clear-app-data) с подписью «Настройки сохранятся» и оранжевой иконкой очистки; видна всегда, независимо от состояния ядра. Нажатие открывает диалог #clearDataModal «Очистить данные приложения?» с текстом «Данные приложения будут удалены, приложение остановится. Настройки сохранятся.» и кнопками «Отмена»/«Очистить» (destructive). Во время очистки строка показывает «Очищаю данные…», спиннер и полосу прогресса, неактивна; по завершении — тост «Данные очищены», приложение остановлено. Ошибка — баннер #detailClearError с текстом ошибки. Пока образ скачивается, статус-строка «Веб-сервер» показывает «Скачивается…» с оранжевым индикатором, даже если запуск стоит в очереди (не «Запускается…»); демо-чип «Скачивается…». Если приложение завершилось само с ненулевым кодом выхода, в списке/обзоре держится красная точка, пока пользователь не запустит приложение заново или не откроет настройки/обзор; открытие обзора/настроек гасит красную точку в списке, а баннер «Приложение вылетело» с кодом выхода остаётся до следующего запуска."],
     browser: ["", "Safari · предпросмотр", "Кнопка ↗ открывает сайт приложения во встроенном предпросмотре Safari (SFSafariViewController), а не в полном браузере: сверху «Готово» и адресная капсула с замком, страница на весь экран, снизу назад / вперёд / «Поделиться» / «Открыть в Safari»."],
-    edit: ["6", "Приложение · изменить", "Основная форма — нативный сгруппированный список (карточки-секции «Приложение», «Данные», «Переменные и команда», «Расширенные настройки»; адрес подключения — подпись под секцией «Приложение»): поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт (два поля «порт → цель», справа кнопка «+»; дополнительные строки порта под основной с теми же двумя полями без подписи, удаление штатным свайпом iOS (системный List, красная «Удалить», полный свайп удаляет строку); в поле «цель» можно вписать «53/udp»), выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого устройства», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS), строка «Автозапуск» с переключателем `.switch` (по умолчанию выключен, `?` «Запускать приложение автоматически при открытии Stead»; в `s-create` строки нет); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, **Данные** — редактируемые строки томов `том:/путь[:ro]` с удалением штатным свайпом iOS (системный List) и «Добавить папку…», **Переменные и команда**: переменные окружения, поле «Команда» и под ним поле «Аргументы» (такой же однострочный input, placeholder «дополняют команду образа», help-подсказка «Аргументы»: «Аргументы дополняют ENTRYPOINT или команду образа, например --host tcp://stead-api:2375. Если поле пустое, аргументы не передаются.»; пример — Portainer CE: порт 9000:9000, «Аргументы» `--host tcp://stead-api:2375`); внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка «Сохранить» закреплена внизу экрана поверх прокручиваемого содержимого (панель вкладок на форме скрыта), внизу формы — только она. В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и кнопка «Добавить параметр» → лист «Параметр» (29 параметров, прокручиваемый список без групп; тап по строке добавляет параметр и закрывает лист, сверху «Закрыть»: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением штатным свайпом iOS (системный List, полный свайп удаляет строку) и кнопкой «Вставить из команды запуска». Журнал остаётся отдельной строкой в расширенных настройках. В шапке-карточке при активном скачивании образа — статус «Скачивается…» с оранжевым индикатором (вместо «Работает …»), даже если запуск в очереди."],
+    edit: ["6", "Приложение · изменить", "Основная форма — нативный сгруппированный список (карточки-секции «Приложение», «Данные», «Переменные и команда», «Расширенные настройки»; адрес подключения — подпись под секцией «Приложение»): поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт (два поля «порт → цель», справа кнопка «+»; дополнительные строки порта под основной с теми же двумя полями без подписи, удаление штатным свайпом iOS (системный List, красная «Удалить», полный свайп удаляет строку); в поле «цель» можно вписать «53/udp»), выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого устройства», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS), строка «Автозапуск» с переключателем `.switch` (по умолчанию выключен, `?` «Запускать приложение автоматически при открытии Stead»; в `s-create` строки нет); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, **Данные** — редактируемые строки томов `том:/путь[:ro]` с удалением штатным свайпом iOS (системный List) и «Добавить папку…», **Переменные и команда**: переменные окружения, поле «Команда» и под ним поле «Аргументы» (такой же однострочный input, placeholder «дополняют команду образа», help-подсказка «Аргументы»: «Аргументы дополняют ENTRYPOINT или команду образа, например --host tcp://stead-api:2375. Если поле пустое, аргументы не передаются.»; пример — Portainer CE: порт 9000:9000, «Аргументы» `--host tcp://stead-api:2375`); внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка «Сохранить» закреплена внизу экрана поверх прокручиваемого содержимого (панель вкладок на форме скрыта), внизу формы — только она. В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и кнопка «Добавить параметр» → лист «Параметр» (30 параметров, прокручиваемый список без групп; тап по строке добавляет параметр и закрывает лист, сверху «Закрыть»; под названием каждого параметра — серая моноширинная строка аргумента docker run (12pt, --restart/--memory/…): Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose), Доступ к Docker API (--label stead.dockerApi=full)) с добавлением строк, удалением штатным свайпом iOS (системный List, полный свайп удаляет строку) и кнопкой «Вставить из команды запуска». Журнал остаётся отдельной строкой в расширенных настройках. В шапке-карточке при активном скачивании образа — статус «Скачивается…» с оранжевым индикатором (вместо «Работает …»), даже если запуск в очереди."],
     'param-picker': ["", "Параметр", "Лист выбора параметра расширенных настроек: заголовок «Параметр», сверху «Закрыть», прокручиваемый список оставшихся параметров без групп; тап по строке добавляет параметр в форму и закрывает лист; уже добавленные одноразовые параметры скрыты, повторяемые остаются."],
-    logs: ["7", "Журнал приложения", "Чистое тёмное окно-лист: моноширинные строки без цветных категорий и бейджей; ошибки красным, предупреждения жёлтым, успешный старт зелёным. В панели навигации — выбор сеанса (иконка часов; последний или любой сохранённый сеанс, старые доступны и у остановленного приложения), «Готово» и «Поделиться» с меню «Текстом» / «ZIP» (системный лист iOS) вместо копирования. Под выбранный сеанс вверху — подпись («Сеанс: сегодня 14:02 · текущий»), ниже — его строки; пусто при включённом ядре — «Приложение ещё не запущено: журнал появится после запуска.», при выключенном — «Приложение ещё не запущено: журнал появится после включения ядра.». Открывается из обзора приложения строкой «Журнал»."],
+    logs: ["7", "Журнал приложения", "Окно-лист в цветах текущей темы (фон var(--bg), строки подстраиваются под тему, не фиксированный тёмный терминал): моноширинные строки без цветных категорий и бейджей; ошибки красным, предупреждения жёлтым, успешный старт зелёным. В панели навигации — выбор сеанса (иконка часов; последний или любой сохранённый сеанс, старые доступны и у остановленного приложения), «Готово» и «Поделиться» с меню «Текстом» / «ZIP» (системный лист iOS) вместо копирования. Под выбранный сеанс вверху — подпись («Сеанс: сегодня 14:02 · текущий»), ниже — его строки; пусто при включённом ядре — «Приложение ещё не запущено: журнал появится после запуска.», при выключенном — «Приложение ещё не запущено: журнал появится после включения ядра.». Открывается из обзора приложения строкой «Журнал»."],
     terminal: ["8", "Приложение · терминал", "Настоящий /bin/sh под капотом, но с подсказками частых команд для новичков. Таб-бар скрыт, ряда быстрых команд нет. В шапке — заголовок «Терминал» и «Очистить». Клавиатурная панель как в Termius: esc, tab, ctrl, alt, стрелки, ⌫, | / - ~; при активном ctrl/alt появляется строка букв A–Z. Поле ввода с «$» и кнопкой отправки."],
-    group: ["9", "Группа · окно поверх списка", "Открывается как небольшое окно поверх списка приложений: затемнённый фон (тап по фону закрывает), скруглённая карточка, без отдельного экрана навигации и без стрелки «назад». В шапке — иконка папки, название, состояние и кнопка «Запустить / Остановить» всей группы (при запуске участников — спиннер и текст «Остановить», не обрезается; в блоке группы на s-apps при запуске — спиннер вместо треугольника); Внутри — те же квадратные блоки, что на s-apps, но без кнопки питания: серый прочерк «—»; одна сетка всех приложений группы по алфавиту, без заголовков «Работают»/«Остановлены» и без разделителя; группа всегда в одном состоянии: либо все приложения работают, либо все остановлены. Добавление в работающую группу запускает добавленное приложение, в остановленную — останавливает; переключатель питания в настройках приложения из группы действует на всю группу. Индикатор группы зелёный, если группа работает (все приложения), серый — если остановлена; смешанного состояния и жёлтого индикатора нет."],
+    group: ["9", "Группа · окно поверх списка", "Открывается как небольшое окно поверх списка приложений: затемнённый фон (тап по фону закрывает), скруглённая карточка (тёмное стекло rgba(18,18,22,.46) в тёмной теме; в светлой — светлое стекло на белой подложке rgba(255,255,255,.62), тень слабее), без отдельного экрана навигации и без стрелки «назад». В шапке — иконка папки, название, состояние и кнопка «Запустить / Остановить» всей группы (при запуске участников — спиннер и текст «Остановить», не обрезается; в блоке группы на s-apps при запуске — спиннер вместо треугольника); Внутри — те же квадратные блоки, что на s-apps, но без кнопки питания: серый прочерк «—»; одна сетка всех приложений группы по алфавиту, без заголовков «Работают»/«Остановлены» и без разделителя; группа всегда в одном состоянии: либо все приложения работают, либо все остановлены. Добавление в работающую группу запускает добавленное приложение, в остановленную — останавливает; переключатель питания в настройках приложения из группы действует на всю группу. Индикатор группы зелёный, если группа работает (все приложения), серый — если остановлена; смешанного состояния и жёлтого индикатора нет."],
     newgroup: ["10", "Новая группа", "Одно поле «Название» без ограничений (любые буквы, эмодзи, символы) и честная подпись: цвет рамки выбирается случайно и остаётся за группой. Создать группу можно и из формы нового приложения."],
     scan: ["12", "Сканировать QR", "Камера с рамкой и одна строка подсказки. Как только код распознан — снизу карточка «Найдено» с кнопкой «Добавить». Камера недоступна — есть буфер и ручной ввод."],
     found: ["13", "Из буфера · найдено", "Stead показывает, что распознал в буфере: строка команды, образ, порт, переменные. Ничего не ставится, пока не нажали «Добавить приложение». Не распознал — подсказка, что положить в буфер."],
@@ -5762,7 +5770,8 @@ CMD ["python3", "app.py"]</textarea>
       'stop-timeout': ['Таймаут остановки, с', 'Сколько секунд ждать остановки приложения перед принудительным завершением (--stop-timeout).'],
       healthcheck: ['Проверка состояния (healthcheck)', 'Команда, которая проверяет, что приложение работает; выполняется не реже указанного интервала (--health-cmd, --health-interval, --health-timeout, --health-retries, --health-start-period).'],
       init: ['Процесс-инициализатор (init)', 'Запускает внутри приложения небольшой init-процесс, который перенаправляет сигналы и собирает дочерние процессы (--init).'],
-      expose: ['Открыть порт внутри сети', 'Открывает порт приложения для других приложений в общей сети, не публикуя его на устройстве (--expose).']
+      expose: ['Открыть порт внутри сети', 'Открывает порт приложения для других приложений в общей сети, не публикуя его на устройстве (--expose).'],
+      'docker-api': ['Доступ к Docker API', 'Полный доступ к Docker API: контейнер видит и меняет контейнеры всех групп, общие образы и тома; нужен Portainer и другим клиентам Docker API. Служебные маршруты Stead остаются доступны только приложению.']
     };
     var helpSheet = document.getElementById('helpSheet');
     var helpSheetTitle = document.getElementById('helpSheetTitle');
@@ -5787,37 +5796,38 @@ CMD ["python3", "app.py"]</textarea>
 
     function docUrl(a){ return ''; }
     var ADV_FIELDS = {
-      restart: {label:'Перезапуск', repeat:false, help:'restart', control:'cycle', cycle:['при сбое','нет','всегда'], val:'при сбое'},
-      memory: {label:'Память, МБ', repeat:false, help:'memory', control:'num', val:'512'},
-      cpus: {label:'Процессор (ядер)', repeat:false, help:'cpus', control:'num', val:'2'},
-      user: {label:'Пользователь', repeat:false, help:'user', control:'text', val:'root'},
-      privileged: {label:'Привилегированный', repeat:false, help:'privileged', control:'switch'},
-      label: {label:'Метки (KEY=value)', repeat:true, help:'label', control:'text', val:'', placeholder:'KEY=value'},
-      'shm-size': {label:'Размер /dev/shm, МБ', repeat:false, help:'shm-size', control:'num', val:'64'},
-      'log-driver': {label:'Драйвер журнала', repeat:false, help:'log-driver', control:'cycle', cycle:['json-file','local','none'], val:'json-file'},
-      'log-opt': {label:'Ротация журнала', repeat:false, help:'log-opt', control:'rot', v1:'10', v2:'3'},
-      'memory-swap': {label:'Лимит swap, МБ', repeat:false, help:'memory-swap', control:'num', val:'1024'},
-      'cpu-shares': {label:'Вес процессора (cpu shares)', repeat:false, help:'cpu-shares', control:'num', val:'1024'},
-      'read-only': {label:'Только чтение', repeat:false, help:'read-only', control:'switch'},
-      entrypoint: {label:'Точка входа (entrypoint)', repeat:false, help:'entrypoint', control:'text', val:'', placeholder:'/start.sh'},
-      hostname: {label:'Имя хоста', repeat:false, help:'hostname', control:'text', val:'', placeholder:'web'},
-      workdir: {label:'Рабочий каталог', repeat:false, help:'workdir', control:'text', val:'', placeholder:'/app'},
-      'add-host': {label:'Запись /etc/hosts', repeat:true, help:'add-host', control:'text', val:'', placeholder:'api.local:10.0.0.2'},
-      dns: {label:'DNS-сервер', repeat:true, help:'dns', control:'text', val:'', placeholder:'1.1.1.1'},
-      'dns-search': {label:'Домен поиска DNS', repeat:true, help:'dns-search', control:'text', val:'', placeholder:'local'},
-      'dns-opt': {label:'Опция DNS', repeat:true, help:'dns-opt', control:'text', val:'', placeholder:'ndots:1'},
-      'cap-add': {label:'Добавить capability', repeat:true, help:'cap-add', control:'text', val:'', placeholder:'NET_ADMIN'},
-      'cap-drop': {label:'Убрать capability', repeat:true, help:'cap-drop', control:'text', val:'', placeholder:'ALL'},
-      device: {label:'Устройство', repeat:true, help:'device', control:'text', val:'', placeholder:'/dev/tty0:/dev/tty0'},
-      'pids-limit': {label:'Лимит процессов (pids)', repeat:false, help:'pids-limit', control:'num', val:'256'},
-      ulimit: {label:'Лимит ресурсов (ulimit)', repeat:true, help:'ulimit', control:'text', val:'', placeholder:'nofile=1024:2048'},
-      'stop-signal': {label:'Сигнал остановки', repeat:false, help:'stop-signal', control:'cycle', cycle:['SIGTERM','SIGINT','SIGQUIT'], val:'SIGTERM'},
-      'stop-timeout': {label:'Таймаут остановки, с', repeat:false, help:'stop-timeout', control:'num', val:'10'},
-      healthcheck: {label:'Проверка состояния (healthcheck)', repeat:false, help:'healthcheck', control:'health'},
-      init: {label:'Процесс-инициализатор (init)', repeat:false, help:'init', control:'switch'},
-      expose: {label:'Открыть порт внутри сети', repeat:true, help:'expose', control:'text', val:'', placeholder:'8080'}
+      restart: {label:'Перезапуск', repeat:false, help:'restart', arg:'--restart', control:'cycle', cycle:['при сбое','нет','всегда'], val:'при сбое'},
+      memory: {label:'Память, МБ', repeat:false, help:'memory', arg:'--memory', control:'num', val:'512'},
+      cpus: {label:'Процессор (ядер)', repeat:false, help:'cpus', arg:'--cpus', control:'num', val:'2'},
+      user: {label:'Пользователь', repeat:false, help:'user', arg:'--user', control:'text', val:'root'},
+      privileged: {label:'Привилегированный', repeat:false, help:'privileged', arg:'--privileged', control:'switch'},
+      label: {label:'Метки (KEY=value)', repeat:true, help:'label', arg:'--label', control:'text', val:'', placeholder:'KEY=value'},
+      'shm-size': {label:'Размер /dev/shm, МБ', repeat:false, help:'shm-size', arg:'--shm-size', control:'num', val:'64'},
+      'log-driver': {label:'Драйвер журнала', repeat:false, help:'log-driver', arg:'--log-driver', control:'cycle', cycle:['json-file','local','none'], val:'json-file'},
+      'log-opt': {label:'Ротация журнала', repeat:false, help:'log-opt', arg:'--log-opt', control:'rot', v1:'10', v2:'3'},
+      'memory-swap': {label:'Лимит swap, МБ', repeat:false, help:'memory-swap', arg:'--memory-swap', control:'num', val:'1024'},
+      'cpu-shares': {label:'Вес процессора (cpu shares)', repeat:false, help:'cpu-shares', arg:'--cpu-shares', control:'num', val:'1024'},
+      'read-only': {label:'Только чтение', repeat:false, help:'read-only', arg:'--read-only', control:'switch'},
+      entrypoint: {label:'Точка входа (entrypoint)', repeat:false, help:'entrypoint', arg:'--entrypoint', control:'text', val:'', placeholder:'/start.sh'},
+      hostname: {label:'Имя хоста', repeat:false, help:'hostname', arg:'--hostname', control:'text', val:'', placeholder:'web'},
+      workdir: {label:'Рабочий каталог', repeat:false, help:'workdir', arg:'--workdir', control:'text', val:'', placeholder:'/app'},
+      'add-host': {label:'Запись /etc/hosts', repeat:true, help:'add-host', arg:'--add-host', control:'text', val:'', placeholder:'api.local:10.0.0.2'},
+      dns: {label:'DNS-сервер', repeat:true, help:'dns', arg:'--dns', control:'text', val:'', placeholder:'1.1.1.1'},
+      'dns-search': {label:'Домен поиска DNS', repeat:true, help:'dns-search', arg:'--dns-search', control:'text', val:'', placeholder:'local'},
+      'dns-opt': {label:'Опция DNS', repeat:true, help:'dns-opt', arg:'--dns-opt', control:'text', val:'', placeholder:'ndots:1'},
+      'cap-add': {label:'Добавить capability', repeat:true, help:'cap-add', arg:'--cap-add', control:'text', val:'', placeholder:'NET_ADMIN'},
+      'cap-drop': {label:'Убрать capability', repeat:true, help:'cap-drop', arg:'--cap-drop', control:'text', val:'', placeholder:'ALL'},
+      device: {label:'Устройство', repeat:true, help:'device', arg:'--device', control:'text', val:'', placeholder:'/dev/tty0:/dev/tty0'},
+      'pids-limit': {label:'Лимит процессов (pids)', repeat:false, help:'pids-limit', arg:'--pids-limit', control:'num', val:'256'},
+      ulimit: {label:'Лимит ресурсов (ulimit)', repeat:true, help:'ulimit', arg:'--ulimit', control:'text', val:'', placeholder:'nofile=1024:2048'},
+      'stop-signal': {label:'Сигнал остановки', repeat:false, help:'stop-signal', arg:'--stop-signal', control:'cycle', cycle:['SIGTERM','SIGINT','SIGQUIT'], val:'SIGTERM'},
+      'stop-timeout': {label:'Таймаут остановки, с', repeat:false, help:'stop-timeout', arg:'--stop-timeout', control:'num', val:'10'},
+      healthcheck: {label:'Проверка состояния (healthcheck)', repeat:false, help:'healthcheck', arg:'--health-cmd', control:'health'},
+      init: {label:'Процесс-инициализатор (init)', repeat:false, help:'init', arg:'--init', control:'switch'},
+      expose: {label:'Открыть порт внутри сети', repeat:true, help:'expose', arg:'--expose', control:'text', val:'', placeholder:'8080'},
+      'docker-api': {label:'Доступ к Docker API', repeat:false, help:'docker-api', arg:'--label stead.dockerApi=full', control:'switch'}
     };
-    var ADV_ORDER = ['restart','memory','cpus','user','privileged','label','shm-size','log-driver','log-opt','memory-swap','cpu-shares','read-only','entrypoint','hostname','workdir','add-host','dns','dns-search','dns-opt','cap-add','cap-drop','device','pids-limit','ulimit','stop-signal','stop-timeout','healthcheck','init','expose'];
+    var ADV_ORDER = ['restart','memory','cpus','user','privileged','label','shm-size','log-driver','log-opt','memory-swap','cpu-shares','read-only','entrypoint','hostname','workdir','add-host','dns','dns-search','dns-opt','cap-add','cap-drop','device','pids-limit','ulimit','stop-signal','stop-timeout','healthcheck','init','expose','docker-api'];
     function escAttr(v){ return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
     function advRowsEl(mode){ return document.getElementById(mode === 'create' ? 'createAdvRows' : 'advSettingsList'); }
     function advUsedCounts(mode){
@@ -5835,7 +5845,7 @@ CMD ["python3", "app.py"]</textarea>
       if (!list) return;
       list.innerHTML = advAvailableKeys(mode).map(function(k){
         var f = ADV_FIELDS[k];
-        return '<button type="button" class="row plain tap param-pick-row" data-act="adv-pick" data-param-key="' + k + '"><span class="k" style="font-size:15px">' + f.label + '</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>';
+        return '<button type="button" class="row plain tap param-pick-row" data-act="adv-pick" data-param-key="' + k + '"><span class="grow" style="display:flex;flex-direction:column;align-items:flex-start;gap:3px"><span class="k" style="font-size:15px">' + f.label + '</span><span class="param-arg">' + f.arg + '</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>';
       }).join('');
     }
     function openParamPicker(mode){
@@ -5937,6 +5947,15 @@ CMD ["python3", "app.py"]</textarea>
         showToast('Добавлена строка тома');
       });
     });
+    if (document.getElementById('createAdvRows')){
+      addAdvParam('create', 'restart', 'on-failure:3');
+      addAdvParam('create', 'memory', '512');
+    }
+    if (document.getElementById('advSettingsList')){
+      addAdvParam('edit', 'restart', 'on-failure:3');
+      addAdvParam('edit', 'memory', '512');
+    }
+    if (document.getElementById('editExtraPorts')) addExtraPort('edit', '8082', '80', false);
     // «Вставить из команды запуска» — лист вставки команды и разбор параметров
     var pasteRunMode = 'create';
     var pasteRunModal = document.getElementById('pasteRunModal');
