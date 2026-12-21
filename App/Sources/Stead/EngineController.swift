@@ -167,6 +167,8 @@ enum EngineRunner {
         let lower = line.lowercased()
         return lower.contains("_uinavigationparallaxtransition")
             || lower.contains("interruptibleanimatorfortransition")
+            || lower.contains("kcfrunloopcommonmodes")
+            || lower.contains("_cfrunlooperror_runcalledwithinvalidmode")
     }
 
     /// QEMUKit пишет в qemu.log и штатные вехи запуска/остановки движка, и
@@ -198,7 +200,7 @@ enum EngineRunner {
 
         func failed(_ reason: String) async -> EngineRunResult {
             status.fail(reason)
-            log.error("engine", "отказ: \(reason)")
+            log.error("engine", "ошибка: \(reason)")
             await report(status)
             return EngineRunResult(status: status, readySeconds: nil)
         }
@@ -240,9 +242,7 @@ enum EngineRunner {
             status.phase = .preparing
             status.detail = "готовлю образы на диске устройства"
             await report(status)
-            log.info("образы", "готовлю containerd на images.img (ВМ выключена, гость не запускается)")
-            log.debug("memory", "память до подготовки образов: \(EngineController.footprintMB()) МБ")
-            let syncStart = Date()
+            log.info("образы", "готовлю образы на диске (Docker не запускаю)")
             let pendingCleanup = (try? LocalStore(root: paths.storeDir).pendingDeletes()) ?? PendingDeletes()
             let pendingRemovals = pendingCleanup.imageReferences
             do {
@@ -255,23 +255,22 @@ enum EngineRunner {
                 )
                 log.info(
                     "образы",
-                    "containerd на диске устройства готов: образов \(report.images), новых слоёв \(report.addedLayers), удалено образов \(report.removedImages.count)"
+                    "образы готовы: \(report.images), новых слоёв \(report.addedLayers), удалено \(report.removedImages.count)"
                 )
-                log.debug("memory", "память после подготовки образов: \(EngineController.footprintMB()) МБ (за \(elapsed(since: syncStart)) с)")
             } catch {
                 return await failed("подготовка образов на images.img: \(error)")
             }
 
             status.phase = .restoring
-            status.detail = "восстанавливаю золотой снапшот"
+            status.detail = "восстанавливаю снимок"
             await report(status)
-            log.info("golden", "золотой снапшот на месте — восстанавливаю раннее состояние ВМ (диски остаются рабочими)")
+            log.info("golden", "восстанавливаю снимок ВМ")
         } else {
             // Первый запуск: только холодная загрузка до раннего шлагбаума и
             // съёмка golden. Рабочие диски не монтируются, образы на images.img
             // не трогаем, containerd и контейнеры не запускаются — гость не
             // получает `go`. Подготовка образов и Docker будут при включении ВМ.
-            log.info("golden", "золотого снапшота нет — холодная загрузка; снимаю ранний снапшот до монтирования дисков, без запуска Docker и контейнеров")
+            log.info("golden", "снимка нет — первый запуск: готовлю быстрый запуск, Docker не запускаю")
         }
         if golden {
             QEMU.restore(fromStateFile: paths.goldenVMState.path)
@@ -297,7 +296,7 @@ enum EngineRunner {
         }
 
         if !golden && store.filesPresent {
-            log.info("golden", "золотой снапшот не подходит (другой образ или старая версия) — холодная загрузка, ранний снапшот будет снят заново")
+            log.info("golden", "снимок устарел — готовлю новый")
         }
 
         // Консоль гостя читаем всё время, пока живёт ВМ: логи изнутри гостя
@@ -307,13 +306,13 @@ enum EngineRunner {
             url: paths.consoleLog,
             onLine: { line in
                 let low = line.lowercased()
+                // Обычные строки ядра (загрузка, драйверы, таймеры) в журнал не
+                // пишем — они остаются в console.log; в сессии только сбои.
                 if low.contains("panic") || low.contains("error") || low.contains("fail") {
-                    log.warn("linux", line)
-                } else {
-                    log.debug("linux", line)
+                    log.warn("guest", "сбой в ВМ: \(String(line.prefix(220)))")
                 }
             },
-            onError: { reason in log.warn("linux", reason) }
+            onError: { reason in log.warn("guest", "консоль ВМ: \(reason)") }
         )
         console.start()
         handle.setConsole(console)
@@ -322,23 +321,22 @@ enum EngineRunner {
             url: paths.qemuLog,
             pollInterval: 0.25,
             onLine: { line in
-                if EngineRunner.qemuLogLineIsNoise(line) { return }
+                // В журнал попадают только предупреждения QEMU; штатные вехи
+                // запуска и шум UIKit остаются в qemu.log.
                 if EngineRunner.qemuLogLineIsWarning(line) {
-                    log.warn("qemu", line)
-                } else {
-                    log.debug("qemu", line)
+                    log.warn("qemu", "ВМ: \(String(line.prefix(240)))")
                 }
             },
-            onError: { reason in log.warn("qemu", "чтение qemu.log: \(reason)") }
+            onError: { reason in log.warn("qemu", "журнал ВМ: \(reason)") }
         )
         qemuLog.start()
         handle.setQEMULog(qemuLog)
 
         let startedAt = Date()
-        if let qmpSocket = monitorSocketPath {
-            log.debug("engine", "QMP: Unix-сокет в tmp (\(qmpSocket.utf8.count) байт) — переживает паузу приложения")
+        if monitorSocketPath != nil {
+            log.debug("engine", "управление ВМ через локальный сокет")
         } else {
-            log.warn("engine", "QMP: путь сокета не влезает в sun_path — остаётся TCP loopback")
+            log.warn("engine", "управление ВМ: локальный сокет не создан, работаю через TCP")
         }
         guard let instance = QEMU.start(
             QEMU.Configuration(
@@ -362,11 +360,11 @@ enum EngineRunner {
             )
         ) else {
             handle.setConsole(nil)
-            log.debug("engine", "QEMU не стартовал: \(QEMU.lastError)")
+            log.debug("engine", "ВМ не запустилась: \(QEMU.lastError)")
             return await failed("Ядро не запустилось. Подробности в журнале.")
         }
         handle.set(instance)
-        log.info("engine", golden ? "движок запущен из снапшота" : "движок запущен холодно")
+        log.info("engine", golden ? "ВМ запущена из снимка" : "ВМ запущена с нуля")
 
         status.phase = golden ? .restoring : .booting
         status.detail = golden
@@ -433,7 +431,7 @@ enum EngineRunner {
             // нажатия «Включить ВМ» (там будет и подготовка образов).
             let elapsed = clock.activeElapsed(since: startedAt)
             let seconds = String(format: "%.1f", elapsed)
-            log.info("engine", "первый запуск завершён за \(seconds) с; выключаю ядро до нажатия «Включить ВМ»")
+            log.info("engine", "первый запуск готов за \(seconds) с; Docker выключен до нажатия «Включить ядро»")
             if let error = await freezeEarlyGuest(instance: instance, log: log) {
                 return await failed(error)
             }
@@ -441,11 +439,11 @@ enum EngineRunner {
             status.source = nil
             status.detail = "системный снимок готов"
             await report(status)
-            log.info("engine", "золотой снапшот снят, ВМ выключена; диски не монтировались, контейнеры не запускались")
+            log.info("engine", "снимок готов, ВМ выключена")
             return EngineRunResult(status: status, readySeconds: elapsed)
         }
 
-        log.info("engine", "отправляю гостю go: продолжаю загрузку дисков и Docker")
+        log.info("engine", "продолжаю запуск: диски и Docker")
         if let goError = await sendGo(instance: instance, log: log, clock: clock) {
             return await failed(goError)
         }
@@ -473,7 +471,7 @@ enum EngineRunner {
 
         status.markReady(.golden)
         status.detail = "готово за \(seconds) с"
-        log.info("engine", "Docker готов за \(seconds) с (снапшот)")
+        log.info("engine", "Docker готов за \(seconds) с (из снимка)")
         await report(status)
         return EngineRunResult(status: status, readySeconds: elapsed)
     }
@@ -499,7 +497,7 @@ enum EngineRunner {
             }
             let elapsed = clock.activeElapsed(since: started)
             if elapsed >= nextReport {
-                log.debug("engine", "жду готовность системы: \(Int(elapsed)) с")
+                log.debug("engine", "жду систему: \(Int(elapsed)) с")
                 nextReport += 5
             }
             try? await Task.sleep(nanoseconds: 300_000_000)
@@ -515,7 +513,7 @@ enum EngineRunner {
         while clock.activeElapsed(since: started) < 45 {
             if !QEMU.isAlive(instance) { return "Ядро остановилось при запуске" }
             if GuestControl.send(command: "go", timeout: 5) == "ok" {
-                log.info("engine", "гость получил go")
+                log.info("engine", "гость продолжает запуск")
                 return nil
             }
             try? await Task.sleep(nanoseconds: 500_000_000)
@@ -547,22 +545,18 @@ enum EngineRunner {
         let vmstate = staging.appendingPathComponent("vmstate.bin")
 
         await progress("ставлю систему на паузу")
-        let pauseStart = Date()
-        log.debug("qmp", "pause (съёмка golden)")
         guard QEMU.pause(instance) == 0 else {
             try? manager.removeItem(at: staging)
             return "не удалось поставить ядро на паузу"
         }
-        log.debug("golden", "этап пауза: \(elapsed(since: pauseStart)) с")
 
         // Копию того же раннего состояния пишем во внутренний снимок qcow2
         // ДО `migrate` в файл: после завершения migrate блок-слой QEMU уже не
         // принимает snapshot-save. Рабочие raw-диски в снимок не входят.
         await progress("сохраняю снимок")
         let snapshotStart = Date()
-        log.debug("qmp", "snapshot-save tag=golden")
         if QEMU.snapshotSave(instance, tag: "golden") != 0 {
-            log.debug("engine", "снимок QEMU: \(QEMU.lastError)")
+            log.debug("engine", "снимок не создан: \(QEMU.lastError)")
             _ = QEMU.resume(instance)
             try? manager.removeItem(at: staging)
             return "не удалось сохранить снимок"
@@ -582,19 +576,16 @@ enum EngineRunner {
         }
         log.debug(
             "golden",
-            "этап снимок состояния в qcow2: \(elapsed(since: snapshotStart)) с, state.qcow2 \(megabytes(stateFile)) МБ"
+            "сохраняю снимок: \(elapsed(since: snapshotStart)) с, \(megabytes(stateFile)) МБ"
         )
 
         await progress("сохраняю состояние")
-        let stateStart = Date()
-        log.debug("qmp", "migrate to file vmstate.bin")
         if QEMU.saveState(instance, to: vmstate.path) != 0 {
             let reason = QEMU.lastError
             _ = QEMU.resume(instance)
             try? manager.removeItem(at: staging)
             return "состояние: \(reason)"
         }
-        log.debug("golden", "этап сохранение состояния: \(elapsed(since: stateStart)) с, vmstate.bin \(megabytes(vmstate)) МБ")
 
         let vmstateBytes = GuestAssets.fileSize(vmstate)
         guard vmstateBytes > 0, GoldenSnapshotStore.stateFileHasMagic(vmstate) else {
@@ -633,11 +624,10 @@ enum EngineRunner {
         }
 
         await progress("снимаю паузу")
-        log.debug("qmp", "cont после съёмки golden")
         guard QEMU.resume(instance) == 0 else {
             return "не удалось возобновить запуск"
         }
-        log.info("golden", "золотой снапшот снят за \(elapsed(since: totalStart)) с (только состояние ВМ)")
+        log.info("golden", "снимок готов за \(elapsed(since: totalStart)) с")
         return nil
     }
 
@@ -647,12 +637,11 @@ enum EngineRunner {
     /// QEMU и сброса кэша корневого диска.
     static func freezeEarlyGuest(instance: OpaquePointer, log: EngineLog) async -> String? {
         let started = Date()
-        log.debug("qmp", "pause, flushDisk root (подготовка к быстрому запуску)")
         guard QEMU.pause(instance) == 0 else {
             return "не удалось поставить ядро на паузу"
         }
         _ = QEMU.flushDisk(instance, id: "root")
-        log.info("engine", "ВМ выключена за \(elapsed(since: started)) с (подготовка к быстрому запуску)")
+        log.info("engine", "ВМ выключена за \(elapsed(since: started)) с — готов быстрый запуск")
         return nil
     }
 
@@ -674,12 +663,12 @@ enum EngineRunner {
         clock: ActiveTimeClock,
         report: @escaping @Sendable (EngineStatus) async -> Void
     ) async -> EngineRunResult {
-        var status = EngineStatus(phase: .preparing, detail: "пересоздаю золотой снимок")
+        var status = EngineStatus(phase: .preparing, detail: "пересоздаю снимок")
         await report(status)
 
         func failed(_ reason: String) async -> EngineRunResult {
             status.fail(reason)
-            log.error("engine", "отказ: \(reason)")
+            log.error("engine", "ошибка: \(reason)")
             await report(status)
             return EngineRunResult(status: status, readySeconds: nil)
         }
@@ -688,12 +677,11 @@ enum EngineRunner {
             return await failed("Ядро неожиданно остановилось — перезапустите Stead")
         }
         if guestWasRunning {
-            log.info("golden", "пересоздаю золотой снимок: штатно останавливаю гостя")
+            log.info("golden", "пересоздаю снимок: останавливаю ВМ")
             if let error = await suspendGuest(instance: instance, log: log) {
                 return await failed(error)
             }
         } else {
-            log.debug("qmp", "pause, flushDisk root/data/images (пересоздание golden)")
             guard QEMU.pause(instance) == 0 else {
                 return await failed("не удалось поставить ядро на паузу перед пересозданием")
             }
@@ -717,22 +705,19 @@ enum EngineRunner {
             }
         }
 
-        log.debug("qmp", "snapshot-delete tag=golden")
         if QEMU.snapshotDelete(instance, tag: "golden") != 0 {
             return await failed("не удалось удалить старый снимок")
         }
-        log.debug("qmp", "system_reset (пересоздание golden)")
         if QEMU.reset(instance) != 0 {
             return await failed("не удалось сбросить ядро")
         }
         // После system_reset из паузы машина стоит в prelaunch — запускаем
         // гостя. Если он уже пошёл сам, ошибка cont не отменяет пересоздание.
         if QEMU.resume(instance) != 0 {
-            log.debug("qmp", "cont после system_reset: \(QEMU.lastError)")
         }
 
         status.phase = .booting
-        status.detail = "загружаю гостя для нового золотого снимка"
+        status.detail = "загружаю гостя для нового снимка"
         await report(status)
         switch await waitForEarlyHandoff(
             instance: instance,
@@ -748,7 +733,7 @@ enum EngineRunner {
         }
 
         status.phase = .savingGolden
-        status.detail = "готовлю новый золотой снимок"
+        status.detail = "готовлю новый снимок"
         await report(status)
         let base = EngineStatus(
             phase: .savingGolden,
@@ -764,7 +749,7 @@ enum EngineRunner {
             plan: plan,
             progress: { stage in
                 var next = base
-                next.detail = "готовлю новый золотой снимок: \(stage)"
+                next.detail = "готовлю новый снимок: \(stage)"
                 await report(next)
             }
         ) {
@@ -777,9 +762,9 @@ enum EngineRunner {
         var idle = EngineStatus()
         idle.phase = .idle
         idle.source = nil
-        idle.detail = "золотой снимок пересоздан — нажмите «Включить ядро»"
+        idle.detail = "снимок пересоздан — нажмите «Включить ядро»"
         await report(idle)
-        log.info("golden", "золотой снапшот пересоздан в текущем движке; ВМ выключена")
+        log.info("golden", "снимок пересоздан, ВМ выключена")
         return EngineRunResult(status: idle, readySeconds: nil)
     }
 
@@ -790,16 +775,15 @@ enum EngineRunner {
     /// `snapshot-load` (`resumeSuspended`), а не создаёт новый QEMU.
     static func suspendGuest(instance: OpaquePointer, log: EngineLog) async -> String? {
         let started = Date()
-        let reply = GuestControl.send(command: "quiesce", timeout: 120)
-        log.info("engine", "выключение гостя: quiesce ответ \(reply ?? "нет")")
-        log.debug("qmp", "pause, flushDisk root/data/images")
+        _ = GuestControl.send(command: "quiesce", timeout: 120)
+        log.info("engine", "останавливаю ВМ")
         guard QEMU.pause(instance) == 0 else {
             return "не удалось поставить ядро на паузу"
         }
         _ = QEMU.flushDisk(instance, id: "root")
         _ = QEMU.flushDataDisk(instance)
         _ = QEMU.flushImagesDisk(instance)
-        log.info("engine", "ВМ выключена за \(elapsed(since: started)) с (гость остановлен, движок на паузе)")
+        log.info("engine", "ВМ остановлена за \(elapsed(since: started)) с")
         return nil
     }
 
@@ -821,7 +805,7 @@ enum EngineRunner {
 
         func failed(_ reason: String) async -> EngineRunResult {
             status.fail(reason)
-            log.error("engine", "отказ: \(reason)")
+            log.error("engine", "ошибка: \(reason)")
             await report(status)
             return EngineRunResult(status: status, readySeconds: nil)
         }
@@ -832,14 +816,11 @@ enum EngineRunner {
         // Сначала гарантированно останавливаем гостя (если он ещё работал
         // после неудачного включения), и только потом правим images.img:
         // гость не должен исполняться во время подготовки образов.
-        log.debug("qmp", "pause перед восстановлением golden")
         guard QEMU.pause(instance) == 0 else {
             return await failed("не удалось поставить ядро на паузу перед восстановлением")
         }
 
-        log.info("образы", "готовлю containerd на images.img (ВМ выключена, гость не запускается)")
-        log.debug("memory", "память до подготовки образов (движок на паузе): \(EngineController.footprintMB()) МБ")
-        let syncStart = Date()
+        log.info("образы", "готовлю образы на диске (Docker не запускаю)")
         let pendingCleanup = (try? LocalStore(root: paths.storeDir).pendingDeletes()) ?? PendingDeletes()
         let pendingRemovals = pendingCleanup.imageReferences
         do {
@@ -852,19 +833,17 @@ enum EngineRunner {
             )
             log.info(
                 "образы",
-                "containerd на диске устройства готов: образов \(report.images), новых слоёв \(report.addedLayers), удалено образов \(report.removedImages.count)"
+                "образы готовы: \(report.images), новых слоёв \(report.addedLayers), удалено \(report.removedImages.count)"
             )
-            log.debug("memory", "память после подготовки образов (движок на паузе): \(EngineController.footprintMB()) МБ (за \(elapsed(since: syncStart)) с)")
         } catch {
             return await failed("подготовка образов на images.img: \(error)")
         }
 
-        log.info("golden", "золотой снапшот на месте — восстанавливаю раннее состояние ВМ в текущем движке")
+        log.info("golden", "восстанавливаю снимок ВМ")
         status.phase = .restoring
-        status.detail = "восстанавливаю золотой снапшот"
+        status.detail = "восстанавливаю снимок"
         await report(status)
 
-        log.debug("qmp", "snapshot-load tag=golden")
         if QEMU.snapshotLoad(instance, tag: "golden") != 0 {
             return await failed("не удалось восстановить снимок")
         }
@@ -888,7 +867,7 @@ enum EngineRunner {
             break
         }
 
-        log.info("engine", "отправляю гостю go: продолжаю загрузку дисков и Docker")
+        log.info("engine", "продолжаю запуск: диски и Docker")
         if let goError = await sendGo(instance: instance, log: log, clock: clock) {
             return await failed(goError)
         }
@@ -915,7 +894,7 @@ enum EngineRunner {
         let seconds = String(format: "%.1f", elapsed)
         status.markReady(.golden)
         status.detail = "готово за \(seconds) с"
-        log.info("engine", "Docker готов за \(seconds) с (снапшот)")
+        log.info("engine", "Docker готов за \(seconds) с (из снимка)")
         await report(status)
         return EngineRunResult(status: status, readySeconds: elapsed)
     }
@@ -979,7 +958,7 @@ enum EngineRunner {
             }
             let elapsed = clock.activeElapsed(since: started)
             if elapsed >= nextReport {
-                log.debug("engine", "жду Docker: \(Int(elapsed)) с, гость: \(guestStatus(instance))")
+                log.debug("engine", "жду Docker: \(Int(elapsed)) с")
                 nextReport += 5
             }
             try? await Task.sleep(nanoseconds: 500_000_000)
@@ -1350,7 +1329,6 @@ final class EngineController: ObservableObject {
         catalogClient = DockerHubCatalogClient(cacheURL: DockerHubCatalog.cacheFileURL(root: paths.root))
 
         log.info("app", "\(SteadConfig.App.displayName) запущен")
-        log.debug("engine", "ресурсы ВМ (авто): \(plan.memoryMB) МБ RAM, \(plan.cpus) vCPU, swap \(plan.swapMB) МБ (tb-size \(SteadConfig.VM.tbSizeMB) МБ)")
         do {
             try localStore.prepare()
         } catch {
@@ -1417,7 +1395,6 @@ final class EngineController: ObservableObject {
         cloud.set(true, forKey: FirstVersionBadge.iCloudKey)
         cloud.synchronize()
         hasFirstVersion = true
-        log.info("app", "отметка первой версии поставлена: сборка App Store \(version), иконка SteadFirst доступна")
     }
 
     /// URL чека App Store. `Bundle.appStoreReceiptURL` в SDK iOS 18 помечен
@@ -1439,7 +1416,6 @@ final class EngineController: ObservableObject {
         UserDefaults.standard.set(true, forKey: FirstVersionBadge.localDefaultsKey)
         if !hasFirstVersion {
             hasFirstVersion = true
-            log.info("app", "отметка первой версии получена из iCloud key-value")
         }
     }
 
@@ -1454,10 +1430,9 @@ final class EngineController: ObservableObject {
             !EngineRunner.qemuLogLineIsNoise($0) && EngineRunner.qemuLogLineIsWarning($0)
         }
         if !previousWarnings.isEmpty {
-            log.warn("qemu", "хвост qemu.log прошлого запуска (до аварийного выхода): " + previousWarnings.joined(separator: " | "))
+            log.warn("qemu", "прошлый запуск прервался: " + previousWarnings.joined(separator: " | "))
         }
         try? FileManager.default.removeItem(at: paths.qemuLog)
-        log.debug("memory", "память приложения при запуске: \(Self.footprintMB()) МБ")
         loadLocalState()
         containerGroups = ((try? localStore.groups()) ?? []).sorted { $0.name < $1.name }
         groupsKnown = true
@@ -1480,7 +1455,7 @@ final class EngineController: ObservableObject {
         if store.isUsable(guestIdentity: identity, memoryMB: resources.memoryMB, cpus: resources.cpus) {
             return
         }
-        log.info("golden", "золотого снапшота нет — снимаю в фоне, Docker не запускаю")
+        log.info("golden", "снимка нет — готовлю его в фоне, Docker не запускаю")
         launch()
     }
 
@@ -2162,7 +2137,7 @@ final class EngineController: ObservableObject {
                 setPendingStart(localID, rowID: row.id)
             }
             loadLocalState()
-            log.debug("контейнеры", "контейнер \(displayName) перенесён в группу \(target ?? "без группы") на устройстве; сеть применится при следующем sync/старте")
+            log.debug("контейнеры", "переношу \(displayName) в группу \(target ?? "без группы")")
             refreshLog()
             return nil
         }
@@ -2176,7 +2151,7 @@ final class EngineController: ObservableObject {
         }
         loadLocalState()
         operationError = nil
-        log.debug("контейнеры", "контейнер \(displayName) перенесён в группу \(target ?? "без группы")")
+        log.debug("контейнеры", "переношу \(displayName) в группу \(target ?? "без группы")")
         refreshLog()
         if let oldDockerID, dockerReady {
             switchContainerGroupNetworkInBackground(
@@ -2505,7 +2480,7 @@ final class EngineController: ObservableObject {
         }.count
         if runningCount == members.count { return nil }
         if !(status.isReady && handle.current != nil) {
-            log.debug("контейнеры", "запуск группы \(group.name): движок выключен — сначала включаю ВМ")
+            log.debug("контейнеры", "запуск группы \(group.name): Docker выключен — включаю ВМ")
             refreshLog()
             startEngineIfNeeded()
             await waitForEngineIdle(timeout: EngineRunner.coldTimeout + 180)
@@ -2621,11 +2596,11 @@ final class EngineController: ObservableObject {
         if anyRunning == false {
             if EngineLaunchMode.current == .withApp {
                 deferredEngineStopReason = nil
-                log.debug("engine", "остановлена группа \(group.name) — последний контейнер остановлен, ядро остаётся запущенным (настройка «Вместе со Stead»)")
+                log.debug("engine", "группа \(group.name) остановлена; Docker остаётся включённым")
                 refreshLog()
                 refreshDocker(reason: "после остановки группы")
             } else {
-                log.info("engine", "остановлена группа \(group.name) — запущенных контейнеров не осталось, выключаю ядро")
+                log.info("engine", "группа \(group.name) остановлена — выключаю Docker")
                 refreshLog()
                 stopEngine(reason: "остановлен последний контейнер")
             }
@@ -3524,7 +3499,6 @@ final class EngineController: ObservableObject {
             if mapChanged {
                 UserDefaults.standard.set(map, forKey: VolumeNames.defaultsKey)
             }
-            log.debug("тома", "автоматические тома переведены в формат <образ>-XXXXXXXX: \(recordRenames.count)")
         }
         guard localVolumeDiskAvailable,
               !diskPairs.isEmpty,
@@ -3620,7 +3594,7 @@ final class EngineController: ObservableObject {
             }
             deferredEngineStopReason = reason
             operationError = nil
-            log.info("engine", "выключение ВМ отложено до конца текущей операции: \(reason)")
+            log.info("engine", "выключение Docker — после текущей операции: \(reason)")
             refreshLog()
         }
     }
@@ -3666,7 +3640,7 @@ final class EngineController: ObservableObject {
             }
             let identity = assets.guestIdentity(templates: templates)
             guard store.isUsable(guestIdentity: identity, memoryMB: resources.memoryMB, cpus: resources.cpus) else {
-                let message = "золотой снапшот не готов — перезапустите приложение"
+                let message = "снимок не готов — перезапустите приложение"
                 status.fail(message)
                 failPendingStart(message)
                 return
@@ -3683,13 +3657,13 @@ final class EngineController: ObservableObject {
         guard let reason = deferredEngineStopReason else { return }
         if EngineLaunchMode.current == .withApp {
             deferredEngineStopReason = nil
-            log.debug("engine", "отложенное выключение ядра отменено: настройка «Вместе со Stead»")
+            log.debug("engine", "выключение Docker отменено")
             return
         }
         guard !busy, !operationBusy, !dockerSyncing else { return }
         if !pendingStarts.isEmpty || !startingContainerIDs.isEmpty {
             deferredEngineStopReason = nil
-            log.debug("engine", "выключение ВМ отменено: готовится запуск контейнера")
+            log.debug("engine", "выключение Docker отменено — запускается контейнер")
             return
         }
         deferredEngineStopReason = nil
@@ -3741,8 +3715,7 @@ final class EngineController: ObservableObject {
                 await MainActor.run {
                     self?.operationStage = "готовлю образы на диске устройства"
                 }
-                log.info("образы", "готовлю containerd на images.img при выключении ВМ (гость остановлен)")
-                log.debug("memory", "память до подготовки образов (движок на паузе): \(EngineController.footprintMB()) МБ")
+                log.info("образы", "готовлю образы на диске")
                 let syncStart = Date()
                 do {
                     let pendingCleanup = (try? LocalStore(root: paths.storeDir).pendingDeletes()) ?? PendingDeletes()
@@ -3756,12 +3729,11 @@ final class EngineController: ObservableObject {
                     let seconds = String(format: "%.1f", Date().timeIntervalSince(syncStart))
                     log.info(
                         "образы",
-                        "containerd на диске устройства готов: образов \(report.images), новых слоёв \(report.addedLayers), удалено образов \(report.removedImages.count) (за \(seconds) с)"
+                        "образы готовы за \(seconds) с: \(report.images), новых слоёв \(report.addedLayers), удалено \(report.removedImages.count)"
                     )
-                    log.debug("memory", "память после подготовки образов (движок на паузе): \(EngineController.footprintMB()) МБ")
                 } catch {
                     imageFailure = "подготовка образов на images.img: \(error)"
-                    log.error("образы", "подготовка образов при выключении ВМ не удалась: \(error)")
+                    log.error("образы", "подготовка образов не удалась: \(error)")
                 }
             }
             await MainActor.run {
@@ -3800,7 +3772,7 @@ final class EngineController: ObservableObject {
                     ? "Ядро выключено — приложения остановлены, нажмите ▶ у приложения, чтобы включить ядро"
                     : "Ядро выключено — образы и приложения можно готовить на устройстве"
                 self.status = idle
-                log.info("engine", "ВМ выключена: Docker остановлен, диски сохранены")
+                log.info("engine", "Docker выключен")
                 self.refreshLog()
             }
         }
@@ -3834,10 +3806,8 @@ final class EngineController: ObservableObject {
         let clock = self.clock
         clock.reset()
         nonisolated(unsafe) let engine = instance
-        log.info("app", "запуск ВМ")
-        log.debug("engine", "ресурсы ВМ: \(plannedMemoryMB) МБ RAM, \(plannedCPUs) vCPU, swap \(swapMB) МБ, TCG (TCI), tb-size \(SteadConfig.VM.tbSizeMB) МБ")
-        log.debug("memory", "память приложения до восстановления ВМ: \(Self.footprintMB()) МБ")
-        log.info("engine", "восстанавливаю golden в текущем движке (snapshot-load)")
+        log.info("app", "включаю ВМ")
+        log.info("engine", "восстанавливаю снимок")
         Task.detached(priority: .userInitiated) { [weak self] in
             let report: @Sendable (EngineStatus) async -> Void = { status in
                 await MainActor.run { self?.status = status }
@@ -3955,7 +3925,7 @@ final class EngineController: ObservableObject {
             // экранам (readiness-тик опрашивает Docker каждые 3 с) — не делаем
             // этого, если флаг уже false.
             if dockerImagesKnown { dockerImagesKnown = false }
-            log.warn("образы", "docker image list (\(reason)): Docker API не ответил — \(Self.describeError(error))")
+            log.warn("образы", "список образов недоступен: \(Self.describeError(error))")
             return
         }
         let changed = dockerImages != list
@@ -3980,7 +3950,7 @@ final class EngineController: ObservableObject {
             list = value
         case .failure(let error):
             if dockerContainersKnown { dockerContainersKnown = false }
-            log.warn("контейнеры", "docker container list (\(reason)): Docker API не ответил — \(Self.describeError(error))")
+            log.warn("контейнеры", "список контейнеров недоступен: \(Self.describeError(error))")
             return
         }
         let changed = dockerContainers != list
@@ -3999,7 +3969,7 @@ final class EngineController: ObservableObject {
         case .lastRunningStopped:
             sawRunningContainerSinceVMStart = false
             if EngineLaunchMode.current == .withApp {
-                log.debug("engine", "остановлен последний контейнер — ядро остаётся запущенным (настройка «Вместе со Stead»)")
+                log.debug("engine", "контейнеры остановлены; Docker остаётся включённым")
             } else if status.isReady, handle.current != nil {
                 let decision = ContainerEngineStopFlow.afterStop(
                     anyRunning: false,
@@ -4011,11 +3981,11 @@ final class EngineController: ObservableObject {
                 )
                 switch decision {
                 case .stopNow:
-                    log.info("engine", "остановлен последний контейнер — выключаю ядро")
+                    log.info("engine", "контейнеры остановлены — выключаю Docker")
                     refreshLog()
                     stopEngine(reason: "остановлен последний контейнер")
                 case .deferStop:
-                    log.debug("engine", "остановлен последний контейнер; выключение ВМ отложено до конца текущей операции")
+                    log.debug("engine", "контейнеры остановлены; выключение Docker — после текущей операции")
                     deferredEngineStopReason = "остановлен последний контейнер"
                 case .cancelDeferred:
                     deferredEngineStopReason = nil
@@ -4445,8 +4415,7 @@ final class EngineController: ObservableObject {
         // ВМ (busy) и её остановки движок сам раскладывает образы, поэтому
         // повторный ContainerdStore.sync здесь недопустим.
         let vmOffline = !busy && localVolumeDiskAvailable
-        log.info("образы", "скачивание образа напрямую из реестра (OCI, без Docker): \(reference)")
-        log.debug("memory", "память до скачивания \(reference): \(Self.footprintMB()) МБ")
+        log.info("образы", "скачиваю образ \(reference) из реестра")
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             let client = RegistryClient(
                 transport: URLSessionRegistryTransport(),
@@ -4488,7 +4457,7 @@ final class EngineController: ObservableObject {
                             self.pullDebugLayers = progress.layersDone
                             log.debug(
                                 "образы",
-                                "OCI \(targetReference) (\(resolved.host)): \(progress.phase) · \(progress.downloadedBytes)/\(progress.totalBytes) Б · доля \(String(format: "%.2f", progress.fraction)) · слоёв \(progress.layersDone)/\(progress.layersKnown) · параллельно \(progress.activeLayers)"
+                                "скачиваю \(targetReference): \(progress.phase) · \(progress.downloadedBytes)/\(progress.totalBytes) Б · слоёв \(progress.layersDone)/\(progress.layersKnown)"
                             )
                         }
                     }
@@ -4498,10 +4467,6 @@ final class EngineController: ObservableObject {
                     layout.cleanTemporaryFiles()
                     throw CancellationError()
                 }
-                log.info(
-                    "memory",
-                    "память после скачивания \(reference) (OCI на устройстве): \(Self.footprintMB()) МБ"
-                )
                 if vmOffline {
                     await MainActor.run {
                         guard let self, self.imageDownloadToken === token, !token.isCancelled else { return }
@@ -4528,11 +4493,10 @@ final class EngineController: ObservableObject {
                     )
                     log.info(
                         "образы",
-                        "образ разложен в containerd на images.img: новых слоёв \(syncReport.addedLayers), изменено \(syncReport.changed)"
+                        "образ подготовлен: новых слоёв \(syncReport.addedLayers), изменено \(syncReport.changed)"
                     )
-                    log.debug("memory", "память после раскладки \(reference) в containerd: \(Self.footprintMB()) МБ")
                 } else {
-                    log.info("образы", "образ сохранён на устройстве; в containerd на images.img попадёт после выключения ВМ")
+                    log.info("образы", "образ сохранён; Docker увидит его после выключения ВМ")
                 }
                 if token.isCancelled || Task.isCancelled {
                     if !hadImageBefore { try? layout.removeImage(reference: stored.reference) }
@@ -4553,7 +4517,7 @@ final class EngineController: ObservableObject {
                     }
                     self.loadLocalState()
                     let size = ByteCountFormatter.string(fromByteCount: stored.sizeBytes, countStyle: .file)
-                    log.info("образы", "образ скачан на устройстве: \(stored.reference) · \(size) · \(stored.digest)")
+                    log.info("образы", "образ скачан: \(stored.reference) · \(size) · \(stored.digest)")
                     self.operationBusy = false
                     self.operationStage = ""
                     self.pullProgress = DockerPullProgress(
@@ -4671,7 +4635,7 @@ final class EngineController: ObservableObject {
         operationError = nil
         registrySignIn = nil
         operationStage = "отменяю скачивание"
-        log.info("образы", "отмена скачивания образа запрошена")
+        log.info("образы", "отменяю скачивание образа")
         refreshLog()
     }
 
@@ -5027,10 +4991,6 @@ final class EngineController: ObservableObject {
             return
         }
         operationError = nil
-        let portSummary = ports.map { mapping in
-            let host = mapping.hostPort.map(String.init) ?? "—"
-            return "\(mapping.containerPort)/\(mapping.protocol)→\(host)"
-        }.joined(separator: ", ")
         let conflictMessages = ContainerPortRules.conflicts(
             ports: ports,
             against: listSnapshot.filter { $0.id != container.id }.map {
@@ -5039,16 +4999,16 @@ final class EngineController: ObservableObject {
         )
         log.debug(
             "контейнеры",
-            "контейнер создан на устройстве: \(displayName), образ \(image), команда \(command.isEmpty ? "по умолчанию" : command.joined(separator: " ")), аргументы \(arguments.isEmpty ? "—" : arguments.joined(separator: " ")), порты \(portSummary.isEmpty ? "—" : portSummary), сеть \(lanAccess ? "LAN и это устройство" : "только это устройство"), перезапуск \(restartPolicy.mode.rawValue)\(restartPolicy.mode == .onFailure ? ":\(restartPolicy.maxRetries)" : ""), лимит памяти \(memoryLimitMB.map { "\($0) МБ" } ?? "—"), CPU \(nanoCpus.map { String(format: "%.2f", Double($0) / 1_000_000_000) } ?? "—"), томов \(cleanMounts.count)"
+            "контейнер создан: \(displayName) · образ \(image)"
         )
         for message in conflictMessages {
-            log.warn("контейнеры", "\(displayName): \(message) — одновременно запустить оба контейнера нельзя")
+            log.warn("контейнеры", "\(displayName): \(message)")
         }
         refreshLog()
         if status.isReady, handle.current != nil {
             syncWithDocker(reason: "после создания контейнера")
         } else {
-            log.debug("контейнеры", "ВМ выключена — контейнер \(displayName) создастся в Docker при включении ВМ и останется остановленным")
+            log.debug("контейнеры", "Docker выключен — контейнер \(displayName) создам при включении")
         }
     }
 
@@ -5490,7 +5450,7 @@ final class EngineController: ObservableObject {
             downloadImage(reference: reference)
             return
         }
-        log.debug("контейнеры", "запуск контейнера \(row.displayName): движок выключен — сначала включаю ВМ")
+        log.debug("контейнеры", "запуск \(row.displayName): Docker выключен — включаю ВМ")
         refreshLog()
         startEngineIfNeeded()
     }
@@ -5709,7 +5669,7 @@ final class EngineController: ObservableObject {
                     self.refreshLog()
                     if EngineLaunchMode.current == .withApp {
                         self.deferredEngineStopReason = nil
-                        log.debug("engine", "остановлен последний контейнер — ядро остаётся запущенным (настройка «Вместе со Stead»)")
+                        log.debug("engine", "контейнеры остановлены; Docker остаётся включённым")
                         self.refreshDocker(reason: "после остановки контейнера")
                     } else {
                         let decision = ContainerEngineStopFlow.afterStop(
@@ -5723,11 +5683,11 @@ final class EngineController: ObservableObject {
                         )
                         switch decision {
                         case .stopNow:
-                            log.info("engine", "остановлен последний контейнер — выключаю ядро")
+                            log.info("engine", "контейнеры остановлены — выключаю Docker")
                             self.refreshLog()
                             self.stopEngine(reason: "остановлен последний контейнер")
                         case .deferStop:
-                            log.debug("engine", "остановлен последний контейнер; выключение ВМ отложено до конца текущей операции")
+                            log.debug("engine", "контейнеры остановлены; выключение Docker — после текущей операции")
                             self.deferredEngineStopReason = "остановлен последний контейнер"
                             self.refreshDocker(reason: "после остановки контейнера")
                         case .cancelDeferred:
@@ -6326,7 +6286,7 @@ final class EngineController: ObservableObject {
                     }.value
                     logRef.info(
                         "образы",
-                        "образы убраны и из containerd на images.img: удалено образов \(syncReport.removedImages.count), блобов \(syncReport.removedContent.count), снапшотов \(syncReport.removedSnapshots.count)"
+                        "образы удалены и с диска: образов \(syncReport.removedImages.count), слоёв \(syncReport.removedContent.count), снапшотов \(syncReport.removedSnapshots.count)"
                     )
                 } catch {
                     let message = String(describing: error)
@@ -6475,7 +6435,7 @@ final class EngineController: ObservableObject {
                         log: { message in logRef.info("образы", message) }
                     )
                 }.value
-                logRef.info("образы", "образ убран и из containerd на images.img: удалено образов \(syncReport.removedImages.count), блобов \(syncReport.removedContent.count), снапшотов \(syncReport.removedSnapshots.count)")
+                logRef.info("образы", "образ удалён и с диска: образов \(syncReport.removedImages.count), слоёв \(syncReport.removedContent.count), снапшотов \(syncReport.removedSnapshots.count)")
             } catch {
                 failure = String(describing: error)
             }
@@ -6615,7 +6575,7 @@ final class EngineController: ObservableObject {
         operationStage = "очищаю данные приложения \(displayName)"
         log.debug(
             "контейнеры",
-            "очистка данных \(displayName): \(dockerReady ? "Docker" : "диски устройства"), dockerID \(dockerID?.prefix(12) ?? "—")"
+            "очищаю данные \(displayName)"
         )
         refreshLog()
         let client = dockerClient
@@ -6814,7 +6774,7 @@ final class EngineController: ObservableObject {
             guard localVolumeDiskAvailable else {
                 // ВМ ещё жива (идёт остановка/пауза) — диск занят гостем,
                 // удаление выполнится после её остановки.
-                log.debug("контейнеры", "ВМ занята — удаление контейнера \(displayName) выполнено после остановки ВМ")
+                log.debug("контейнеры", "удалю контейнер \(displayName) после остановки ВМ")
                 refreshLog()
                 if groupBefore != nil {
                     Task { @MainActor [weak self] in await self?.collapseLoneGroups() }
@@ -6833,7 +6793,7 @@ final class EngineController: ObservableObject {
             let logRef = log
             operationBusy = true
             operationStage = "удаляю приложение \(displayName) с дисков устройства"
-            logRef.debug("контейнеры", "убираю контейнер \(displayName) из containerd и с data.img без ВМ\(removeVolumes ? " вместе с томами" : "")")
+            logRef.debug("контейнеры", "убираю контейнер \(displayName) с диска\(removeVolumes ? " вместе с томами" : "")")
             Task.detached(priority: .userInitiated) {
                 let outcome = EngineController.removeContainersOffline(
                     dockerIDs: [dockerID],
@@ -6866,7 +6826,7 @@ final class EngineController: ObservableObject {
                     if outcome.isSuccess {
                         self.log.debug(
                             "контейнеры",
-                            "контейнер удалён с устройства: \(displayName) — убран из containerd (\(outcome.removedContainers)) и data.img (\(outcome.removedStates))\(outcome.removedVolumes.isEmpty ? "" : ", томов \(outcome.removedVolumes.joined(separator: ", "))")"
+                            "контейнер удалён: \(displayName) (записей: \(outcome.removedContainers), состояний: \(outcome.removedStates))\(outcome.removedVolumes.isEmpty ? "" : ", томов \(outcome.removedVolumes.joined(separator: ", "))")"
                         )
                     } else {
                         let message = outcome.failures.joined(separator: "; ")
@@ -7030,7 +6990,7 @@ final class EngineController: ObservableObject {
             // их каталоги/тома на data.img силами iPhone, не запуская гостя.
             guard localVolumeDiskAvailable else {
                 for row in rows {
-                    log.debug("контейнеры", "ВМ занята — удаление контейнера \(row.displayName) выполнено после остановки ВМ\(removeVolumes ? " вместе с томами" : "")")
+                    log.debug("контейнеры", "удалю контейнер \(row.displayName) после остановки ВМ\(removeVolumes ? " вместе с томами" : "")")
                 }
                 if !affectedGroups.isEmpty {
                     Task { @MainActor [weak self] in
@@ -7065,7 +7025,7 @@ final class EngineController: ObservableObject {
             }
             operationBusy = true
             operationStage = "убираю приложения с дисков устройства"
-            logRef.debug("контейнеры", "убираю \(dockerIDs.count) контейнер(ов) из containerd и с data.img без ВМ\(removeVolumes ? " вместе с томами" : "")")
+            logRef.debug("контейнеры", "убираю \(dockerIDs.count) контейнер(ов) с диска\(removeVolumes ? " вместе с томами" : "")")
             let outcome = await Task.detached(priority: .userInitiated) {
                 EngineController.removeContainersOffline(
                     dockerIDs: dockerIDs,
@@ -7105,7 +7065,7 @@ final class EngineController: ObservableObject {
             } else {
                 log.debug(
                     "контейнеры",
-                    "контейнеры убраны с дисков устройства: containerd \(outcome.removedContainers), каталогов \(outcome.removedStates)\(outcome.removedVolumes.isEmpty ? "" : ", томов \(outcome.removedVolumes.count)")"
+                    "контейнеры удалены: \(outcome.removedContainers), состояний: \(outcome.removedStates)\(outcome.removedVolumes.isEmpty ? "" : ", томов \(outcome.removedVolumes.count)")"
                 )
             }
             refreshLog()
@@ -7371,7 +7331,7 @@ final class EngineController: ObservableObject {
             return nil
         }
         loadLocalState()
-        log.debug("контейнеры", "контейнер \(local.displayName) подхвачен из Docker в настройки приложения")
+        log.debug("контейнеры", "контейнер \(local.displayName) добавлен из Docker")
         refreshLog()
         return local.id
     }
@@ -7866,10 +7826,9 @@ final class EngineController: ObservableObject {
             localContainers = change.containers
             syncHostForwards(for: dockerContainers)
             let address = refreshDeviceLanAddress()
-            let changed = before.first { $0.id == local.id }?.lanAccess != enabled
-            log.info("порты", "доступ из локальной сети для \(row.displayName): \(enabled ? "включён (LAN и это устройство)" : "выключен (только это устройство)") — \(changed ? "сохранено без пересоздания" : "без изменений")")
+            log.info("порты", "доступ с других устройств для \(row.displayName): \(enabled ? "включён" : "выключен")")
             if enabled {
-                log.info("порты", "IPv4 устройства для ссылок приложений: \(address ?? "не определён (UI покажет 127.0.0.1)")")
+                log.info("порты", "адрес устройства: \(address ?? "не определён")")
             }
             refreshLog()
             return
@@ -7886,9 +7845,9 @@ final class EngineController: ObservableObject {
         saveLanAccessOverrides()
         syncHostForwards(for: dockerContainers)
         let address = refreshDeviceLanAddress()
-        log.info("порты", "доступ из локальной сети для \(row.displayName): \(enabled ? "включён (LAN и это устройство)" : "выключен (только это устройство)")")
+        log.info("порты", "доступ с других устройств для \(row.displayName): \(enabled ? "включён" : "выключен")")
         if enabled {
-            log.info("порты", "IPv4 устройства для ссылок приложений: \(address ?? "не определён (UI покажет 127.0.0.1)")")
+            log.info("порты", "адрес устройства: \(address ?? "не определён")")
         }
         refreshLog()
     }
@@ -7976,7 +7935,7 @@ final class EngineController: ObservableObject {
         syncHostForwards(for: dockerContainers)
         log.info(
             "порты",
-            "доступ из локальной сети для группы \(group.name): \(enabled ? "включён (LAN и это устройство)" : "выключен (индивидуальные настройки контейнеров)")"
+            "доступ с других устройств для группы \(group.name): \(enabled ? "включён" : "выключен")"
         )
         refreshLog()
     }
@@ -8039,7 +7998,7 @@ final class EngineController: ObservableObject {
             }
         }
         guard let dockerID = row.dockerID else {
-            log.debug("контейнеры", "контейнер переименован на устройстве: \(row.displayName) → \(newName)")
+            log.debug("контейнеры", "контейнер переименован: \(row.displayName) → \(newName)")
             refreshLog()
             return
         }
@@ -8146,10 +8105,10 @@ final class EngineController: ObservableObject {
                         self.operationBusy = false
                         self.operationStage = ""
                         if changed {
-                            log.debug("контейнеры", "контейнер переименован на устройстве: \(previousName) → \(newName)")
+                            log.debug("контейнеры", "контейнер переименован: \(previousName) → \(newName)")
                         } else {
                             self.enqueuePendingRename(containerID: dockerID, name: labelName)
-                            log.debug("контейнеры", "записи \(dockerID.prefix(12)) нет в containerd — переименование в Docker отложено до включения ВМ")
+                            log.debug("контейнеры", "контейнера \(dockerID.prefix(12)) ещё нет в Docker — переименую после включения ВМ")
                         }
                         self.refreshLog()
                     }
@@ -8192,8 +8151,7 @@ final class EngineController: ObservableObject {
         let log = self.log
         let registry = registrySearchContext()
         let only = onlyContainerID
-        log.debug("docker", "синхронизация с Docker (\(reason))")
-        log.debug("docker", "sync start: reason=\(reason), only=\(only ?? "—"), локальных записей \(localContainers.count)")
+        log.debug("docker", "синхронизация: \(reason), локальных записей \(localContainers.count)")
         Task.detached(priority: .userInitiated) { [weak self] in
             let pending = (try? store.pendingDeletes()) ?? PendingDeletes()
             if !pending.isEmpty {
@@ -8332,7 +8290,7 @@ final class EngineController: ObservableObject {
                 // попыток — повтор только по явному ▶ или после правки записи.
                 selected = containers.filter { $0.isPending && $0.state != .failed }
             }
-            log.debug("docker", "sync \(reason): всего записей \(containers.count), к созданию \(selected.count), only=\(only ?? "—")")
+            log.debug("docker", "синхронизация (\(reason)): записей \(containers.count), к созданию \(selected.count)")
             var failedStarts: [String: String] = [:]
             for var container in selected where container.isPending {
                 do {
@@ -8696,7 +8654,7 @@ final class EngineController: ObservableObject {
     func enterBackground() {
         let wasOperationBusy = operationBusy
         if wasOperationBusy {
-            log.warn("app", "приложение ушло в фон во время операции «\(operationStage)» — iOS приостановит работу")
+            log.warn("app", "уход в фон во время операции «\(operationStage)» — iOS может приостановить работу")
         }
         guard !backgroundSuspended else { return }
         foregroundRefreshTask?.cancel()
@@ -8706,9 +8664,9 @@ final class EngineController: ObservableObject {
         let hasBackgroundTime = beginBackgroundTaskForEngineIfNeeded()
         if !wasOperationBusy {
             if hasBackgroundTime {
-                log.info("app", "приложение в фоне — завершаю запуск ВМ и съёмку golden в фоновом задании")
+                log.info("app", "приложение в фоне — завершаю запуск ВМ и снимок")
             } else {
-                log.info("app", "приложение в фоне — iOS приостановит ВМ и таймауты ожидания")
+                log.info("app", "приложение в фоне — iOS может приостановить ВМ")
             }
         }
     }
@@ -8724,7 +8682,7 @@ final class EngineController: ObservableObject {
         let taskID = UIApplication.shared.beginBackgroundTask(withName: "stead-engine-boot") { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                log.warn("app", "фоновое время на запуск ВМ истекло — iOS может приостановить съёмку golden")
+                log.warn("app", "фоновое время на запуск ВМ истекло — снимок может не успеть")
                 self.endBackgroundTaskIfNeeded()
             }
         }
@@ -8742,14 +8700,14 @@ final class EngineController: ObservableObject {
 
     func enterForeground() {
         if operationBusy {
-            log.info("app", "приложение вернулось на экран во время операции «\(operationStage)»")
+            log.info("app", "вернулись на экран во время операции «\(operationStage)»")
         }
         let returnedFromBackground = backgroundSuspended
         if backgroundSuspended {
             backgroundSuspended = false
             clock.resume()
             endBackgroundTaskIfNeeded()
-            log.info("engine", "приложение вернулось на экран — проверяю QMP и Docker API")
+            log.info("engine", "проверяю связь с ВМ и Docker")
             // Служебные пробросы (Docker API и контрольный канал) после паузы
             // процесса мертвы. Восстанавливаем их сразу, ещё до ожидания
             // окончания операции: иначе холодная загрузка, замороженная на
@@ -8772,7 +8730,7 @@ final class EngineController: ObservableObject {
             if returnedFromBackground {
                 log.info(
                     "engine",
-                    "после возврата из фона жду окончания операции «\(operationStage)» — затем проверю QMP и Docker API"
+                    "жду окончания операции «\(operationStage)», затем проверю связь"
                 )
                 scheduleForegroundRecovery(instance: instance, wasReady: status.isReady)
             }
@@ -8813,10 +8771,10 @@ final class EngineController: ObservableObject {
             }.value
             guard !Task.isCancelled else { return }
             if let guest = probe.guest {
-                log.info("engine", "после возврата из фона QMP ответил: гость \(guest)")
+                log.info("engine", "связь с ВМ есть (гость: \(guest))")
                 self.repairHostForwardsAfterForeground(engine)
             } else {
-                log.warn("engine", "после возврата из фона QMP не отвечает: \(probe.error)")
+                log.warn("engine", "ВМ не отвечает после возврата: \(probe.error)")
             }
             guard wasReady else { return }
             let port = EngineStatus.defaultDockerPort
@@ -8860,16 +8818,16 @@ final class EngineController: ObservableObject {
             guard self.status.isReady, self.handle.current != nil,
                   !self.busy, !self.operationBusy else { return }
             if !QEMU.isAlive(engine) {
-                log.error("engine", "после возврата на экран ядро неожиданно остановилось — перезапустите Stead")
+                log.error("engine", "ВМ остановилась — перезапустите Stead")
                 return
             }
             if probe.guest == nil {
-                log.error("engine", "после возврата на экран QMP не отвечает — ВМ нельзя восстановить без перезапуска приложения")
+                log.error("engine", "ВМ не отвечает — перезапустите Stead")
                 return
             }
             log.warn(
                 "engine",
-                "после возврата на экран Docker API не отвечает (гость: \(outcome.guest)) — восстанавливаю ранний golden в текущем движке"
+                "Docker не отвечает после возврата — восстанавливаю снимок"
             )
             self.resumeSuspendedVM(instance: instance)
         }
@@ -8939,9 +8897,7 @@ final class EngineController: ObservableObject {
         lastLoggedContainersSignature = nil
         sawRunningContainerSinceVMStart = false
         let log = self.log
-        log.info("app", "запуск ВМ")
-        log.debug("engine", "ресурсы ВМ: \(plannedMemoryMB) МБ RAM, \(plannedCPUs) vCPU, swap \(swapMB) МБ, TCG (TCI), tb-size \(SteadConfig.VM.tbSizeMB) МБ")
-        log.debug("memory", "память приложения до запуска ВМ: \(EngineController.footprintMB()) МБ")
+        log.info("app", "включаю ВМ")
 
         let paths = self.paths
         let assets = self.assets
@@ -9246,7 +9202,7 @@ final class EngineController: ObservableObject {
                 let name = rows.first(where: { $0.id == id })?.displayName ?? id
                 log.debug(
                     "контейнеры",
-                    "готовность \(name): \(previous?.state.rawValue ?? "нет") → \(value.state.rawValue) (\(value.detail))"
+                    "состояние \(name): \(previous?.state.rawValue ?? "нет") → \(value.state.rawValue)"
                 )
             }
         }
@@ -9268,7 +9224,7 @@ final class EngineController: ObservableObject {
                 guard !self.busy, !self.operationBusy, self.status.phase == .ready else { continue }
                 guard let instance = self.handle.current else { continue }
                 if !QEMU.isAlive(instance) {
-                    self.log.error("engine", "движок QEMU завершился — для запуска перезапустите приложение")
+                    self.log.error("engine", "ВМ неожиданно остановилась — перезапустите Stead")
                     self.stopReadinessMonitor()
                     self.handle.set(nil)
                     self.handle.stopConsole()
@@ -9311,15 +9267,15 @@ final class EngineController: ObservableObject {
         viewedSession = url
         if let url {
             viewedText = SessionLog.readText(at: url)
-            log.debug("журнал", "прочитана сессия \(url.lastPathComponent): \(viewedText.count) символов, \(viewedText.split(separator: "\n").count) строк")
+            log.debug("журнал", "прочитана сессия \(url.lastPathComponent): \(viewedText.split(separator: "\n").count) строк")
         } else {
             viewedText = logText
-            log.debug("журнал", "показан текущий запуск: \(viewedText.count) символов")
+            log.debug("журнал", "показан текущий журнал")
         }
     }
 
     func copyViewed() {
-        log.debug("журнал", "копирование просматриваемого журнала: \(viewedText.count) символов")
+        log.debug("журнал", "копирую просматриваемый журнал")
         if let url = viewedSession {
             viewedText = SessionLog.readText(at: url)
         } else {
@@ -10461,7 +10417,7 @@ extension EngineController {
         if let error = stopEngineForReset() {
             return error
         }
-        log.info("golden", "пересоздаю золотой снимок (сброс движка)")
+        log.info("golden", "пересоздаю снимок")
         removeGoldenDirectory()
         launch()
         await waitForEngineIdle(timeout: EngineRunner.coldTimeout + 180)
@@ -10469,7 +10425,7 @@ extension EngineController {
             return "Золотой снимок не пересоздан: \(status.detail)"
         }
         if !status.isGoldenRecreateComplete {
-            return "Не дождался готовности движка после сброса"
+            return "Docker не запустился после сброса"
         }
         if status.phase == .idle {
             let identity = assets.guestIdentity(templates: templates)
@@ -10527,7 +10483,7 @@ extension EngineController {
         let identity = assets.guestIdentity(templates: templates)
         let clock = self.clock
         clock.reset()
-        log.info("golden", "пересоздаю золотой снимок в текущем движке (system_reset, без нового qemu_init)")
+        log.info("golden", "пересоздаю снимок")
         nonisolated(unsafe) let engine = instance
         let result = await Task.detached(priority: .userInitiated) { [weak self] in
             let report: @Sendable (EngineStatus) async -> Void = { status in
@@ -10556,7 +10512,7 @@ extension EngineController {
             return "\(failureLabel): \(status.detail)"
         }
         if status.phase != .idle {
-            return "\(failureLabel): не дождался готовности движка"
+            return "\(failureLabel): Docker не запустился"
         }
         return nil
     }
@@ -10592,7 +10548,7 @@ extension EngineController {
             dataDiskResizeActive = true
             dataDiskResizeError = nil
             defer { dataDiskResizeActive = false }
-            log.info("диск", "расширяю data.img: \(oldMB) МБ → \(target / (1024 * 1024)) МБ без перезапуска движка")
+            log.info("диск", "расширяю data.img: \(oldMB) → \(target / (1024 * 1024)) МБ")
             if let error = await recreateGoldenInCurrentEngine(
                 instance: instance,
                 templates: templates,
@@ -10606,7 +10562,7 @@ extension EngineController {
             dataDiskSizeBytes = Int64(newBytes)
             log.info(
                 "диск",
-                "data.img расширен: \(oldMB) МБ → \(newBytes / (1024 * 1024)) МБ; золотой снимок пересоздан, ФС расширится при запуске ВМ"
+                "data.img расширен: \(oldMB) → \(newBytes / (1024 * 1024)) МБ"
             )
             return nil
         }
@@ -10620,7 +10576,7 @@ extension EngineController {
         do {
             let newBytes = try StateDisk.resize(paths.dataDisk, toBytes: target)
             dataDiskSizeBytes = Int64(newBytes)
-            log.info("диск", "data.img расширен: \(oldMB) МБ → \(newBytes / (1024 * 1024)) МБ; золотой снимок пересоздаётся")
+            log.info("диск", "data.img расширен: \(oldMB) → \(newBytes / (1024 * 1024)) МБ")
         } catch {
             let message = String(describing: error)
             dataDiskResizeError = message
@@ -10628,7 +10584,7 @@ extension EngineController {
             return message
         }
         removeGoldenDirectory()
-        log.info("golden", "золотой снимок пересоздаю под новый размер data.img")
+        log.info("golden", "пересоздаю снимок под новый размер data.img")
         launch()
         await waitForEngineIdle(timeout: EngineRunner.coldTimeout + 180)
         if status.phase == .failed {
