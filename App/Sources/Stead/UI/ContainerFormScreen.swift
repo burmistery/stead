@@ -337,14 +337,14 @@ struct ContainerFormScreen: View {
 
             PlainSectionLabel(text: "Данные")
             VStack(spacing: 8) {
-                ForEach($advItems) { item in
-                    if item.wrappedValue.option == .volumes {
+                ForEach(advItems) { item in
+                    if item.option == .volumes {
                         SwipeDeleteRow {
                             withAnimation(.easeInOut(duration: 0.2)) {
-                                advItems.removeAll { $0.id == item.wrappedValue.id }
+                                advItems.removeAll { $0.id == item.id }
                             }
                         } content: {
-                            advRow(item)
+                            advRow(advBinding(for: item))
                         }
                         .steadCard()
                     }
@@ -436,14 +436,14 @@ struct ContainerFormScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             if advItems.contains(where: { $0.option != .volumes }) {
                 VStack(spacing: 8) {
-                    ForEach($advItems) { item in
-                        if item.wrappedValue.option != .volumes {
+                    ForEach(advItems) { item in
+                        if item.option != .volumes {
                             SwipeDeleteRow {
                                 withAnimation(.easeInOut(duration: 0.2)) {
-                                    advItems.removeAll { $0.id == item.wrappedValue.id }
+                                    advItems.removeAll { $0.id == item.id }
                                 }
                             } content: {
-                                advRow(item)
+                                advRow(advBinding(for: item))
                             }
                             .steadCard()
                         }
@@ -458,29 +458,10 @@ struct ContainerFormScreen: View {
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(SteadColors.label)
                     Spacer(minLength: 8)
-                    Menu {
-                        if availableOptions.isEmpty {
-                            Text("Все параметры добавлены")
-                        } else {
-                            ForEach(availableOptions) { option in
-                                Button(loc(option.title)) {
-                                    addOption(option)
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(availableOptions.isEmpty ? loc("Все добавлены") : loc("Добавить параметр"))
-                                .font(.system(size: 14, weight: .medium))
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        .foregroundStyle(availableOptions.isEmpty ? SteadColors.label3 : SteadColors.blue)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(SteadColors.bg3, in: Capsule())
+                    AdvancedParameterMenu(options: availableOptions) { option in
+                        addOption(option)
                     }
-                    .disabled(availableOptions.isEmpty)
+                    .equatable()
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
@@ -694,6 +675,21 @@ struct ContainerFormScreen: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    /// Безопасная привязка к элементу расширенных настроек по его `id`:
+    /// после удаления строки (в том числе во время анимации) SwiftUI может
+    /// ещё раз запросить значение строки, и привязка по индексу массива
+    /// падала бы с `Index out of range`.
+    private func advBinding(for item: AdvItem) -> Binding<AdvItem> {
+        Binding(
+            get: { advItems.first(where: { $0.id == item.id }) ?? item },
+            set: { newValue in
+                if let index = advItems.firstIndex(where: { $0.id == item.id }) {
+                    advItems[index] = newValue
+                }
+            }
+        )
     }
 
     private func addOption(_ option: RunOption, initial: String? = nil) {
@@ -1973,5 +1969,44 @@ struct HelpBadge: View {
         default:
             return ""
         }
+    }
+}
+
+/// Меню «Добавить параметр» в расширенных настройках. Вынесено в отдельное
+/// `Equatable`-представление: `EngineController` публикует обновления списка
+/// Docker, и без изоляции тело `Menu` пересобиралось бы на каждом таком
+/// обновлении — открытый список параметров сбрасывал прокрутку наверх.
+private struct AdvancedParameterMenu: View, Equatable {
+    let options: [RunOption]
+    let onAdd: (RunOption) -> Void
+
+    nonisolated static func == (lhs: AdvancedParameterMenu, rhs: AdvancedParameterMenu) -> Bool {
+        lhs.options == rhs.options
+    }
+
+    var body: some View {
+        Menu {
+            if options.isEmpty {
+                Text("Все параметры добавлены")
+            } else {
+                ForEach(options) { option in
+                    Button(loc(option.title)) {
+                        onAdd(option)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(options.isEmpty ? loc("Все добавлены") : loc("Добавить параметр"))
+                    .font(.system(size: 14.5, weight: .medium))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundStyle(options.isEmpty ? SteadColors.label3 : SteadColors.blue)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(SteadColors.bg3, in: Capsule())
+        }
+        .disabled(options.isEmpty)
     }
 }

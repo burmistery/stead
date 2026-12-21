@@ -499,7 +499,12 @@ struct EngineLogScreen: View {
                                     .id("engine-log-top")
                             }
                             ForEach(visibleRange, id: \.self) { index in
-                                LogRowView(line: filteredLines[index])
+                                // Индекс может устареть между пересборкой
+                                // диапазона и отрисовкой строки (журнал
+                                // обновляется/фильтруется) — не падаем.
+                                if filteredLines.indices.contains(index) {
+                                    LogRowView(line: filteredLines[index])
+                                }
                             }
                             // Отступ под плавающей панелью вкладок стоит ДО
                             // якоря: scrollTo(anchor: .bottom) ставит последнюю
