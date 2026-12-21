@@ -10,7 +10,7 @@ import Security
 /// Сохранённый вход в реестр для списка в интерфейсе: без токена, только
 /// маска последних знаков. Токен живёт в Keychain и в этот тип не попадает.
 public struct RegistryAccount: Identifiable, Equatable, Sendable {
-    /// Канонический хост реестра: `registry-1.docker.io`, `ghcr.io`,
+    /// Канонический хост реестра: `registry-1.docker.io`, `registry.example.com`,
     /// `10.0.0.5:5000`. Совпадает с account в Keychain.
     public let host: String
     public let login: String
@@ -57,7 +57,7 @@ public enum RegistryKeychainError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .invalidServer:
-            return "Укажите адрес реестра: например ghcr.io или 10.0.0.5:5000"
+            return "Укажите адрес реестра: например registry.example.com или 10.0.0.5:5000"
         case .missingLoginOrToken:
             return "Укажите логин и токен (или пароль)"
         case .keychain(let status):
