@@ -179,8 +179,8 @@ struct GroupBlockView: View {
                 let s = geo.size.width
                 let tab: CGFloat = 10
                 let tabWidth = max(tab * 2.2, s * 0.54)
-                let borderColor = isDropTarget ? SteadColors.blue : tintColor.opacity(0.95)
-                let borderWidth: CGFloat = isDropTarget ? 2.5 : 2
+                let borderColor = isDropTarget ? SteadColors.blue : tintColor.opacity(0.5)
+                let borderWidth: CGFloat = isDropTarget ? 2 : 1
                 ZStack(alignment: .topLeading) {
                     FolderTabShape()
                         .fill(.ultraThinMaterial)
@@ -241,8 +241,6 @@ struct GroupBlockView: View {
                         .offset(y: tab)
                 }
                 .frame(width: s, height: s + tab, alignment: .topLeading)
-                .shadow(color: (isDropTarget ? SteadColors.blue : tintColor).opacity(0.45), radius: 8, x: 0, y: 2)
-                .shadow(color: .black.opacity(0.32), radius: 12, y: 8)
                 .offset(y: -tab)
             }
         }

@@ -137,7 +137,6 @@ struct GroupFolderView: View {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .strokeBorder(groupTint.blockColor.opacity(0.75), lineWidth: 1.5)
         )
-        .shadow(color: groupTint.blockColor.opacity(0.32), radius: 18, y: 6)
         .shadow(color: .black.opacity(0.5), radius: 28, y: 14)
         .sheet(item: $browser) { target in
             SafariSheet(url: target.url).ignoresSafeArea()
