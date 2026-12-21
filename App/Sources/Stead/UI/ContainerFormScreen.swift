@@ -131,7 +131,6 @@ struct ContainerFormScreen: View {
         // Действия формы всегда доступны поверх прокрутки: панель закреплена
         // внизу, а плавающий таб-бар на форме скрыт (как на экране терминала).
         .toolbar(.hidden, for: .tabBar)
-        .preference(key: TabBarHiddenKey.self, value: true)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             actionBar
         }

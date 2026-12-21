@@ -359,7 +359,7 @@ struct CloneGroupScreen: View {
                 .padding(.top, 18)
             }
             .padding(.horizontal, SteadMetrics.screenPadding)
-            .padding(.bottom, 128)
+            .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .steadScreenBackground()
@@ -455,7 +455,7 @@ struct CloneContainerScreen: View {
                 }
             }
             .padding(.horizontal, SteadMetrics.screenPadding)
-            .padding(.bottom, 128)
+            .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .steadScreenBackground()

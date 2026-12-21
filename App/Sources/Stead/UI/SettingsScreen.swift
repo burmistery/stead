@@ -27,7 +27,7 @@ struct SettingsScreen: View {
                     aboutCard
                 }
                 .padding(.horizontal, SteadMetrics.screenPadding)
-                .padding(.bottom, 130)
+                .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)
             .safeAreaPadding(.top, 8)
@@ -74,7 +74,6 @@ struct SettingsScreen: View {
             }) {
                 ContainerLogsSheet().environmentObject(controller)
             }
-            .pageSwipeAllowed(path.isEmpty, for: .settings)
             .onChange(of: resetToken) { _, _ in
                 withTransaction(Transaction(animation: nil)) { path.removeAll() }
                 showStorage = false

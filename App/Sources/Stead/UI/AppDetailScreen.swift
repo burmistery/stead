@@ -96,7 +96,7 @@ struct AppDetailScreen: View {
                 dangerZone(item)
             }
             .padding(.horizontal, SteadMetrics.screenPadding)
-            .padding(.bottom, 128)
+            .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .steadScreenBackground()

@@ -434,7 +434,7 @@ struct LibraryScreen: View {
                 if selectingImages {
                     imageSelectionBar
                         .padding(.horizontal, 16)
-                        .padding(.bottom, 96)
+                        .padding(.bottom, 12)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -554,7 +554,6 @@ struct LibraryScreen: View {
             .onChange(of: tab) { _, newValue in
                 if newValue != .library { searchFocused = false }
             }
-            .pageSwipeAllowed(path.isEmpty, for: .library)
             .onChange(of: resetToken) { _, _ in
                 withTransaction(Transaction(animation: nil)) { path.removeAll() }
                 query = ""
@@ -876,7 +875,6 @@ struct LibraryScreen: View {
                     .padding(.vertical, 2)
                 }
                 .padding(.top, 16)
-                .pageSwipeBlockMarker(id: "library.categories")
             }
 
             let hub = displayedHub
@@ -1346,7 +1344,7 @@ struct ImageDetailScreen: View {
             )
             .padding(.horizontal, SteadMetrics.screenPadding)
             .padding(.top, 12)
-            .padding(.bottom, 128)
+            .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .steadScreenBackground()

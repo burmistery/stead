@@ -94,7 +94,6 @@ struct MarkdownDocumentView: View {
                     .textSelection(.enabled)
                     .padding(10)
             }
-            .blocksPageSwipe(in: "mainPager")
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(SteadColors.bg3, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         case .divider:
