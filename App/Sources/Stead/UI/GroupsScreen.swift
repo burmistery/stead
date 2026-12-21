@@ -113,7 +113,7 @@ struct GroupBlockView: View {
                         StatusDot(state: dotState, size: 11, pulse: dotPulse)
                     }
                     .buttonStyle(.plain)
-                    .position(x: s * 0.86, y: s * 0.145 + 5.5)
+                    .position(x: s * 0.86, y: s * 0.14)
                 }
                 .frame(width: s, height: s * 0.6)
 
