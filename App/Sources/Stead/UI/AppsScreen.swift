@@ -344,29 +344,20 @@ func appLaunchText(_ phase: AppLaunchPhase, readiness: ContainerReadiness) -> St
     }
 }
 
-/// Свернуть одиночные/опустевшие папки, дождавшись окончания операций
-/// движка: `collapseLoneGroups()` молча пропускается, если в момент вызова
-/// идёт синхронизация Docker (а она стартует сразу после переноса/удаления
-/// участника), поэтому папка с одним приложением или с нулём оставалась
-/// лежать в сетке.
+/// Свернуть одиночные/опустевшие папки. Группы — локальная сущность
+/// (управляем ими без ядра и Docker), поэтому не ждём окончания операций
+/// движка: `collapseLoneGroups()` должен убирать группу с 0/1 приложением
+/// сразу, а сеть в ядре удаляется фоном.
 @MainActor
 func collapseLoneGroupsWhenIdle(_ controller: EngineController) async {
-    func waitUntilIdle(timeout: TimeInterval) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if Task.isCancelled { return }
-            if !controller.busy && !controller.operationBusy && !controller.dockerSyncing { return }
-            try? await Task.sleep(nanoseconds: 250_000_000)
-        }
-    }
-    await waitUntilIdle(timeout: 120)
     await controller.collapseLoneGroups()
+    // Если движок как раз применял сетевые изменения и не успел убрать
+    // одиночную группу, повторяем локальную нормализацию без ожидания.
     for _ in 0..<2 {
         let hasLone = controller.containerGroups.contains { group in
             controller.containers(inGroup: group.name).count <= 1
         }
         guard hasLone else { return }
-        await waitUntilIdle(timeout: 30)
         await controller.collapseLoneGroups()
     }
 }
@@ -1592,36 +1583,48 @@ struct AppsScreen: View {
         case .group(let group):
             guard !dropped.contains(where: { $0.local?.groupID == group.name }) else { return false }
             Task { @MainActor in
+                var firstError: String?
                 for item in dropped {
                     if let error = await controller.setContainerGroup(item.row, to: group.name), !error.isEmpty {
-                        showToast(error)
-                        return
+                        if firstError == nil { firstError = error }
+                        continue
                     }
                     if let localID = item.row.localID,
-                       let local = controller.localContainers.first(where: { $0.id == localID }),
-                       let error = GroupLanAccess.prepareAdded(local, row: item.row, group: group.name, controller: controller),
-                       !error.isEmpty {
-                        showToast(error)
-                        return
+                       let local = controller.localContainers.first(where: { $0.id == localID }) {
+                        // Доступ из сети — локальная настройка группы; ошибка
+                        // её применения не должна отменять перенос остальных.
+                        _ = GroupLanAccess.prepareAdded(local, row: item.row, group: group.name, controller: controller)
                     }
                 }
-                showToast(loc("В группе «%@»", group.name))
-                Haptics.success()
+                await collapseLoneGroupsWhenIdle(controller)
+                if let firstError {
+                    showToast(firstError)
+                } else {
+                    showToast(loc("В группе «%@»", group.name))
+                    Haptics.success()
+                }
             }
             return true
         case .app(let targetItem):
             let incoming = dropped.filter { $0.id != targetItem.id }
             guard !incoming.isEmpty else { return false }
             Task { @MainActor in
-                var groupName = targetItem.local?.groupID
+                var firstError: String?
+                let groupName = targetItem.local?.groupID
                 if let existing = groupName, !existing.isEmpty {
                     for item in incoming {
                         if let error = await controller.setContainerGroup(item.row, to: existing), !error.isEmpty {
-                            showToast(error)
-                            return
+                            if firstError == nil { firstError = error }
+                            continue
                         }
                     }
-                    showToast(loc("В группе «%@»", existing))
+                    await collapseLoneGroupsWhenIdle(controller)
+                    if let firstError {
+                        showToast(firstError)
+                    } else {
+                        showToast(loc("В группе «%@»", existing))
+                        Haptics.success()
+                    }
                 } else {
                     var index = 1
                     var candidate = loc("Группа")
@@ -1630,20 +1633,26 @@ struct AppsScreen: View {
                         index += 1
                         candidate = loc("Группа %lld", index)
                     }
-                    groupName = candidate
                     if let error = await controller.createGroup(name: candidate), !error.isEmpty {
                         showToast(error)
                         return
                     }
                     for item in [targetItem] + incoming {
                         if let error = await controller.setContainerGroup(item.row, to: candidate), !error.isEmpty {
-                            showToast(error)
-                            return
+                            if firstError == nil { firstError = error }
+                            continue
                         }
                     }
-                    showToast(loc("Создана группа «%@»", candidate))
+                    // Пустая или одиночная папка существовать не должна:
+                    // если перенос не удался, группа сразу схлопывается.
+                    await collapseLoneGroupsWhenIdle(controller)
+                    if let firstError {
+                        showToast(firstError)
+                    } else {
+                        showToast(loc("Создана группа «%@»", candidate))
+                        Haptics.success()
+                    }
                 }
-                Haptics.success()
             }
             return true
         }

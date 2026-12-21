@@ -400,6 +400,20 @@ struct MainTabs: View {
                 .onPreferenceChange(TabRootVisibilityKey.self) { map in
                     if rootSwipeAllowed != map { rootSwipeAllowed = map }
                 }
+                // Началось системное перетаскивание плитки (long-press):
+                // свайп вкладок мог успеть начаться до подъёма превью; гасим
+                // его и возвращаем страницу на место, иначе она застревала
+                // в частичном сдвиге до ручного свайпа.
+                .onChange(of: dragLock.isDraggingItem) { _, dragging in
+                    guard dragging else { return }
+                    swipeAxis = nil
+                    setPaging(false)
+                    if dragTranslation != 0 {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+                            dragTranslation = 0
+                        }
+                    }
+                }
             }
             // Страницы заходят под плавающую панель (сквозь стекло видно
             // контент), а конец прокрутки останавливается выше кнопок за
