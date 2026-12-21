@@ -595,6 +595,7 @@ struct AppsScreen: View {
                         search
                         if !runningCells.isEmpty {
                             SectionLabel(text: "Работают")
+                                .padding(.bottom, 12)
                             grid(runningCells)
                         }
                         if !runningCells.isEmpty && !stoppedCells.isEmpty {
@@ -606,6 +607,7 @@ struct AppsScreen: View {
                         }
                         if !stoppedCells.isEmpty {
                             SectionLabel(text: "Остановлены", second: !runningCells.isEmpty)
+                                .padding(.bottom, 12)
                             grid(stoppedCells)
                         }
                         if runningCells.isEmpty && stoppedCells.isEmpty {
@@ -618,7 +620,7 @@ struct AppsScreen: View {
                     }
                 }
                 .padding(.horizontal, SteadMetrics.screenPadding)
-                .padding(.bottom, selection == nil ? 112 : 170)
+                .padding(.bottom, selection == nil ? 112 : 272)
                 .animation(
                     .spring(response: 0.45, dampingFraction: 0.84),
                     value: runningCells.map(\.id)

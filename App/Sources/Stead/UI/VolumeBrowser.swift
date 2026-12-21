@@ -429,7 +429,7 @@ struct VolumeFilesScreen: View {
                 content
             }
             .padding(.horizontal, SteadMetrics.screenPadding)
-            .padding(.bottom, 150)
+            .padding(.bottom, selectionMode ? 230 : (pendingTransfer != nil ? 195 : 150))
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)

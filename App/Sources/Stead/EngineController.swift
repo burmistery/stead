@@ -2663,7 +2663,7 @@ final class EngineController: ObservableObject {
         for original in list where original.groupID == sourceName {
             var copy = original
             copy.id = UUID().uuidString
-            copy.name = Self.uniqueContainerName(base: "\(original.name)-\(newName)", existing: Set(list.map(\.name)))
+            copy.name = Self.clonedContainerName(from: original, existing: Set(list.map(\.name)))
             copy.dockerID = nil
             copy.state = .pending
             copy.error = nil
@@ -2694,17 +2694,33 @@ final class EngineController: ObservableObject {
         return nil
     }
 
-    private static func uniqueContainerName(base: String, existing: Set<String>) -> String {
-        var allowed = base
-        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
-        allowed = String(base.unicodeScalars.map { safe.contains($0) ? Character($0) : "-" })
-        if allowed.count > 64 { allowed = String(allowed.prefix(64)) }
-        if !existing.contains(allowed) { return allowed }
-        var suffix = 2
+    /// Имя контейнера-копии при клонировании группы: от имени оригинала
+    /// (если оно латинское и осмысленное), иначе от имени образа, плюс
+    /// свободный числовой суффикс «-1», «-2». Имя группы в техническое имя
+    /// не подмешиваем: кириллица превращалась в одни дефисы.
+    private static func clonedContainerName(from original: LocalContainer, existing: Set<String>) -> String {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
+        let letters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        func clean(_ raw: String) -> String {
+            var value = String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "-" })
+            while value.hasPrefix("-") || value.hasPrefix(".") { value.removeFirst() }
+            while value.hasSuffix("-") || value.hasSuffix(".") { value.removeLast() }
+            while value.contains("--") { value = value.replacingOccurrences(of: "--", with: "-") }
+            guard value.rangeOfCharacter(from: letters) != nil else { return "" }
+            return String(value.prefix(48))
+        }
+        var base = clean(original.name)
+        if base.isEmpty {
+            var image = original.imageReference
+            if let at = image.firstIndex(of: "@") { image = String(image[..<at]) }
+            if let slash = image.lastIndex(of: "/") { image = String(image[image.index(after: slash)...]) }
+            if let colon = image.lastIndex(of: ":") { image = String(image[..<colon]) }
+            base = clean(image)
+        }
+        if base.isEmpty { base = "app" }
+        var suffix = 1
         while true {
-            let tail = "-\(suffix)"
-            let head = String(allowed.prefix(max(1, 64 - tail.count)))
-            let candidate = head + tail
+            let candidate = base + "-" + String(suffix)
             if !existing.contains(candidate) { return candidate }
             suffix += 1
         }

@@ -18,9 +18,10 @@ enum GroupAppearance {
 }
 
 /// Отдельный язычок-шапка папки (рисуется сзади основного квадрата):
-/// сверху слева с прямым углом и диагональным срезом справа.
+/// сверху слева со скруглением и диагональным срезом справа.
 struct FolderTabShape: Shape {
-    var corner: CGFloat = 0
+    /// Скругление верхнего левого угла «шляпки» папки.
+    var corner: CGFloat = 5
 
     func path(in rect: CGRect) -> Path {
         let w = rect.width
