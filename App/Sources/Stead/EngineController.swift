@@ -3779,13 +3779,18 @@ final class EngineController: ObservableObject {
         case .success(let value):
             list = value
         case .failure(let error):
-            dockerImagesKnown = false
+            // @Published без изменения значения шлёт objectWillChange всем
+            // экранам (readiness-тик опрашивает Docker каждые 3 с) — не делаем
+            // этого, если флаг уже false.
+            if dockerImagesKnown { dockerImagesKnown = false }
             log.warn("образы", "docker image list (\(reason)): Docker API не ответил — \(Self.describeError(error))")
             return
         }
-        dockerImages = list
-        dockerImagesKnown = true
-        saveDockerImageCache(list)
+        let changed = dockerImages != list
+        let wasKnown = dockerImagesKnown
+        if changed { dockerImages = list }
+        if !wasKnown { dockerImagesKnown = true }
+        if changed || !wasKnown { saveDockerImageCache(list) }
         let signature = list
             .map { "\($0.id)|\($0.references.sorted().joined(separator: ","))" }
             .sorted()
@@ -3802,13 +3807,15 @@ final class EngineController: ObservableObject {
         case .success(let value):
             list = value
         case .failure(let error):
-            dockerContainersKnown = false
+            if dockerContainersKnown { dockerContainersKnown = false }
             log.warn("контейнеры", "docker container list (\(reason)): Docker API не ответил — \(Self.describeError(error))")
             return
         }
-        dockerContainers = list
-        dockerContainersKnown = true
-        saveDockerContainerCache(list)
+        let changed = dockerContainers != list
+        let wasKnown = dockerContainersKnown
+        if changed { dockerContainers = list }
+        if !wasKnown { dockerContainersKnown = true }
+        if changed || !wasKnown { saveDockerContainerCache(list) }
         let anyRunning = list.contains { $0.isRunning }
         let transition = ContainerEngineStopFlow.runningTransition(
             sawRunning: sawRunningContainerSinceVMStart,
