@@ -4454,6 +4454,8 @@ final class EngineController: ObservableObject {
                 credentials: registryCredentials,
                 insecureHosts: anonymousInsecureHosts
             )
+            var pulledReference: String?
+            var hadImageBefore = false
             do {
                 // Образ ищется во всех реестрах по приоритету (верхний в
                 // списке — главный), берётся первый, где он доступен.
@@ -4474,7 +4476,8 @@ final class EngineController: ObservableObject {
                         self.imageDownloadRegistryHost = resolvedHost
                     }
                 }
-                let hadImageBefore = (try? layout.image(reference: targetReference)) != nil
+                pulledReference = targetReference
+                hadImageBefore = (try? layout.image(reference: targetReference)) != nil
                 let stored = try await client.pull(reference: targetReference, into: layout) { progress in
                     let mapped = Self.mapPullProgress(progress)
                     Task { @MainActor in
@@ -4617,6 +4620,17 @@ final class EngineController: ObservableObject {
                             self.stopEngineWhenIdleIfNeeded()
                         }
                         return
+                    }
+                    if !cancelled {
+                        // Скачивание могло успеть зарегистрировать образ в
+                        // OCI-раскладе, а раскладка в containerd — упасть.
+                        // Не оставляем такой образ «доступным офлайн», иначе
+                        // следующий ▶ решит, что он уже на устройстве, и
+                        // попытается запустить контейнер без снапшота.
+                        if let pulledReference, !hadImageBefore {
+                            try? layout.removeImage(reference: pulledReference)
+                        }
+                        layout.cleanTemporaryFiles()
                     }
                     self.operationError = message
                     if needsSignIn, let signInTitle, !host.isEmpty {
