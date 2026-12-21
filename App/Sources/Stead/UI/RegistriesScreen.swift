@@ -1,21 +1,49 @@
+import CoreTransferable
 import SwiftUI
 import SteadCore
+import UniformTypeIdentifiers
 
 // Экран «Реестры и входы» (макет `s-registries`, требования §1.18, §2.21)
 // и форма реестра (`s-registry`). Учётные данные хранит EngineController в
 // Keychain; токен после сохранения в UI не возвращается — только маска.
 
+/// Внутренний payload перетаскивания строки реестра. Кодируем только для
+/// внутреннего drop внутри Stead; обычный текст наружу не отдаём.
+struct RegistryDragPayload: Transferable, Codable, Sendable {
+    let host: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(for: RegistryDragPayload.self, contentType: .json)
+    }
+}
+
 struct RegistriesScreen: View {
     @EnvironmentObject private var controller: EngineController
     @Binding var path: [AppRoute]
     @State private var pendingDelete: RegistryAccount?
+    @State private var reorderError: String?
+    @State private var dropTargetHost: String?
 
-    private var dockerHub: RegistryAccount? {
-        controller.registryAccounts.first(where: { $0.isDockerHub })
+    private struct RegistryRow: Identifiable {
+        let host: String
+        let account: RegistryAccount?
+
+        var id: String { host }
+        var isDockerHub: Bool {
+            account?.isDockerHub ?? (host == RegistryPriority.dockerHubHost)
+        }
     }
 
-    private var others: [RegistryAccount] {
-        controller.registryAccounts.filter { !$0.isDockerHub }
+    /// Строки экрана — ровно `controller.registryOrder` (Docker Hub всегда в
+    /// списке, даже без входа); учётная запись подставляется по хосту, если
+    /// вход сохранён или реестр добавлен без входа.
+    private var rows: [RegistryRow] {
+        let accounts = Dictionary(
+            uniqueKeysWithValues: controller.registryAccounts.map { ($0.host, $0) }
+        )
+        return controller.registryOrder.map { host in
+            RegistryRow(host: host, account: accounts[host])
+        }
     }
 
     /// Подпись строки реестра: для входа — логин и маска токена, для реестра
@@ -32,44 +60,30 @@ struct RegistriesScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                PlainSectionLabel(text: "Docker Hub")
-                dockerHubCard
-                    .padding(.top, 6)
+                Text(loc("Верхний реестр — приоритетный при поиске образов. Перетаскивайте строки, чтобы изменить порядок."))
+                    .font(SteadFont.caption)
+                    .foregroundStyle(SteadColors.label2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 4)
 
-                PlainSectionLabel(text: "Мои реестры")
-                if others.isEmpty {
-                    Text("Своих реестров нет")
-                        .font(SteadFont.sub)
-                        .foregroundStyle(SteadColors.label2)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 22)
-                        .steadCard()
-                        .padding(.top, 8)
-                } else {
+                if let reorderError, !reorderError.isEmpty {
+                    Text(loc(reorderError))
+                        .font(SteadFont.caption)
+                        .foregroundStyle(SteadColors.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 6)
+                }
+
+                if !rows.isEmpty {
                     VStack(spacing: 0) {
-                        ForEach(Array(others.enumerated()), id: \.element.id) { index, account in
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             if index > 0 { ListDivider() }
-                            Button {
-                                path.append(.registry(account.displayHost))
-                            } label: {
-                                TiledRow(
-                                    glyph: .cloud,
-                                    tint: .indigo,
-                                    title: account.displayHost,
-                                    subtitle: subtitle(for: account),
-                                    chevron: true
-                                ) { EmptyView() }
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button(role: .destructive) {
-                                    pendingDelete = account
-                                } label: {
-                                    Label("Удалить", systemImage: "trash")
-                                }
-                            }
+                            registryRow(row)
                         }
                     }
+                    .clipShape(RoundedRectangle(cornerRadius: SteadMetrics.cardRadius, style: .continuous))
                     .steadCard()
                     .padding(.top, 8)
                 }
@@ -95,6 +109,7 @@ struct RegistriesScreen: View {
             }
         }
         .onAppear {
+            reorderError = nil
             controller.refreshRegistryAccounts()
         }
         .confirmationDialog(
@@ -119,50 +134,110 @@ struct RegistriesScreen: View {
     }
 
     @ViewBuilder
-    private var dockerHubCard: some View {
-        if let account = dockerHub {
-            Button {
-                path.append(.registry(account.displayHost))
-            } label: {
-                TiledRow(
-                    glyph: .cloud,
-                    tint: .blue,
-                    title: account.displayHost,
-                    subtitle: subtitle(for: account),
-                    chevron: true
-                ) { EmptyView() }
+    private func registryRow(_ row: RegistryRow) -> some View {
+        Group {
+            if let account = row.account {
+                Button {
+                    path.append(.registry(account.displayHost))
+                } label: {
+                    TiledRow(
+                        glyph: .cloud,
+                        tint: row.isDockerHub ? .blue : .indigo,
+                        title: account.displayHost,
+                        subtitle: subtitle(for: account),
+                        chevron: true
+                    ) { EmptyView() }
+                }
+                .buttonStyle(.plain)
+            } else if row.isDockerHub {
+                dockerHubSignedOutRow
+            } else {
+                Button {
+                    path.append(.registry(row.host))
+                } label: {
+                    TiledRow(
+                        glyph: .cloud,
+                        tint: .indigo,
+                        title: row.host,
+                        subtitle: "Без входа",
+                        chevron: true
+                    ) { EmptyView() }
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
-            .contextMenu {
+        }
+        .contentShape(Rectangle())
+        .background(
+            dropTargetHost == row.host
+                ? SteadColors.blue.opacity(0.08)
+                : Color.clear
+        )
+        .contextMenu {
+            if let account = row.account {
                 Button(role: .destructive) {
                     pendingDelete = account
                 } label: {
                     Label("Удалить", systemImage: "trash")
                 }
             }
-            .steadCard()
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    GlyphTile(glyph: .cloud, tint: .blue, size: .sm)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Docker Hub")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(SteadColors.label)
-                        Text("Не выполнен вход")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(SteadColors.label2)
-                    }
-                    Spacer(minLength: 0)
-                }
-                Button("Войти в Docker Hub") {
-                    path.append(.registry("docker.io"))
-                }
-                .buttonStyle(PrimaryButtonStyle())
-            }
-            .padding(14)
-            .steadCard()
         }
+        .draggable(RegistryDragPayload(host: row.host))
+        .dropDestination(for: RegistryDragPayload.self) { payloads, _ in
+            guard let payload = payloads.first else { return false }
+            return moveRegistry(from: payload.host, onto: row.host)
+        } isTargeted: { targeted in
+            if targeted {
+                dropTargetHost = row.host
+            } else if dropTargetHost == row.host {
+                dropTargetHost = nil
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var dockerHubSignedOutRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                GlyphTile(glyph: .cloud, tint: .blue, size: .sm)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Docker Hub")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(SteadColors.label)
+                    Text("Не выполнен вход")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(SteadColors.label2)
+                }
+                Spacer(minLength: 0)
+            }
+            Button("Войти в Docker Hub") {
+                path.append(.registry("docker.io"))
+            }
+            .buttonStyle(PrimaryButtonStyle())
+        }
+        .padding(14)
+    }
+
+    /// Переставить строку реестра на место целевой строки. Индексы — по
+    /// `controller.registryOrder`; порядок применяет движок (`moveRegistry`).
+    private func moveRegistry(from draggedHost: String, onto targetHost: String) -> Bool {
+        let order = controller.registryOrder
+        guard draggedHost != targetHost,
+              let source = order.firstIndex(of: draggedHost),
+              let target = order.firstIndex(of: targetHost)
+        else { return false }
+        let destination = source < target ? target + 1 : target
+        dropTargetHost = nil
+        Task { @MainActor in
+            if let error = await controller.moveRegistry(
+                fromOffsets: IndexSet(integer: source),
+                toOffset: destination
+            ) {
+                reorderError = error
+            } else {
+                reorderError = nil
+            }
+        }
+        return true
     }
 }
 
