@@ -24,3 +24,4 @@
 - [x] 16. OCIKit `ImageLayout.removeUnreferencedBlobs()` и `LocalStore.prepare()`: при старте удаляются блобы без образа в индексе; испорченный индекс блобы не трогает.
 - [x] 17. OCIKit `RegistryClient.pull`: при любой незавершённой попытке (отмена, обрыв связи, ошибка digest/места) удаляются временные файлы и блобы манифеста/конфига/слоёв этого образа, не нужные другим образам; тесты.
 - [x] 18. DockerStoreKit `ContainerdStore.sync`: снимаются устаревшие lease'ы, чистятся ingest-записи и каталоги, удаляются физические блобы вне content store и осиротевшие снапшоты; тест `testSyncRemovesStaleLeaseIngestAndOrphanBlob`.
+- [x] `dev`: старт ВМ с готовыми образами не ждёт сбор мусора (`ContainerdStore.sync(cleanupOrphans:)`); уборка остатков — при выключении ВМ или явном удалении; в лог добавлены этапы/счётчики; тест `testSyncWithoutOrphanCleanupLeavesGarbageUntilStop`

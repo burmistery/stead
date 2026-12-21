@@ -282,6 +282,7 @@ enum EngineRunner {
                     layout: layout,
                     removing: pendingRemovals,
                     removingContainers: pendingCleanup.containerIDs,
+                    cleanupOrphans: !pendingRemovals.isEmpty || !pendingCleanup.containerIDs.isEmpty,
                     log: { message in log.info("образы", message) }
                 )
             } catch {
@@ -855,6 +856,7 @@ enum EngineRunner {
                 layout: layout,
                 removing: pendingRemovals,
                 removingContainers: pendingCleanup.containerIDs,
+                cleanupOrphans: !pendingRemovals.isEmpty || !pendingCleanup.containerIDs.isEmpty,
                 log: { message in log.info("образы", message) }
             )
         } catch {
