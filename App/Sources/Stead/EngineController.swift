@@ -6776,6 +6776,11 @@ final class EngineController: ObservableObject {
                 log.error("контейнеры", "контейнер \(displayName) не удалился с устройства: \(message)")
                 return
             }
+            if groupBefore != nil {
+                // Группа из 0/1 приложения сворачивается локально сразу, не
+                // дожидаясь удаления в Docker и простоя ядра.
+                Task { @MainActor [weak self] in await self?.collapseLoneGroups() }
+            }
         }
         guard let dockerID = row.dockerID else {
             log.debug("контейнеры", "контейнер удалён с устройства: \(displayName)")
@@ -6884,7 +6889,6 @@ final class EngineController: ObservableObject {
                     }) {
                         Task { @MainActor [weak self] in
                             guard let self else { return }
-                            await self.waitForEngineIdle(timeout: 120)
                             await self.collapseLoneGroups()
                         }
                     }
@@ -6957,6 +6961,10 @@ final class EngineController: ObservableObject {
             if let error = removeGroupLocally(name: group) {
                 log.warn("сети", "группа \(group) не удалена локально: \(error)")
             }
+        }
+        if !affectedGroups.isEmpty || !closingGroupsLocally.isEmpty {
+            // Свёртка 0/1-групп локальная: не ждём Docker и простоя ядра.
+            await collapseLoneGroups()
         }
         var cachedMounts: [ContainerMount] = []
         if !dockerIDs.isEmpty {
@@ -7160,7 +7168,6 @@ final class EngineController: ObservableObject {
         if !affectedGroups.isEmpty {
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                await self.waitForEngineIdle(timeout: 120)
                 await self.collapseLoneGroups()
             }
         }
