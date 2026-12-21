@@ -311,8 +311,7 @@ func appLaunchPhase(
     // Контейнер работает, но страница ещё не отвечает (или ответила
     // ошибкой): индикатор мигает зелёным, пока адрес не откроется
     // стабильно. Красный остаётся только для реальной ошибки запуска.
-    case .starting, .unhealthy, .unknown: return .waiting
-    case .stopped: return .off
+    case .starting, .unhealthy, .unknown, .stopped: return .waiting
     }
 }
 
