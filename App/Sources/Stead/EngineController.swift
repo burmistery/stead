@@ -9282,25 +9282,31 @@ final class EngineController: ObservableObject {
         let hasBackgroundTime = beginBackgroundTaskForEngineIfNeeded()
         if !wasOperationBusy {
             if hasBackgroundTime {
-                log.info("app", "приложение в фоне — завершаю запуск ядра и снимок")
+                log.info("app", "приложение в фоне — дано фоновое время на текущую операцию")
             } else {
                 log.info("app", "приложение в фоне — iOS может приостановить ядро")
             }
         }
     }
 
-    /// Взять у iOS короткое фоновое время, пока идёт запуск движка (холодная
-    /// загрузка + съёмка раннего golden). Без него сворачивание приложения на
-    /// 10-й секунде загрузки замораживает гостя на раннем шлагбауме: golden не
-    /// снимается, а после возврата служебные hostfwd уже мертвы.
+    /// Взять у iOS короткое фоновое время на текущую операцию: запуск движка
+    /// (холодная загрузка + ранний golden), скачивание образа или запуск
+    /// контейнера. Без него сворачивание приложения замораживает гостя и
+    /// обрывает сеть: скачивание слоя падает, а запуск контейнера «зависает».
     @discardableResult
     private func beginBackgroundTaskForEngineIfNeeded() -> Bool {
-        guard backgroundTaskID == .invalid, busy else { return false }
+        guard backgroundTaskID == .invalid else { return false }
+        let downloading = !downloadingImageReferences.isEmpty
+            || activeGuestImageJob != nil
+            || imageDownloadTask != nil
+        let starting = !startingContainerIDs.isEmpty
+        guard busy || operationBusy || downloading || starting else { return false }
+        let taskName = busy ? "stead-engine-boot" : "stead-background-work"
         let log = self.log
-        let taskID = UIApplication.shared.beginBackgroundTask(withName: "stead-engine-boot") { [weak self] in
+        let taskID = UIApplication.shared.beginBackgroundTask(withName: taskName) { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                log.warn("app", "фоновое время на запуск ядра истекло — снимок может не успеть")
+                log.warn("app", "фоновое время истекло — текущая операция может не успеть завершиться")
                 self.endBackgroundTaskIfNeeded()
             }
         }
@@ -10439,6 +10445,18 @@ extension EngineController {
             if Self.isCancellationError(error) { return }
             diskUsageError = String(describing: error)
         }
+        // Занятое/свободное место на data.img и images.img, пока ВМ запущена:
+        // напрямую ext4 занят гостем, статистику отдаёт гостевой агент.
+        do {
+            let space = try await dockerClient.diskSpace()
+            applyGuestDiskSpace(space)
+            diskSpaceError = nil
+        } catch {
+            if Self.isCancellationError(error) { return }
+            if dataDiskSpace == nil {
+                diskSpaceError = "Не удалось прочитать статистику диска"
+            }
+        }
     }
 }
 
@@ -10932,8 +10950,29 @@ extension EngineController {
         refreshDiskSpace()
     }
 
-    /// Прочитать занятое/свободное место в `data.img` и `images.img` без ВМ.
+    /// Прочитать занятое/свободное место в `data.img` и `images.img`.
+    /// Пока ВМ запущена, образы смонтированы гостем — статистику отдаёт
+    /// гостевой агент (`GET /_stead/diskspace`); без ВМ читаем ext4 напрямую.
     func refreshDiskSpace() {
+        if status.isReady, handle.current != nil {
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let space = try await self.dockerClient.diskSpace()
+                    guard !Task.isCancelled,
+                          self.status.isReady,
+                          self.handle.current != nil else { return }
+                    self.applyGuestDiskSpace(space)
+                    self.diskSpaceError = nil
+                } catch {
+                    if Self.isCancellationError(error) { return }
+                    if self.dataDiskSpace == nil {
+                        self.diskSpaceError = "Не удалось прочитать статистику диска"
+                    }
+                }
+            }
+            return
+        }
         guard localVolumeDiskAvailable else { return }
         let dataDisk = paths.dataDisk
         let imagesDisk = paths.imagesDisk
@@ -10958,6 +10997,20 @@ extension EngineController {
             self.diskSpaceError = value.error
             if let data = value.data { self.dataDiskSizeBytes = data.capacityBytes }
         }
+    }
+
+    private func applyGuestDiskSpace(_ space: DockerDiskSpace) {
+        dataDiskSpace = DiskSpaceInfo(
+            capacityBytes: space.data.capacityBytes,
+            usedBytes: space.data.usedBytes,
+            freeBytes: space.data.freeBytes
+        )
+        imagesDiskSpace = DiskSpaceInfo(
+            capacityBytes: space.images.capacityBytes,
+            usedBytes: space.images.usedBytes,
+            freeBytes: space.images.freeBytes
+        )
+        dataDiskSizeBytes = space.data.capacityBytes
     }
 
     /// Остановить QEMU и сбросить состояние приложения для пересоздания

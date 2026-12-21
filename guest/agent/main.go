@@ -337,6 +337,7 @@ type Agent struct {
 	// или перед выключением ядра и дождаться, пока агент перестанет писать
 	// слои на images.img.
 	pullsMu     sync.Mutex
+	pullMu      sync.Mutex // сериализует Pull: перед ним чистим недокачанные ingest'ы
 	activePulls map[string]*activeImagePull
 	// containersReady закрывается после первичного чтения метаданных
 	// контейнеров из containerd. Автозапуск контейнеров может продолжаться в
@@ -598,6 +599,8 @@ func (a *Agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.handleCreateContainer(w, r)
 	case path == "/_stead/resize":
 		a.handleGuestResize(w, r)
+	case path == "/_stead/diskspace":
+		a.handleDiskSpace(w, r)
 	case path == "/_stead/quiesce" && r.Method == http.MethodPost:
 		a.quiesceAll()
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -806,6 +809,12 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Только одно скачивание одновременно: так cleanupIncompleteIngests не
+	// может задеть чужой активный ingest. Остальные операции Docker API
+	// (список, запуск/остановка контейнеров) pullMu не занимают.
+	a.pullMu.Lock()
+	defer a.pullMu.Unlock()
+
 	ctx, cancel := context.WithCancel(r.Context())
 	pull := &activeImagePull{cancel: cancel, done: make(chan struct{})}
 	a.registerActivePull(canonical, pull)
@@ -838,7 +847,9 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 		// Слои, их размеры и chainID нужны для прогресса скачивания и
 		// распаковки; если разобрать манифест не удалось, скачивание всё
 		// равно продолжится.
-		if layout, err := resolvePullLayers(ctx, resolver, canonical); err == nil {
+		var layout pullImageLayout
+		if resolved, err := resolvePullLayers(ctx, resolver, canonical); err == nil {
+			layout = resolved
 			progress.setLayers(layout.Layers)
 			progress.setChainIDs(layout.ChainIDs)
 			// Блобы, уже лежащие в content store (прошлое скачивание
@@ -858,6 +869,10 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 		} else {
 			log.Printf("прогресс образа %s: не удалось получить список слоёв: %v", canonical, err)
 		}
+		// Обрыв прошлой загрузки мог оставить недокачанный ingest слоя:
+		// containerd попытался бы дозаписать его по протухшей ссылке и
+		// упасть на «unable to resume write». Начинаем слой с нуля.
+		cleanupIncompleteIngests(namespaces.WithNamespace(context.Background(), namespace), a.client.ContentStore(), canonical, layout.Layers)
 		wrapped := &progressResolver{inner: resolver, progress: progress}
 		image, pullErr := a.client.Pull(ctx, canonical,
 			containerd.WithResolver(wrapped),
@@ -865,6 +880,11 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 			containerd.WithPullSnapshotter(snapshotter),
 			containerd.WithPlatform("linux/arm64"),
 		)
+		if pullErr != nil {
+			// Не оставляем мусор до следующего Pull: после ошибки/отмены
+			// убираем недокачанные ingest'ы слоёв этого образа.
+			cleanupIncompleteIngests(namespaces.WithNamespace(context.Background(), namespace), a.client.ContentStore(), canonical, layout.Layers)
+		}
 		if pullErr == nil && image != nil {
 			log.Printf("образ скачан из реестра и разложен в снапшоты: %s", canonical)
 		}
