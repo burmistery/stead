@@ -89,7 +89,9 @@ struct GroupBlockView: View {
     }
 
     private var canToggle: Bool {
-        !selectionMode && !buttonBusy && !members.isEmpty && controller.canLocalOperate && !controller.busy && !controller.dockerSyncing
+        !selectionMode && !buttonBusy && !members.isEmpty
+            && controller.canLocalOperate && !controller.dockerSyncing
+            && !controller.isPreparingFirstRun
     }
 
     var body: some View {

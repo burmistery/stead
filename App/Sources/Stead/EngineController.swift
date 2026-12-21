@@ -2480,13 +2480,34 @@ final class EngineController: ObservableObject {
         }.count
         if runningCount == members.count { return nil }
         if !(status.isReady && handle.current != nil) {
-            log.debug("контейнеры", "запуск группы \(group.name): Docker выключен — включаю ВМ")
-            refreshLog()
-            startEngineIfNeeded()
-            await waitForEngineIdle(timeout: EngineRunner.coldTimeout + 180)
-            if status.phase == .failed { return "Ядро не запустилось: \(status.detail)" }
-            guard status.isReady, handle.current != nil else { return "Ядро не готово — попробуйте ещё раз" }
-            await waitForEngineIdle(timeout: 60)
+            // Как и приложение, группа при выключенном/запускающемся Docker
+            // встаёт в очередь: запуск участников начнётся после готовности.
+            var failures: [String] = []
+            var enqueued = 0
+            for member in members {
+                guard let row = containerRows.first(where: { $0.localID == member.id }) else { continue }
+                if row.isRunning || isStartingContainer(row) { continue }
+                let image = localContainer(for: row)?.imageReference ?? row.image
+                if isImageDownloading(imageReference: image) {
+                    failures.append("\(member.displayName): образ ещё скачивается")
+                    continue
+                }
+                guard let key = row.localID ?? row.dockerID else {
+                    failures.append("\(member.displayName): нет записи приложения")
+                    continue
+                }
+                setPendingStart(key, rowID: row.id)
+                enqueued += 1
+            }
+            if enqueued > 0 {
+                log.debug("контейнеры", "группа \(group.name): в очереди \(enqueued)")
+                refreshLog()
+                startEngineIfNeeded()
+            }
+            return failures.isEmpty ? nil : failures.joined(separator: "; ")
+        }
+        guard !busy, !operationBusy, !dockerSyncing else {
+            return "Дождитесь завершения текущей операции"
         }
         var failures: [String] = []
         for member in members {
@@ -2528,15 +2549,32 @@ final class EngineController: ObservableObject {
     /// текст ошибок по контейнерам.
     @discardableResult
     func stopGroup(_ group: LocalGroup) async -> String? {
+        let memberIDs = Set(containers(inGroup: group.name).map(\.id))
+        guard !memberIDs.isEmpty else { return "В группе «\(group.name)» нет приложений" }
+        let memberRows = containerRows.filter { row in
+            row.localID.map(memberIDs.contains) == true
+        }
+        // Остановка группы в очереди/во время старта Docker — отменяем
+        // отложенные запуски её участников, как отмена запуска приложения.
+        let pendingRows = memberRows.filter { isStartingContainer($0) }
+        if !pendingRows.isEmpty {
+            for row in pendingRows {
+                removePendingStart(for: row)
+                clearStartTracking(for: row.id)
+                if let localID = row.localID { startAttemptIDs.removeValue(forKey: localID) }
+            }
+            log.debug("контейнеры", "группа \(group.name): отменяю запуск")
+            refreshLog()
+        }
+        let running = memberRows.filter { $0.isRunning }
+        guard !running.isEmpty else { return nil }
+        guard status.isReady, handle.current != nil else {
+            markRunningContainersStoppedLocally()
+            return nil
+        }
         guard !busy, !operationBusy, !dockerSyncing else {
             return "Дождитесь завершения текущей операции"
         }
-        let memberIDs = Set(containers(inGroup: group.name).map(\.id))
-        guard !memberIDs.isEmpty else { return "В группе «\(group.name)» нет приложений" }
-        let running = containerRows.filter { row in
-            row.localID.map(memberIDs.contains) == true && row.isRunning
-        }
-        guard !running.isEmpty else { return nil }
         for row in running {
             autoStartTracker.markManuallyStopped(localID: row.localID)
         }
