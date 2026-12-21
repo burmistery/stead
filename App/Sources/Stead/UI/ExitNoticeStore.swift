@@ -10,7 +10,9 @@ final class ExitNoticeStore: ObservableObject {
     static let shared = ExitNoticeStore()
 
     struct Notice: Codable, Equatable {
-        var code: Int
+        /// Код выхода Docker (`Exited (N)`); `nil` — ошибка запуска без
+        /// контейнера/кода выхода (например, образ не найден).
+        var code: Int?
         var acknowledged: Bool
         var at: Date
     }
@@ -30,7 +32,7 @@ final class ExitNoticeStore: ObservableObject {
     /// Запомнить новые самостоятельные выходы и снять уведомления с
     /// приложений, которые сейчас работают. Уже замеченные ошибки не
     /// возвращаются, пока приложение не запустят заново (`resolve`).
-    func apply(exited: [String: Int], running: Set<String>) {
+    func apply(exited: [String: Int], errored: Set<String> = [], running: Set<String>) {
         var changed = false
         for id in running where notices[id] != nil {
             notices.removeValue(forKey: id)
@@ -40,13 +42,18 @@ final class ExitNoticeStore: ObservableObject {
             notices[id] = Notice(code: code, acknowledged: false, at: Date())
             changed = true
         }
+        for id in errored where notices[id] == nil {
+            notices[id] = Notice(code: nil, acknowledged: false, at: Date())
+            changed = true
+        }
         if changed { save() }
     }
 
     /// Отметить ошибку замеченной (например, когда пользователь открыл
     /// настройки приложения). Сам код выхода остаётся для баннера, пока
-    /// приложение не запустят заново.
-    func acknowledge(_ id: String, code: Int? = nil) {
+    /// приложение не запустят заново. `force` создаёт запись для ошибки
+    /// запуска без кода выхода (`--code == nil`).
+    func acknowledge(_ id: String, code: Int? = nil, force: Bool = false) {
         if var existing = notices[id] {
             guard !existing.acknowledged else { return }
             existing.acknowledged = true
@@ -54,6 +61,9 @@ final class ExitNoticeStore: ObservableObject {
             save()
         } else if let code {
             notices[id] = Notice(code: code, acknowledged: true, at: Date())
+            save()
+        } else if force {
+            notices[id] = Notice(code: nil, acknowledged: true, at: Date())
             save()
         }
     }

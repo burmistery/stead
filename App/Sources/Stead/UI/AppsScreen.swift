@@ -117,25 +117,26 @@ struct AppItem: Identifiable, Equatable {
         return true
     }
 
-    /// Красный индикатор «вылетело»: показываем, пока ошибка не замечена
+    /// Красный индикатор ошибки: показываем, пока ошибка не замечена
     /// пользователем (он не запустил приложение заново и не открыл его
-    /// настройки). Запись из `ExitNoticeStore` переживает выключение ядра и
-    /// исчезновение строки `Exited (N)` из кэша Docker.
+    /// настройки). Учитывает и ошибку запуска без кода выхода (например,
+    /// образ не найден). Запись из `ExitNoticeStore` переживает выключение
+    /// ядра и исчезновение строки `Exited (N)` из кэша Docker.
     @MainActor
-    var hasUnseenExitError: Bool {
+    var hasUnseenError: Bool {
         if RecentErrorStopStore.shared.suppressRecentError(id) { return false }
         if let notice = ExitNoticeStore.shared.notice(for: id) {
             return !notice.acknowledged
         }
-        return exitedWithError
+        return hasError || exitedWithError
     }
 
     /// Код выхода для баннера «Приложение вылетело» в деталях: из текущего
     /// статуса Docker или из сохранённого уведомления, если кэш потерял строку.
     @MainActor
     var exitErrorCodeForBanner: Int? {
-        if let notice = ExitNoticeStore.shared.notice(for: id) {
-            return notice.code
+        if let notice = ExitNoticeStore.shared.notice(for: id), let code = notice.code {
+            return code
         }
         return exitedWithError ? exitCode : nil
     }
@@ -293,17 +294,12 @@ func appLaunchPhase(
 ) -> AppLaunchPhase {
     if controller.isStartingContainer(item.row) { return .starting }
     if downloading { return .starting }
-    if item.hasError { return .failed }
-    guard item.isRunning else {
-        // Ядро после самостоятельного выхода последнего контейнера может
-        // уже выключиться, а кэш Docker потерять код выхода — ошибка остаётся
-        // красной по сохранённой записи, пока пользователь её не заметит
-        // (запустит приложение или откроет его настройки).
-        if item.hasUnseenExitError {
-            return .failed
-        }
-        return .off
-    }
+    // Ядро после самостоятельного выхода последнего контейнера может уже
+    // выключиться, а кэш Docker потерять код выхода — ошибка (выхода или
+    // запуска) остаётся красной по сохранённой записи, пока пользователь её
+    // не заметит (запустит приложение или откроет его настройки).
+    if item.hasUnseenError { return .failed }
+    guard item.isRunning else { return .off }
     // Без проброса порта приложение считается запущенным, как только
     // контейнер работает и доступен терминал.
     if item.webPort == nil {
@@ -746,12 +742,14 @@ struct AppsScreen: View {
                 let observation = exitObservation
                 ExitNoticeStore.shared.apply(
                     exited: observation.exited,
+                    errored: observation.errored,
                     running: Set(observation.running)
                 )
             }
             .onChange(of: exitObservation) { _, observation in
                 ExitNoticeStore.shared.apply(
                     exited: observation.exited,
+                    errored: observation.errored,
                     running: Set(observation.running)
                 )
             }
@@ -789,6 +787,7 @@ struct AppsScreen: View {
     /// ошибка запоминается один раз и переживает выключение ядра/кэш Docker.
     private var exitObservation: ExitObservation {
         var exited: [String: Int] = [:]
+        var errored: Set<String> = []
         var running: [String] = []
         for row in controller.containerRows {
             let item = controller.appItem(for: row)
@@ -797,13 +796,17 @@ struct AppsScreen: View {
             } else if item.exitedWithError, let code = item.exitCode,
                       !RecentErrorStopStore.shared.suppressRecentError(item.id) {
                 exited[item.id] = code
+            } else if item.hasError,
+                      !RecentErrorStopStore.shared.suppressRecentError(item.id) {
+                errored.insert(item.id)
             }
         }
-        return ExitObservation(exited: exited, running: running)
+        return ExitObservation(exited: exited, errored: errored, running: running)
     }
 
     private struct ExitObservation: Equatable {
         var exited: [String: Int]
+        var errored: Set<String>
         var running: [String]
     }
 

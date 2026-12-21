@@ -280,9 +280,11 @@ struct AppDetailScreen: View {
             AppOpenHistory.mark(item.id)
             // Открыли настройки с описанием произошедшего — считаем ошибку
             // выхода замеченной: красный индикатор в списке больше не нужен.
-            if item.exitedWithError, let code = item.exitCode {
+            if item.hasError {
+                ExitNoticeStore.shared.acknowledge(item.id, code: item.exitCode, force: true)
+            } else if item.exitedWithError, let code = item.exitCode {
                 ExitNoticeStore.shared.acknowledge(item.id, code: code)
-            } else {
+            } else if ExitNoticeStore.shared.notice(for: item.id) != nil {
                 ExitNoticeStore.shared.acknowledge(item.id)
             }
         }

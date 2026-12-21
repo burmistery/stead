@@ -147,7 +147,10 @@ struct ContainerFormScreen: View {
             guard added > 1 || newValue.contains("\n") || finishedToken else { return }
             applyDockerRunFromField(newValue, showError: false)
         }
-        .onAppear(perform: loadInitial)
+        .onAppear {
+            loadInitial()
+            acknowledgeExitErrorIfNeeded()
+        }
         .task(id: dockerMountsTaskKey) {
             await loadDockerMountsIfNeeded()
         }
@@ -906,6 +909,24 @@ struct ContainerFormScreen: View {
             if !advItems.contains(where: { $0.option == .volumes && $0.value == value }) {
                 advItems.append(AdvItem(option: .volumes, value: value))
             }
+        }
+    }
+
+    /// Открытие «Настроек приложения» — пользователь увидел ошибку, красный
+    /// индикатор в списке приложений больше не нужен (в том числе для ошибки
+    /// запуска без кода выхода, например «образ не найден»).
+    private func acknowledgeExitErrorIfNeeded() {
+        guard case .edit(let localID) = mode,
+              let row = controller.containerRows.first(where: { $0.localID == localID })
+        else { return }
+        let item = controller.appItem(for: row)
+        let store = ExitNoticeStore.shared
+        if item.hasError {
+            store.acknowledge(item.id, code: item.exitCode, force: true)
+        } else if item.exitedWithError, let code = item.exitCode {
+            store.acknowledge(item.id, code: code)
+        } else if store.notice(for: item.id) != nil {
+            store.acknowledge(item.id)
         }
     }
 
