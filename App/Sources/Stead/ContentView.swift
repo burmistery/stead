@@ -499,6 +499,9 @@ extension View {
 final class PageSwipeDragLock: ObservableObject {
     static let shared = PageSwipeDragLock()
     @Published var isDraggingItem = false
+    /// ID плитки, которую сейчас тащат: её место в сетке приглушается,
+    /// чтобы было видно, что плитка «поднята».
+    @Published var draggingItemID: String?
     /// Идёт горизонтальный свайп между вкладками (включая диагональный,
     /// когда ось уже выбрана горизонтальной).
     @Published var isPaging = false

@@ -959,6 +959,7 @@ struct AppsScreen: View {
     // отступы 26pt по вертикали и 10pt по горизонтали — число колонок от ширины)
 
     @State private var gridWidth: CGFloat = 0
+    @StateObject private var dragLock = PageSwipeDragLock.shared
 
     private var gridColumns: [GridItem] {
         let width = gridWidth > 0 ? gridWidth : 361
@@ -1063,6 +1064,8 @@ struct AppsScreen: View {
                     dropTarget = nil
                 }
             }
+            .opacity(dragLock.draggingItemID == item.id ? 0.35 : 1)
+            .animation(.easeOut(duration: 0.15), value: dragLock.draggingItemID)
         }
     }
 
@@ -1928,7 +1931,7 @@ struct MenuRow: View {
 /// Превью перетаскивания приложения (long-press → в группу): повторяет
 /// плитку и помечает drag-сессию для `PageSwipeDragLock`, чтобы свайп
 /// вкладок не срабатывал во время переноса.
-private struct AppDragPreview: View {
+struct AppDragPreview: View {
     let item: AppItem
     let side: CGFloat
 
@@ -1949,8 +1952,16 @@ private struct AppDragPreview: View {
                 .frame(width: side)
         }
         .allowsHitTesting(false)
-        .onAppear { PageSwipeDragLock.shared.isDraggingItem = true }
-        .onDisappear { PageSwipeDragLock.shared.isDraggingItem = false }
+        .onAppear {
+            PageSwipeDragLock.shared.isDraggingItem = true
+            PageSwipeDragLock.shared.draggingItemID = item.id
+        }
+        .onDisappear {
+            PageSwipeDragLock.shared.isDraggingItem = false
+            if PageSwipeDragLock.shared.draggingItemID == item.id {
+                PageSwipeDragLock.shared.draggingItemID = nil
+            }
+        }
     }
 }
 

@@ -24,6 +24,7 @@ struct ImageInfoCardContent: View {
     /// свой, даже отсутствующий в Docker Hub — создание не блокируется.
     @State private var tagInput: String = ""
     @State private var tagEdited = false
+    @FocusState private var tagFocused: Bool
     @State private var confirmDelete = false
     @State private var deleting = false
     @State private var actionError: String?
@@ -45,8 +46,7 @@ struct ImageInfoCardContent: View {
         self.onDeleted = onDeleted
         self.onOpenHub = onOpenHub
         let explicit = Self.tag(from: initialReference)
-        let initial = explicit ?? "latest"
-        _tagInput = State(initialValue: initial)
+        _tagInput = State(initialValue: explicit ?? "")
         _tagEdited = State(initialValue: explicit != nil)
     }
 
@@ -76,12 +76,20 @@ struct ImageInfoCardContent: View {
             || lower.hasPrefix("sha256-")
     }
 
-    /// Тег по умолчанию, если пользователь не ввёл свой: latest → stable →
-    /// первый осмысленный тег из списка.
+    /// Тег по умолчанию, если пользователь не ввёл свой: первый тег в
+    /// загруженном списке, пока список не пришёл — latest.
     private func defaultTag(from names: [String]) -> String? {
-        if names.contains("latest") { return "latest" }
-        if names.contains("stable") { return "stable" }
-        return names.first
+        names.first
+    }
+
+    /// Автозаполнение поля первым загруженным тегом, пока пользователь сам
+    /// ничего не ввёл. После автозаполнения поле остаётся полностью
+    /// редактируемым: любой введённый текст не перетирается.
+    private func fillTagFromOptionsIfNeeded() {
+        guard !tagEdited, let first = options.first else { return }
+        tagInput = first
+        selectedTag = first
+        tagEdited = true
     }
 
     /// Выбранный тег: поле можно редактировать и вводить любой тег, даже
@@ -266,13 +274,12 @@ struct ImageInfoCardContent: View {
             descriptionCard
         }
         .task(id: selectedReference) {
+            fillTagFromOptionsIfNeeded()
             await controller.fetchCatalogImageInfo(reference: selectedReference)
+            fillTagFromOptionsIfNeeded()
         }
-        .onChange(of: loadedTagNames) { _, names in
-            guard !tagEdited, !names.isEmpty else { return }
-            if let best = defaultTag(from: names), best != tagInput {
-                tagInput = best
-            }
+        .onChange(of: loadedTagNames) { _, _ in
+            fillTagFromOptionsIfNeeded()
         }
         .confirmationDialog("Удалить образ?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { deleteInstalled() }
@@ -296,7 +303,7 @@ struct ImageInfoCardContent: View {
                     .foregroundStyle(SteadColors.label)
                     .lineLimit(2)
                     .minimumScaleFactor(0.75)
-                Text(resolvedTag.map { "\(repo.reference):\($0)" } ?? repo.reference)
+                Text("\(repo.reference):\(effectiveTag)")
                     .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(SteadColors.label3)
                     .textSelection(.enabled)
@@ -319,62 +326,82 @@ struct ImageInfoCardContent: View {
             Text("Тег")
                 .font(SteadFont.sub)
                 .foregroundStyle(SteadColors.label2)
-            TextField(
-                "",
-                text: Binding(
-                    get: { tagInput },
-                    set: { value in
-                        tagInput = value
-                        tagEdited = true
-                        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                        selectedTag = trimmed.isEmpty ? nil : trimmed
-                    }
-                ),
-                prompt: Text("latest").foregroundStyle(SteadColors.label3)
-            )
-            .font(.system(size: 15, weight: .semibold, design: .monospaced))
-            .foregroundStyle(SteadColors.label)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .submitLabel(.done)
-            .frame(minWidth: 0)
-
-            if tagLoading {
-                ProgressView().controlSize(.small)
-            } else if options.isEmpty {
-                Button(loc("Повторить")) {
-                    Task { await controller.fetchCatalogImageInfo(reference: selectedReference, refresh: true) }
-                }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(SteadColors.blue)
-                .buttonStyle(.plain)
-                .fixedSize()
-            }
-            if !options.isEmpty {
-                Menu {
-                    ForEach(options, id: \.self) { name in
-                        Button {
-                            tagInput = name
-                            selectedTag = name
+            Spacer(minLength: 8)
+            HStack(spacing: 3) {
+                TextField(
+                    "",
+                    text: Binding(
+                        get: { tagInput },
+                        set: { value in
+                            tagInput = value
                             tagEdited = true
-                        } label: {
-                            if name == effectiveTag {
-                                Label(name, systemImage: "checkmark")
-                            } else {
-                                Text(name)
+                            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                            selectedTag = trimmed.isEmpty ? nil : trimmed
+                        }
+                    ),
+                    prompt: Text(effectiveTag).foregroundStyle(SteadColors.label3)
+                )
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .foregroundStyle(SteadColors.label)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .focused($tagFocused)
+                .onSubmit { tagFocused = false }
+                .frame(minWidth: 0)
+                .padding(.horizontal, 10)
+                .frame(height: 34)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.white.opacity(0.08))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(SteadColors.blue, lineWidth: tagFocused ? 1.5 : 0)
+                )
+                if tagLoading {
+                    ProgressView().controlSize(.small)
+                }
+                Menu {
+                    if tagLoading {
+                        Button(loc("Загружаю теги…")) {}
+                            .disabled(true)
+                    } else if options.isEmpty {
+                        Button(loc("Повторить")) {
+                            Task {
+                                await controller.fetchCatalogImageInfo(
+                                    reference: selectedReference,
+                                    refresh: true
+                                )
+                                fillTagFromOptionsIfNeeded()
+                            }
+                        }
+                    } else {
+                        ForEach(options, id: \.self) { name in
+                            Button {
+                                tagInput = name
+                                selectedTag = name
+                                tagEdited = true
+                            } label: {
+                                if name == effectiveTag {
+                                    Label(name, systemImage: "checkmark")
+                                } else {
+                                    Text(name)
+                                }
                             }
                         }
                     }
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(SteadColors.label3)
-                        .frame(width: 28, height: 28)
+                        .foregroundStyle(SteadColors.blue)
+                        .frame(width: 26, height: 34)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(loc("Выбрать тег из списка"))
             }
+            .frame(maxWidth: 215)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)

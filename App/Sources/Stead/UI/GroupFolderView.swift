@@ -27,6 +27,7 @@ struct GroupFolderView: View {
     @State private var appSharePayload: SharePayload?
     @State private var browser: BrowserTarget?
     @State private var gridWidth: CGFloat = 0
+    @StateObject private var dragLock = PageSwipeDragLock.shared
     @State private var selection: Set<String>?
     @State private var hiddenMemberIDs: Set<String> = []
     @State private var pendingDeleteMember: AppItem?
@@ -392,8 +393,21 @@ struct GroupFolderView: View {
             }
             .contentShape(Rectangle())
             .contextMenu { memberMenu(item) }
-            .draggable(AppDragPayload(id: item.id, text: RecipeText.make(for: item)))
+            .draggable(AppDragPayload(id: item.id, text: RecipeText.make(for: item))) {
+                AppDragPreview(item: item, side: previewSide)
+                    .environmentObject(controller)
+            }
+            .opacity(dragLock.draggingItemID == item.id ? 0.35 : 1)
+            .animation(.easeOut(duration: 0.15), value: dragLock.draggingItemID)
         }
+    }
+
+    /// Размер плитки в сетке группы — для превью перетаскивания.
+    private var previewSide: CGFloat {
+        let width = gridWidth > 0 ? gridWidth : 340
+        let tile: CGFloat = isOverlay ? 96 : 113
+        let count = max(1, min(8, Int((width + 10) / (tile + 10))))
+        return max(60, (width - CGFloat(count - 1) * 10) / CGFloat(count))
     }
 
     private func memberSelectionBadge(selected: Bool) -> some View {
