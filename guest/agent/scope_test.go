@@ -229,7 +229,6 @@ func TestGroupCallerSharedResourcesReadOnlyAndSystemForbidden(t *testing.T) {
 		{http.MethodPost, "/volumes/data/files/mkdir", `{}`, "только для чтения"},
 		{http.MethodDelete, "/volumes/data/files/content", "", "только для чтения"},
 		{http.MethodGet, "/events", "", "только приложению"},
-		{http.MethodGet, "/info", "", "только приложению"},
 		{http.MethodGet, "/system/df", "", "только приложению"},
 		{http.MethodGet, "/_stead/logs", "", "только приложению"},
 		{http.MethodPost, "/_stead/quiesce", "", "только приложению"},
@@ -390,8 +389,39 @@ func TestVersionedDockerAPIPathsRespectGroupScope(t *testing.T) {
 	}
 	expectForbidden(t, a, http.MethodGet, "/v1.45/containers/c-other/json", webIP, "", "другой группе")
 	expectForbidden(t, a, http.MethodPost, "/v1.45/containers/c-plain/start", webIP, "", "другой группе")
-	expectForbidden(t, a, http.MethodGet, "/v1.45/info", webIP, "", "только приложению")
+	// /info по версионному пути разрешён контейнеру группы (нужен Portainer).
+	if req := httptest.NewRequest(http.MethodGet, "/v1.45/info", nil); !a.authorizeAPIRequest(httptest.NewRecorder(), req, callerScope{group: "web", ip: "172.21.1.2"}) {
+		t.Fatal("GET /v1.45/info запрещён контейнеру группы")
+	}
 	expectForbidden(t, a, http.MethodPost, "/v1.45/volumes/create", webIP, `{"Name":"x"}`, "только для чтения")
 	expectForbidden(t, a, http.MethodPost, "/v1.45/containers/create?name=x", webIP,
 		`{"Image":"nginx","HostConfig":{"NetworkMode":"other"}}`, "другой группе")
+}
+
+func TestGroupCallerInfoAllowedAndScopedToOwnGroup(t *testing.T) {
+	a := scopeTestAgent(t)
+	a.containers["c-web"].State = "running"
+	a.containers["c-web2"].State = "paused"
+	a.containers["c-other"].State = "running"
+
+	// GET /info (и версионный путь) разрешён контейнеру группы: Portainer без
+	// него не открывает среду («Unable to connect to the Docker environment»).
+	for _, path := range []string{"/info", "/v1.45/info"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		if !a.authorizeAPIRequest(httptest.NewRecorder(), req, callerScope{group: "web", ip: "172.21.1.2"}) {
+			t.Fatalf("GET %s запрещён контейнеру группы", path)
+		}
+	}
+	// Счётчики контейнеров в /info — только по своей группе.
+	total, running, paused, stopped := a.containerCounts(callerScope{group: "web"})
+	if total != 2 || running != 1 || paused != 1 || stopped != 0 {
+		t.Fatalf("счётчики группы web = %d/%d/%d/%d, ждали 2/1/1/0", total, running, paused, stopped)
+	}
+	total, running, paused, stopped = a.containerCounts(callerScope{admin: true})
+	if total != 4 || running != 2 || paused != 1 || stopped != 1 {
+		t.Fatalf("счётчики приложения = %d/%d/%d/%d, ждали 4/2/1/1", total, running, paused, stopped)
+	}
+	if total, _, _, _ = a.containerCounts(callerScope{group: "other"}); total != 1 {
+		t.Fatalf("счётчики группы other = %d, ждали 1", total)
+	}
 }

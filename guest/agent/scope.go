@@ -191,7 +191,9 @@ func (a *Agent) authorizeAPIRequest(w http.ResponseWriter, r *http.Request, scop
 	}
 
 	switch {
-	case path == "/_ping" || path == "/version":
+	case path == "/_ping" || path == "/version" || (path == "/info" && method == http.MethodGet):
+		// /info нужен Portainer (и другим клиентам Docker API) при открытии
+		// среды; счётчики контейнеров в ответе фильтруются по своей группе.
 		return true
 	case path == "/containers/json" && method == http.MethodGet:
 		return true
@@ -290,7 +292,7 @@ func (a *Agent) authorizeAPIRequest(w http.ResponseWriter, r *http.Request, scop
 			return true
 		}
 		return deny("тома доступны только для чтения (list/inspect); создание, удаление и изменение файлов томов запрещены")
-	case path == "/events" || path == "/info" || path == "/build" || strings.HasPrefix(path, "/system/") || strings.HasPrefix(path, "/_stead/"):
+	case path == "/events" || path == "/build" || strings.HasPrefix(path, "/system/") || strings.HasPrefix(path, "/_stead/"):
 		return deny("системные данные, события, сборка и служебные маршруты доступны только приложению")
 	default:
 		return deny("маршрут доступен только приложению")

@@ -443,20 +443,8 @@ func (a *Agent) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 		dockerError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	a.mu.Lock()
-	running, paused, stopped := 0, 0, 0
-	for _, mc := range a.containers {
-		switch mc.State {
-		case "running":
-			running++
-		case "paused":
-			paused++
-		default:
-			stopped++
-		}
-	}
-	totalContainers := len(a.containers)
-	a.mu.Unlock()
+	scope := scopeFromContext(r)
+	totalContainers, running, paused, stopped := a.containerCounts(scope)
 	imagesList, _ := a.client.ImageService().List(a.ctx)
 	memTotal := int64(0)
 	if data, err := os.ReadFile("/proc/meminfo"); err == nil {
@@ -521,6 +509,30 @@ func (a *Agent) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 		"Name":              "stead",
 		"Warnings":          []string{},
 	})
+}
+
+// containerCounts считает контейнеры в пределах прав вызывающего: приложению —
+// все, контейнеру группы — только контейнеры своей группы (Portainer открывает
+// по /info среду и показывает «N/N containers» — чужие контейнеры группы ему
+// видеть нельзя).
+func (a *Agent) containerCounts(scope callerScope) (total, running, paused, stopped int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, mc := range a.containers {
+		if !scope.admin && !mcInGroup(mc, scope.group) {
+			continue
+		}
+		total++
+		switch mc.State {
+		case "running":
+			running++
+		case "paused":
+			paused++
+		default:
+			stopped++
+		}
+	}
+	return total, running, paused, stopped
 }
 
 func (a *Agent) handleSystemDF(w http.ResponseWriter, r *http.Request) {
