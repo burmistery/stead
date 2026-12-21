@@ -525,6 +525,13 @@ body.light .logselect{background:rgba(0,0,0,.05);color:#111}
 .input{background:var(--bg3);border:0;border-radius:10px;padding:8px 11px;color:#fff;font-size:14.5px;font-family:inherit;text-align:right;width:132px;outline:none;min-width:0}
 .row.plain>.k{flex:none}
 .row.plain>.input{flex:1;width:auto;min-width:0;text-align:left}
+.token-wrap{position:relative;flex:1;min-width:0;display:flex;align-items:center}
+.token-wrap>.input{flex:1;width:auto;min-width:0;text-align:left;padding-right:36px}
+.eye-btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:9px;border:0;background:transparent;color:var(--label2);display:grid;place-items:center;cursor:pointer;padding:0;z-index:2}
+.eye-btn svg{width:18px;height:18px}
+.eye-btn:hover{background:rgba(255,255,255,.08)}
+.eye-btn:active{transform:translateY(-50%) scale(.9)}
+body.light .eye-btn:hover{background:rgba(0,0,0,.06)}
 .input.tiny{width:64px;text-align:center;padding:6px 4px;font-size:14px}
 input.sw,.switch{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:999px;background:var(--bg4);position:relative;cursor:pointer;transition:background .2s;flex:none;margin:0;border:0}
 input.sw::after,.switch::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.4);transition:left .2s}
@@ -1299,6 +1306,8 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
   <symbol id="i-clip" viewBox="0 0 24 24"><rect x="6" y="4.8" width="12" height="15.7" rx="2.5"/><path d="M9.6 4.8v-.6a1.3 1.3 0 0 1 1.3-1.3h2.2a1.3 1.3 0 0 1 1.3 1.3v.6"/><path d="M9.6 10.6h4.8M9.6 14.4h3.2"/></symbol>
   <symbol id="i-group" viewBox="0 0 24 24"><rect x="3.6" y="3.6" width="7.4" height="7.4" rx="2"/><rect x="13" y="3.6" width="7.4" height="7.4" rx="2"/><rect x="8.3" y="13" width="7.4" height="7.4" rx="2"/></symbol>
   <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 5v14M5 16l3 3 3-3M16 19V5M13 8l3-3 3 3"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.4-6.5 9.5-6.5S21.5 12 21.5 12 18.1 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16"/><path d="M9.9 5.8A9.9 9.9 0 0 1 12 5.5c6.1 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.9 3.8M6.3 7.6C4 9.3 2.5 12 2.5 12s3.4 6.5 9.5 6.5c1.2 0 2.3-.2 3.3-.6"/><path d="M9.8 9.8a3 3 0 0 0 4.4 4.4"/></symbol>
   <filter id="lg-lens" x="-5%" y="-15%" width="110%" height="130%" color-interpolation-filters="sRGB">
     <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="b"/>
     <feTurbulence type="fractalNoise" baseFrequency="0.005 0.016" numOctaves="1" seed="4" result="n"/>
@@ -3513,7 +3522,7 @@ CMD ["python3", "app.py"]</textarea>
                 <div class="list" style="margin-top:0">
                   <div class="row plain"><span class="k">Адрес</span><input class="input mono" id="regAddr" placeholder="ghcr.io · 10.0.0.5:5000" autocomplete="off" style="font-size:12px"></div>
                   <div class="row plain"><span class="k">Логин</span><input class="input" id="regLogin" placeholder="необязательно" autocomplete="off"></div>
-                  <div class="row plain"><span class="k">Токен или пароль <button class="qhelp" data-help="registry-token">?</button></span><input class="input" id="regToken" type="password" placeholder="необязательно" autocomplete="new-password"></div>
+                  <div class="row plain"><span class="k">Токен или пароль <button class="qhelp" data-help="registry-token">?</button></span><div class="token-wrap"><input class="input" id="regToken" type="password" placeholder="необязательно" autocomplete="new-password"><button class="eye-btn" id="regTokenEye" type="button" title="Показать токен" aria-label="Показать токен" aria-pressed="false"><svg class="ic"><use href="#i-eye"/></svg></button></div></div>
                 </div>
                 <div class="list" style="margin-top:12px">
                   <div class="row plain" onclick="var s=this.querySelector('.switch');if(s)s.classList.toggle('on')">
@@ -3902,7 +3911,7 @@ CMD ["python3", "app.py"]</textarea>
     offline: ["15", "Библиотека · нет сети", "Офлайн ничего не ломает: установленные приложения работают, Docker Hub честно говорит, что недоступен, и предлагает «Повторить». Добавление по QR или из буфера продолжает работать."],
     install: ["16", "Установка · форма", "Одна кнопка и два вопроса, на которые уже даны разумные ответы: имя и порт. «Открыть после установки» включено."],
     installp: ["17", "Установка · прогресс", "Вместо бесконечной крутилки — линейный прогресс-бар по доле, «скачано 512 МБ из 1,2 ГБ · 42%» и статус фазы «скачиваю слои · 1.2 МБ/с · осталось ~3 с», кнопка «Отменить» (скрывает баннер и показывает тост «Загрузка отменена»)."],
-    create: ["18", "Новое приложение", "Форма создания: основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS) рядом с доступом; под блоком доступа — «Адрес для подключения: http(s)://192.168.1.10:<порт>» при «Всем в локальной сети» и http(s)://127.0.0.1:<порт> при «Только с этого iPhone», **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные. Переключателя запуска после создания нет. Внизу формы рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт приложение и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из Docker Hub). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить»."],
+    create: ["18", "Новое приложение", "Форма создания: основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт, выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого iPhone», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS) рядом с доступом; под блоком доступа — «Адрес для подключения: http(s)://192.168.1.10:<порт>» при «Всем в локальной сети» и http(s)://127.0.0.1:<порт> при «Только с этого iPhone», **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», переменные. Переключателя запуска после создания нет. Внизу формы рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт приложение и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из Docker Hub). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить». Поле «Команда»: ввод/вставка `docker run …` раскладывает строку по полям (образ, --name → имя, -p/--publish → порт/ещё порты, -e/--env → переменные, -v/--volume и прочие параметры → расширенные настройки); в поле остаётся только команда контейнера после образа или пусто, строка docker run там не остаётся."],
     sharemenu: ["19", "Поделиться · маленькое меню", "Всплывает рядом с кнопкой «Поделиться»: заголовок «Домашнее облако · рецепт · текст» и строки — «Скопировать текст» (в буфер), «Показать QR-код» (лист с QR), «Отправить текст…» (системный лист получает строку, без файла), а для приложения — «Скопировать адрес» и «Отправить адрес…» (адрес http(s)://192.168.1.10:<порт> или 127.0.0.1 с выбранным протоколом)."],
     qr: ["20", "QR-код рецепта", "Большой QR-код на светлой карточке: получатель наведёт камеру: «+» → «Сканировать QR». Только рецепт, текст, без образа. При выключенном доступе с других устройств вместо QR — «Доступ только с этого iPhone» и кнопка «Разрешить доступ с других устройств»."],
     share: ["21", "Меню «Поделиться»", "Кнопка «Поделиться» всегда активна (даже если доступ с других устройств выключен) и открывает компактное меню: «Скопировать текст», «Показать QR-код», «Отправить текст…» (системный лист iOS получает строку рецепта — только текст, без файла и образа), а у приложения ещё «Скопировать адрес» и «Отправить адрес…» с выбранным протоколом. Для приложения без доступа в рецепте подпись «только этот iPhone»; QR в этом случае предлагает разрешить доступ. Образом не делимся, данные и пароли не передаются."],
@@ -3920,7 +3929,7 @@ CMD ["python3", "app.py"]</textarea>
     nospace: ["", "Недостаточно места", "Блокирующая ошибка до старта скачивания при нехватке места на iPhone, переход в «Тома»."],
     ingerror: ["", "Импорт · образ не найден", "Ошибка импорта, когда образа нет локально и скачать его нельзя: переход в Библиотеку или ввод другого образа."],
     registries: ["", "Реестры образов", "Учётные записи: «Docker Hub» (вход или «не выполнен вход» с кнопкой «Войти в Docker Hub») и свои реестры (ghcr.io, локальный 10.0.0.5:5000); «+» добавляет реестр, долгое нажатие/контекстное меню — удалить."],
-    registry: ["", "Реестр · вход", "Форма: адрес (ghcr.io, 10.0.0.5:5000), логин и токен или пароль — необязательны (пустые поля = реестр без входа, публичные образы), после сохранения токен показывается только маской ••••1f2e, «Без TLS (http)» для локальных реестров, «?» про токен, «Сохранить» и «Удалить» с подтверждением."],
+    registry: ["", "Реестр · вход", "Форма: адрес (ghcr.io, 10.0.0.5:5000), логин и токен или пароль — необязательны (пустые поля = реестр без входа, публичные образы), поле токена скрыто и имеет кнопку-глазик #regTokenEye (переключение password↔text без потери текста, i-eye/i-eye-off, плейсхолдер «необязательно» и ? на месте), после сохранения токен показывается только маской ••••1f2e, «Без TLS (http)» для локальных реестров, «?» про токен, «Сохранить» и «Удалить» с подтверждением."],
     ipad: ["23", "iPad · боковая панель", "Та же модель, адаптивная: сайдбар (ядро всегда внизу), список с группой в цветной рамке и детали рядом. Ложится на iPadOS 18 (sidebarAdaptable)."]
   };
 
@@ -9314,10 +9323,33 @@ CMD ["python3", "app.py"]</textarea>
 
   // ---------- реестры образов ----------
   var regEditingRow = null, regEditingDH = false, pendingRegDel = null;
+  var regTokenEye = document.getElementById('regTokenEye');
+  if (regTokenEye){
+    regTokenEye.addEventListener('click', function(){
+      var inp = document.getElementById('regToken');
+      if (!inp) return;
+      var show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      regTokenEye.setAttribute('aria-pressed', show ? 'true' : 'false');
+      regTokenEye.setAttribute('aria-label', show ? 'Скрыть токен' : 'Показать токен');
+      regTokenEye.title = show ? 'Скрыть токен' : 'Показать токен';
+      var use = regTokenEye.querySelector('use');
+      if (use) use.setAttribute('href', show ? '#i-eye-off' : '#i-eye');
+      inp.focus();
+      setTimeout(function(){ inp.focus(); }, 0);
+    });
+  }
   function regOpenForm(addr, login, row, isDH){
     regEditingRow = row || null;
     regEditingDH = !!isDH;
     var a = document.getElementById('regAddr'), l = document.getElementById('regLogin'), t = document.getElementById('regToken');
+    if (t) t.type = 'password';
+    if (regTokenEye){
+      regTokenEye.setAttribute('aria-pressed', 'false');
+      regTokenEye.setAttribute('aria-label', 'Показать токен');
+      regTokenEye.title = 'Показать токен';
+      var eyeUse = regTokenEye.querySelector('use'); if (eyeUse) eyeUse.setAttribute('href', '#i-eye');
+    }
     if (a) a.value = addr || '';
     if (l) l.value = login || '';
     if (t) t.value = '';
