@@ -3512,8 +3512,8 @@ CMD ["python3", "app.py"]</textarea>
               <div class="scroll">
                 <div class="list" style="margin-top:0">
                   <div class="row plain"><span class="k">Адрес</span><input class="input mono" id="regAddr" placeholder="ghcr.io · 10.0.0.5:5000" autocomplete="off" style="font-size:12px"></div>
-                  <div class="row plain"><span class="k">Логин</span><input class="input" id="regLogin" placeholder="логин" autocomplete="off"></div>
-                  <div class="row plain"><span class="k">Токен или пароль <button class="qhelp" data-help="registry-token">?</button></span><input class="input" id="regToken" type="password" placeholder="••••1f2e" autocomplete="new-password"></div>
+                  <div class="row plain"><span class="k">Логин</span><input class="input" id="regLogin" placeholder="необязательно" autocomplete="off"></div>
+                  <div class="row plain"><span class="k">Токен или пароль <button class="qhelp" data-help="registry-token">?</button></span><input class="input" id="regToken" type="password" placeholder="необязательно" autocomplete="new-password"></div>
                 </div>
                 <div class="list" style="margin-top:12px">
                   <div class="row plain" onclick="var s=this.querySelector('.switch');if(s)s.classList.toggle('on')">
@@ -3920,7 +3920,7 @@ CMD ["python3", "app.py"]</textarea>
     nospace: ["", "Недостаточно места", "Блокирующая ошибка до старта скачивания при нехватке места на iPhone, переход в «Тома»."],
     ingerror: ["", "Импорт · образ не найден", "Ошибка импорта, когда образа нет локально и скачать его нельзя: переход в Библиотеку или ввод другого образа."],
     registries: ["", "Реестры образов", "Учётные записи: «Docker Hub» (вход или «не выполнен вход» с кнопкой «Войти в Docker Hub») и свои реестры (ghcr.io, локальный 10.0.0.5:5000); «+» добавляет реестр, долгое нажатие/контекстное меню — удалить."],
-    registry: ["", "Реестр · вход", "Форма: адрес (ghcr.io, 10.0.0.5:5000), логин, токен или пароль (скрытое поле, после сохранения только маска ••••1f2e), «Без TLS (http)» для локальных реестров, «?» про токен Docker Hub, «Сохранить» и «Удалить» с подтверждением."],
+    registry: ["", "Реестр · вход", "Форма: адрес (ghcr.io, 10.0.0.5:5000), логин и токен или пароль — необязательны (пустые поля = реестр без входа, публичные образы), после сохранения токен показывается только маской ••••1f2e, «Без TLS (http)» для локальных реестров, «?» про токен, «Сохранить» и «Удалить» с подтверждением."],
     ipad: ["23", "iPad · боковая панель", "Та же модель, адаптивная: сайдбар (ядро всегда внизу), список с группой в цветной рамке и детали рядом. Ложится на iPadOS 18 (sidebarAdaptable)."]
   };
 
@@ -5669,7 +5669,7 @@ CMD ["python3", "app.py"]</textarea>
       tty: ['Интерактивный режим', 'Приложение открывается как терминал: можно вводить команды. Аналог -i -t.'],
       command: ['Команда', 'Команда, которая запускается внутри приложения вместо заданной в образе.'],
       restart: ['Перезапуск', 'Что делать при остановке или сбое: не перезапускать, при сбое или всегда (--restart).'],
-      'registry-token': ['Токен Docker Hub', 'Настройки аккаунта Docker Hub → Security → New access token. Вход поднимает лимит бесплатных скачиваний.'],
+      'registry-token': ['Токен реестра', 'Нужен для приватных образов: Docker Hub — Security → New access token, GitHub (ghcr.io) — Personal access token с правом read:packages. Публичные образы качаются без входа.'],
       dns: ['DNS-сервер', 'IP-адрес DNS-сервера для приложения; можно указать несколько (--dns).'],
       network: ['Сеть', 'Какой сетью подключено приложение: bridge — обычная изолированная сеть по умолчанию.'],
       'autostart': ['Автозапуск', 'Запускать приложение автоматически при открытии Stead'],
@@ -9379,7 +9379,7 @@ CMD ["python3", "app.py"]</textarea>
       regEditingRow.setAttribute('data-reg', addr);
       regEditingRow.setAttribute('data-login', login);
       var tEl = regEditingRow.querySelector('.t'); if (tEl) tEl.textContent = addr;
-      var sEl = regEditingRow.querySelector('.sub'); if (sEl) sEl.textContent = 'логин ' + (login || '—');
+      var sEl = regEditingRow.querySelector('.sub'); if (sEl) sEl.textContent = login ? 'логин ' + login : 'Без входа';
       showToast('Реестр сохранён');
       back();
       return;
@@ -9394,7 +9394,7 @@ CMD ["python3", "app.py"]</textarea>
         '<div class="grow"><div class="t mono" style="font-size:14px"></div><div class="sub"></div></div>' +
         '<span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>';
       nr.querySelector('.t').textContent = addr;
-      nr.querySelector('.sub').textContent = 'логин ' + (login || '—');
+      nr.querySelector('.sub').textContent = login ? 'логин ' + login : 'Без входа';
       list.appendChild(nr);
     }
     showToast('Реестр добавлен');
