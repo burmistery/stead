@@ -599,21 +599,6 @@ struct EngineLogScreen: View {
     /// фильтры категории/уровня и счётчик показанных строк не прокручиваются.
     private var logHeader: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(SteadColors.green)
-                    .frame(width: 7, height: 7)
-                Text("Обновляется")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(SteadColors.label2)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(SteadColors.bg3, in: Capsule())
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-
             HStack(spacing: 8) {
                 Menu {
                     Picker("Категория", selection: $logFilter) {

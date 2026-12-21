@@ -66,6 +66,9 @@ struct GroupFolderView: View {
     private var anyActive: Bool {
         members.contains { $0.isRunning || controller.isStartingContainer($0.row) }
     }
+    private var startingMembers: Bool {
+        members.contains { controller.isStartingContainer($0.row) }
+    }
 
     private var subtitle: String {
         let count = members.count
@@ -96,7 +99,6 @@ struct GroupFolderView: View {
                 if let actionError, !actionError.isEmpty {
                     errorBanner(actionError)
                 }
-                lanAccessRow
                 if members.isEmpty {
                     Text("В группе нет приложений. Перетащите приложение на папку.")
                         .font(SteadFont.sub)
@@ -225,7 +227,7 @@ struct GroupFolderView: View {
                 Task { await toggleGroup() }
             } label: {
                 HStack(spacing: 5) {
-                    if busy {
+                    if busy || startingMembers {
                         ProgressView().controlSize(.small)
                     } else {
                         Image(systemName: anyActive ? Glyph.stop.systemName : Glyph.play.systemName)
@@ -233,9 +235,10 @@ struct GroupFolderView: View {
                     }
                     Text(anyActive ? loc("Остановить") : loc("Запустить"))
                         .font(.system(size: 13, weight: .semibold))
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .foregroundStyle(SteadColors.label)
-                .padding(.horizontal, 11)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .background(
                     (anyActive ? SteadColors.red : SteadColors.green).opacity(0.22),
@@ -249,6 +252,8 @@ struct GroupFolderView: View {
                 )
             }
             .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(1)
             .disabled(selection != nil || busy || members.isEmpty || !controller.canLocalOperate || controller.isPreparingFirstRun)
 
             Menu {
@@ -266,7 +271,7 @@ struct GroupFolderView: View {
                 Button {
                     shareRecipe()
                 } label: {
-                    Label("Поделиться рецептом", systemImage: Glyph.share.systemName)
+                    Label("Поделиться", systemImage: Glyph.share.systemName)
                 }
                 .disabled(!groupShareAvailable)
                 Divider()
@@ -290,34 +295,6 @@ struct GroupFolderView: View {
     private var groupShareAvailable: Bool {
         let list = controller.localContainers.filter { $0.groupID == groupName }
         return !list.isEmpty && list.allSatisfy { $0.lanAccess }
-    }
-
-    private var lanAccessRow: some View {
-        let isOn = GroupLanAccess.isOn(groupName)
-        return HStack(spacing: 8) {
-            HStack(spacing: 4) {
-                Text("Доступ с других устройств")
-                    .font(.system(size: 14.5, weight: .medium))
-                    .foregroundStyle(SteadColors.label)
-                HelpBadge(help: "group-lan-access")
-            }
-            Spacer(minLength: 6)
-            Toggle("", isOn: Binding(
-                get: { isOn },
-                set: { value in applyGroupLan(value) }
-            ))
-            .labelsHidden()
-            .tint(SteadColors.green)
-            .disabled(selection != nil || members.isEmpty)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(SteadColors.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.bottom, 6)
-    }
-
-    private func applyGroupLan(_ enabled: Bool) {
-        actionError = GroupLanAccess.set(enabled, group: groupName, controller: controller)
     }
 
     private func grid(_ list: [AppItem]) -> some View {
@@ -740,99 +717,5 @@ private struct GroupContentHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
-    }
-}
-
-/// Групповой доступ «с других устройств»: включённая настройка группы главнее
-/// индивидуальной (при включении все участники получают доступ, а их прежние
-/// значения запоминаются); при изъятии приложения из группы возвращается его
-/// собственное значение.
-enum GroupLanAccess {
-    private static let prefKey = "stead.groupLanPrefs.v1"
-    private static let savedKey = "stead.groupLanSaved.v1"
-
-    static func isOn(_ group: String) -> Bool {
-        (prefs()[group] ?? false)
-    }
-
-    private static func prefs() -> [String: Bool] {
-        UserDefaults.standard.dictionary(forKey: prefKey) as? [String: Bool] ?? [:]
-    }
-
-    private static func saved() -> [String: [String: Bool]] {
-        guard let data = UserDefaults.standard.data(forKey: savedKey),
-              let decoded = try? JSONDecoder().decode([String: [String: Bool]].self, from: data) else { return [:] }
-        return decoded
-    }
-
-    private static func persist(prefs: [String: Bool], saved: [String: [String: Bool]]) {
-        UserDefaults.standard.set(prefs, forKey: prefKey)
-        if let data = try? JSONEncoder().encode(saved) {
-            UserDefaults.standard.set(data, forKey: savedKey)
-        }
-    }
-
-    @MainActor
-    private static func members(of group: String, controller: EngineController) -> [(LocalContainer, ContainerRow)] {
-        controller.localContainers.compactMap { local in
-            guard local.groupID == group,
-                  let row = controller.containerRows.first(where: { $0.localID == local.id }) else { return nil }
-            return (local, row)
-        }
-    }
-
-    @MainActor
-    static func set(_ enabled: Bool, group: String, controller: EngineController) -> String? {
-        var p = prefs()
-        var s = saved()
-        let list = members(of: group, controller: controller)
-        if enabled {
-            var map = s[group] ?? [:]
-            for (local, _) in list where map[local.id] == nil {
-                map[local.id] = local.lanAccess
-            }
-            s[group] = map
-            p[group] = true
-            persist(prefs: p, saved: s)
-            for (_, row) in list {
-                controller.setContainerLanAccess(row, enabled: true)
-                if let error = controller.operationError, !error.isEmpty { return error }
-            }
-        } else {
-            let map = s.removeValue(forKey: group) ?? [:]
-            p.removeValue(forKey: group)
-            persist(prefs: p, saved: s)
-            for (local, row) in list {
-                controller.setContainerLanAccess(row, enabled: map[local.id] ?? false)
-                if let error = controller.operationError, !error.isEmpty { return error }
-            }
-        }
-        return nil
-    }
-
-    @MainActor
-    static func prepareAdded(_ local: LocalContainer, row: ContainerRow, group: String, controller: EngineController) -> String? {
-        guard isOn(group) else { return nil }
-        var p = prefs()
-        var s = saved()
-        var map = s[group] ?? [:]
-        if map[local.id] == nil { map[local.id] = local.lanAccess }
-        s[group] = map
-        p[group] = true
-        persist(prefs: p, saved: s)
-        controller.setContainerLanAccess(row, enabled: true)
-        if let error = controller.operationError, !error.isEmpty { return error }
-        return nil
-    }
-
-    @MainActor
-    static func restoreRemoved(localID: String, group: String, row: ContainerRow?, controller: EngineController) {
-        var s = saved()
-        guard let map = s[group], let original = map[localID] else { return }
-        s[group]?[localID] = nil
-        persist(prefs: prefs(), saved: s)
-        if let row {
-            controller.setContainerLanAccess(row, enabled: original)
-        }
     }
 }

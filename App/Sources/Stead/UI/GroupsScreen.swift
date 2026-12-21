@@ -57,6 +57,12 @@ struct GroupBlockView: View {
     private var runningCount: Int { members.filter { $0.isRunning }.count }
     private var anyRunning: Bool { runningCount > 0 }
     private var allRunning: Bool { !members.isEmpty && runningCount == members.count }
+    /// Хотя бы один участник ещё стартует: на кнопке группы показываем
+    /// спиннер вместо треугольника/стопа, пока группа не запустится.
+    private var anyStarting: Bool {
+        members.contains { controller.isStartingContainer($0.row) }
+    }
+    private var buttonBusy: Bool { isBusy || anyStarting }
 
     /// Достаточно, чтобы работало хотя бы одно приложение группы, — тогда
     /// точка всей группы зелёная; пока участники запускаются/ждут адрес,
@@ -83,7 +89,7 @@ struct GroupBlockView: View {
     }
 
     private var canToggle: Bool {
-        !selectionMode && !isBusy && !members.isEmpty && controller.canLocalOperate && !controller.busy && !controller.dockerSyncing
+        !selectionMode && !buttonBusy && !members.isEmpty && controller.canLocalOperate && !controller.busy && !controller.dockerSyncing
     }
 
     var body: some View {
@@ -113,7 +119,7 @@ struct GroupBlockView: View {
                     Button(action: onToggle) {
                         ZStack {
                             Rectangle().fill(Color.black.opacity(canToggle ? 0.5 : 0.42))
-                            if isBusy {
+                            if buttonBusy {
                                 ProgressView()
                                     .controlSize(.small)
                                     .tint(.white)

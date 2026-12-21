@@ -118,8 +118,7 @@ struct AppDetailScreen: View {
                 QRShareSheet(
                     title: item.displayName,
                     text: addressText(item) ?? "",
-                    containerRow: item.row,
-                    shareButtonTitle: "Поделиться адресом"
+                    containerRow: item.row
                 )
             }
         }
@@ -199,18 +198,12 @@ struct AppDetailScreen: View {
                         } label: {
                             Label("Показать QR-код настроек", systemImage: Glyph.qr.systemName)
                         }
-                        ShareLink(item: recipe) {
-                            Label("Поделиться настройками", systemImage: Glyph.share.systemName)
-                        }
-                        if let address = addressText(item) {
+                        if addressText(item) != nil {
                             Divider()
                             Button {
                                 qrTarget = .address
                             } label: {
                                 Label("Показать QR-код адреса", systemImage: Glyph.qr.systemName)
-                            }
-                            ShareLink(item: address) {
-                                Label("Поделиться адресом", systemImage: Glyph.share.systemName)
                             }
                         }
                     } label: {
@@ -416,18 +409,12 @@ struct AppDetailScreen: View {
                     } label: {
                         Label("Показать QR-код настроек", systemImage: Glyph.qr.systemName)
                     }
-                    ShareLink(item: recipe) {
-                        Label("Поделиться настройками", systemImage: Glyph.share.systemName)
-                    }
-                    if let address = addressText(item) {
+                    if addressText(item) != nil {
                         Divider()
                         Button {
                             qrTarget = .address
                         } label: {
                             Label("Показать QR-код адреса", systemImage: Glyph.qr.systemName)
-                        }
-                        ShareLink(item: address) {
-                            Label("Поделиться адресом", systemImage: Glyph.share.systemName)
                         }
                     }
                 } label: {

@@ -38,7 +38,7 @@ struct QRShareSheet: View {
     let title: String
     let text: String
     var containerRow: ContainerRow? = nil
-    var shareButtonTitle: String = "Поделиться настройками"
+    var shareButtonTitle: String = "Поделиться"
 
     private var local: LocalContainer? {
         guard let row = containerRow, let id = row.localID else { return nil }

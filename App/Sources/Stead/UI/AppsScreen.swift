@@ -1109,8 +1109,7 @@ struct AppsScreen: View {
                     members: members,
                     onOpen: {
                         guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
-                        groupOverlayHeight = 0
-                        openGroupName = group.name
+                        openGroup(group.name)
                     },
                     onToggle: { toggleGroup(group, members: members) },
                     isDropTarget: dropTarget == "group-\(group.name)",
@@ -1118,8 +1117,7 @@ struct AppsScreen: View {
                 )
                 Button {
                     guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
-                    groupOverlayHeight = 0
-                    openGroupName = group.name
+                    openGroup(group.name)
                 } label: {
                     Text(group.name)
                         .font(.system(size: 12, weight: .semibold))
@@ -1244,8 +1242,7 @@ struct AppsScreen: View {
     private func groupMenu(_ group: LocalGroup, members: [AppItem]) -> some View {
         let anyRunning = members.contains { $0.isRunning || controller.isStartingContainer($0.row) }
         Button {
-            groupOverlayHeight = 0
-            openGroupName = group.name
+            openGroup(group.name)
         } label: {
             Label("Открыть папку", systemImage: Glyph.chev.systemName)
         }
@@ -1257,8 +1254,7 @@ struct AppsScreen: View {
         }
         .disabled(togglingGroups.contains(group.name) || members.isEmpty || !controller.canLocalOperate || controller.isPreparingFirstRun)
         Button {
-            groupOverlayHeight = 0
-            openGroupName = group.name
+            openGroup(group.name)
         } label: {
             Label("Настройки группы", systemImage: Glyph.pencil.systemName)
         }
@@ -1270,7 +1266,7 @@ struct AppsScreen: View {
         Button {
             shareGroup(group)
         } label: {
-            Label("Поделиться группой", systemImage: Glyph.share.systemName)
+            Label("Поделиться", systemImage: Glyph.share.systemName)
         }
         .disabled(!groupShareAvailable(group))
         Button {
@@ -1445,7 +1441,7 @@ struct AppsScreen: View {
         let ids = Set(memberRows.map(\.id))
         hiddenIDs.formUnion(ids)
         hiddenGroupNames.insert(group.name)
-        if openGroupName == group.name { openGroupName = nil }
+        if openGroupName == group.name { closeGroup() }
         Task { @MainActor in
             var failure = await controller.deleteContainersInBackground(
                 memberRows,
@@ -1592,12 +1588,6 @@ struct AppsScreen: View {
                         if firstError == nil { firstError = error }
                         continue
                     }
-                    if let localID = item.row.localID,
-                       let local = controller.localContainers.first(where: { $0.id == localID }) {
-                        // Доступ из сети — локальная настройка группы; ошибка
-                        // её применения не должна отменять перенос остальных.
-                        _ = GroupLanAccess.prepareAdded(local, row: item.row, group: group.name, controller: controller)
-                    }
                 }
                 await collapseLoneGroupsWhenIdle(controller)
                 if let firstError {
@@ -1671,7 +1661,7 @@ struct AppsScreen: View {
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        withAnimation(.easeOut(duration: 0.18)) { openGroupName = nil }
+                        closeGroup()
                     }
                     .dropDestination(for: AppDragPayload.self) { payloads, _ in
                         _ = removeFromOpenGroup(payloads.map(\.id), group: name)
@@ -1686,24 +1676,24 @@ struct AppsScreen: View {
                         GroupFolderView(
                             groupName: name,
                             onClose: {
-                                withAnimation(.easeOut(duration: 0.18)) { openGroupName = nil }
+                                closeGroup()
                             },
                             onOpenDetail: { id in
                                 markOpened(id)
-                                openGroupName = nil
+                                closeGroup()
                                 path.append(.detail(id))
                             },
                             onOpenTerminal: { id in
                                 markOpened(id)
-                                openGroupName = nil
+                                closeGroup()
                                 path.append(.terminal(id))
                             },
                             onOpenFiles: { volume in
-                                openGroupName = nil
+                                closeGroup()
                                 path.append(.volumeFiles(volume: volume, path: "/"))
                             },
                             onEdit: { localID in
-                                openGroupName = nil
+                                closeGroup()
                                 path.append(.edit(localID))
                             },
                             onNotify: { showToast($0) },
@@ -1716,12 +1706,26 @@ struct AppsScreen: View {
                         )
                         .frame(width: min(geo.size.width - 24, 420), height: min(desired, available))
                         .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                        .transition(.scale(scale: 0.86, anchor: .center).combined(with: .opacity))
                     }
                 }
             }
             .transition(.opacity)
             .zIndex(10)
+        }
+    }
+
+    /// Открытие/закрытие папки — плавная анимация окна поверх списка.
+    private func openGroup(_ name: String) {
+        groupOverlayHeight = 0
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+            openGroupName = name
+        }
+    }
+
+    private func closeGroup() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            openGroupName = nil
         }
     }
 
@@ -1738,7 +1742,6 @@ struct AppsScreen: View {
                     showToast(error)
                     continue
                 }
-                GroupLanAccess.restoreRemoved(localID: localID, group: group, row: row, controller: controller)
                 removed += 1
             }
             if removed > 0 {
@@ -1746,7 +1749,7 @@ struct AppsScreen: View {
                 if controller.containerGroups.contains(where: { $0.name == group }) {
                     showToast("Приложение убрано из группы")
                 } else if openGroupName == group {
-                    openGroupName = nil
+                    closeGroup()
                 }
                 Haptics.success()
             }
