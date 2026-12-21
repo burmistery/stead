@@ -1319,6 +1319,7 @@ body.light .reg-handle:active{background:rgba(0,0,0,.06)}
   <symbol id="i-group" viewBox="0 0 24 24"><rect x="3.6" y="3.6" width="7.4" height="7.4" rx="2"/><rect x="13" y="3.6" width="7.4" height="7.4" rx="2"/><rect x="8.3" y="13" width="7.4" height="7.4" rx="2"/></symbol>
   <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 5v14M5 16l3 3 3-3M16 19V5M13 8l3-3 3 3"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.4-6.5 9.5-6.5S21.5 12 21.5 12 18.1 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.9c0 5.6-7.5 10.2-7.5 10.2Z"/></symbol>
   <symbol id="i-grip" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></symbol>
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16"/><path d="M9.9 5.8A9.9 9.9 0 0 1 12 5.5c6.1 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.9 3.8M6.3 7.6C4 9.3 2.5 12 2.5 12s3.4 6.5 9.5 6.5c1.2 0 2.3-.2 3.3-.6"/><path d="M9.8 9.8a3 3 0 0 0 4.4 4.4"/></symbol>
   <filter id="lg-lens" x="-5%" y="-15%" width="110%" height="130%" color-interpolation-filters="sRGB">
@@ -3255,6 +3256,62 @@ CMD ["python3", "app.py"]</textarea>
             </div>
           </section>
 
+          <!-- ============ SUPPORT ============ -->
+          <section class="screen sheetmode" id="s-support">
+            <div class="sheet">
+              <div class="grabber"></div>
+              <div class="sheethead">
+                <button class="shclose" data-back title="Закрыть" aria-label="Закрыть"><svg class="ic"><use href="#i-x"/></svg></button>
+                <span class="st">Поддержать автора</span>
+                <span style="width:28px"></span>
+              </div>
+              <div class="scroll">
+                <div id="supportStateLoading" class="support-state" hidden style="text-align:center;padding:34px 0">
+                  <span class="spin" style="margin:0 auto 12px"></span>
+                  <div class="sub">Загружаю варианты…</div>
+                </div>
+                <div id="supportStateSelect" class="support-state">
+                  <p class="caption-line" style="margin:0 4px 10px">Спасибо, что поддерживаете Stead.</p>
+                  <div class="list" role="radiogroup" aria-label="Сумма поддержки">
+                    <button type="button" class="radio support-amount on" data-act="support-amount" data-amount="100" role="radio" aria-checked="true" style="width:100%;border:0;font-family:inherit;text-align:left;color:var(--label)">
+                      <span class="rr"></span><span class="grow"><span class="rt">100 ₽</span></span>
+                    </button>
+                    <button type="button" class="radio support-amount" data-act="support-amount" data-amount="500" role="radio" aria-checked="false" style="width:100%;border:0;font-family:inherit;text-align:left;color:var(--label)">
+                      <span class="rr"></span><span class="grow"><span class="rt">500 ₽</span></span>
+                    </button>
+                    <button type="button" class="radio support-amount" data-act="support-amount" data-amount="1000" role="radio" aria-checked="false" style="width:100%;border:0;font-family:inherit;text-align:left;color:var(--label)">
+                      <span class="rr"></span><span class="grow"><span class="rt">1000 ₽</span></span>
+                    </button>
+                  </div>
+                  <p class="caption-line" style="margin:8px 4px 0">Цена указана в валюте вашего региона.</p>
+                  <button class="btn primary" id="supportBuyBtn" data-act="support-buy" style="margin-top:16px;width:100%">Поддержать</button>
+                </div>
+                <div id="supportStatePending" class="support-state" hidden style="text-align:center;padding:34px 0">
+                  <span class="spin" style="margin:0 auto 12px"></span>
+                  <div class="sub">Ожидает подтверждения</div>
+                  <button class="btn ghost" id="supportCancelBtn" data-act="support-cancel" style="margin-top:18px">Отмена</button>
+                </div>
+                <div id="supportStateSuccess" class="support-state" hidden style="text-align:center;padding:24px 0">
+                  <span class="tile g-pink" style="width:56px;height:56px;border-radius:50%;margin:0 auto 12px"><svg class="ic" style="width:26px;height:26px"><use href="#i-heart"/></svg></span>
+                  <div class="t" style="font-size:20px;font-weight:700">Спасибо за поддержку!</div>
+                  <button class="btn primary" id="supportDoneBtn" data-act="support-done" style="margin-top:20px;width:100%">Готово</button>
+                </div>
+                <div id="supportStateError" class="support-state" hidden style="text-align:center;padding:28px 0">
+                  <div class="t" id="supportErrorText" style="font-size:16px;font-weight:600;line-height:1.4">Не удалось загрузить варианты поддержки. Проверьте подключение и попробуйте ещё раз.</div>
+                  <button class="btn primary" id="supportRetryBtn" data-act="support-retry" style="margin-top:18px;width:100%">Повторить</button>
+                </div>
+                <div class="chips" id="supportDemoChips" style="margin-top:18px;justify-content:center">
+                  <button class="chip on" data-act="support-demo" data-support-demo="select">Выбор</button>
+                  <button class="chip" data-act="support-demo" data-support-demo="loading">Загрузка</button>
+                  <button class="chip" data-act="support-demo" data-support-demo="error-load">Ошибка загрузки</button>
+                  <button class="chip" data-act="support-demo" data-support-demo="error-buy">Ошибка покупки</button>
+                  <button class="chip" data-act="support-demo" data-support-demo="pending">Ожидание</button>
+                  <button class="chip" data-act="support-demo" data-support-demo="success">Успех</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <!-- ============ AI ASSISTANT ============ -->
           <section class="screen" id="s-ai">
             <div class="ai-wrap">
@@ -3628,6 +3685,15 @@ CMD ["python3", "app.py"]</textarea>
                 <div class="row plain tap" data-act="open-ios-settings"><span class="k" style="color:var(--blue)">Открыть настройки iOS</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></div>
               </div>
 
+              <div class="secl">Поддержка</div>
+              <div class="list">
+                <div class="row tiled tap" data-goto="support">
+                  <span class="tile sm g-pink"><svg class="ic"><use href="#i-heart"/></svg></span>
+                  <div class="grow"><div class="t" style="font-size:15.5px">Поддержать автора</div></div>
+                  <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
+                </div>
+              </div>
+
               <div style="height:26px"></div>
               <div class="secl">О программе</div>
               <div class="list">
@@ -3950,9 +4016,10 @@ CMD ["python3", "app.py"]</textarea>
     data: ["", "Образы и данные", "Управление хранилищем: отметка вручную, «Выбрать все», удаление выбранного и отдельно «Удалить неиспользуемые» образы и тома."],
     build: ["", "Новый образ", "Сборка образа из Dockerfile или Compose: название, редактор, «Собрать». Образ попадает в библиотеку и используется для создания приложений."],
     about: ["", "О программе", "Скрытый раздел с техническими подробностями: версия, ядро, устройство. В строке «Устройство» — полное имя модели, например «iPhone 16 Pro» (модель по utsname.machine), а при пользовательском имени — «Имя (iPhone 16 Pro)» (имя из UIDevice.current.name)."],
+    support: ["", "Поддержать автора", "Нативный лист поддержки автора: три фиксированных варианта суммы (100 / 500 / 1000 ₽ — ориентир; цена в валюте страны приходит из StoreKit), выбран один вариант, кнопка «Поддержать» активна только при выборе; состояния загрузки товаров, ожидания подтверждения, успеха «Спасибо за поддержку!», ошибки загрузки/покупки с «Повторить»; своей суммы, внешних ссылок и упоминаний сторонней оплаты нет."],
     ai: ["", "ИИ-помощник", "Чат, через который помощник управляет приложением: поиск образов по описанию, создание приложений, сборка образов из Dockerfile и Compose. Подсказки-действия и кнопки подтверждения."],
     storage: ["", "Хранилище", "Окно управления памятью: сводка «Занято 2,4 ГБ из 4 ГБ, свободно 1,6 ГБ», подзаголовок «Образы и тома данных»; только два раздела — «Образы» и «Тома» (приложений нет). В навбаре «Выбрать» и «Готово». Режим выбора: отметка нажатием на строку (кружок-галочка), нижняя панель «Выделить все/Снять выбор», «Удалить (N)» и «Отмена»; удаление выбранного — через storageDelModal с перечислением выбранных, после подтверждения строки сразу скрываются, пустые состояния «Образов нет» / «Томов нет»."],
-    settings: ["22", "Профиль", "Профиль владельца и настройки: ядро, карточка «Хранилище» (кликабельна — открывает окно s-storage без приложений: сводка «Занято … из …, свободно …», разделы «Образы» и «Тома», режим выбора с «Выбрать», «Готово», «Выделить все/Снять выбор», «Удалить (N)», удаление с подтверждением), строка «Реестры и входы» (отдельного экрана установленных образов нет — они живут в Библиотеке по тумблеру «Только установленные»), оформление. Карточка ядра в «Профиле» при активном скачивании образа показывает «Скачивается…» с оранжевым индикатором. Между «Оформлением» и «О программе» — заметный отступ."],
+    settings: ["22", "Профиль", "Профиль владельца и настройки: ядро, карточка «Хранилище» (кликабельна — открывает окно s-storage без приложений: сводка «Занято … из …, свободно …», разделы «Образы» и «Тома», режим выбора с «Выбрать», «Готово», «Выделить все/Снять выбор», «Удалить (N)», удаление с подтверждением), строка «Реестры и входы» (отдельного экрана установленных образов нет — они живут в Библиотеке по тумблеру «Только установленные»), оформление. Карточка ядра в «Профиле» при активном скачивании образа показывает «Скачивается…» с оранжевым индикатором. В отдельной секции «Поддержка» перед «О программе» — строка «Поддержать автора» с иконкой сердца (открывает лист s-support, §5.56). Между «Оформлением» и «О программе» — заметный отступ."],
     volumes: ["23", "Тома", "Квадратная сетка квадратных плиток томов (меньше карточек приложений): иконка, имя (до 2 строк), краткая занятость/размер. Под заголовком — поле поиска в нативном стиле iOS (#volSearchInput, placeholder «Поиск по томам», лупа и крестик очистки): фильтрует плитки по отображаемому имени без учёта регистра (кириллица, пробелы, регистр, эмодзи); пустой результат — «Ничего не найдено» (#volSearchEmpty), «+» остаётся доступной. Тап открывает файлы тома. Долгое нажатие/контекстное меню — «Открыть», «Удалить» (подтверждение «Удалить том «имя»?»). «+» в шапке открывает лист создания тома: крупное поле «Имя тома», кнопки «Отмена»/«Создать»; имя любое непустое (кириллица, пробелы, регистр, эмодзи), пустое имя не создаётся — подсказка только при ошибке. Пустое состояние — «Томов нет» и кнопка «Новый том». Карточка «Хранилище» в настройках остаётся."],
     volfiles: ["", "Том · файлы", "Файлы тома: квадратная сетка квадратных плиток папок и файлов (меньше блоков приложений) по умолчанию; в шапке переключатель вида #vfViewBtn (блоками/списком, доступная подпись, выбор сохраняется в @AppStorage/локально; по умолчанию блоками). Сверху заголовок-путь «том / папка / …», под ним поле поиска #vfSearchInput «Поиск по файлам» (лупа, спиннер #vfSearchSpin, очистка #vfSearchClear). Вид списком — строки в карточке: цветной квадратный значок 40 pt, имя до 2 строк, под ним «размер · дата изменения», у папки шеврон; в режиме выделения галочка; все действия работают в обоих видах. Поиск рекурсивный по именам в текущей и вложенных папках: индикатор и «Поиск…», результаты показывают имя, путь родительской папки (если вложенный) и размер, «Найдено: N»; пусто — «Ничего не найдено» (#vfSearchEmpty). Во время поиска «Выбрать» и «+» скрыты, переключатель вида доступен; изменение/очистка запроса или переход в папку прерывают поиск. Тап по результату-папке открывает её и очищает поиск, по файлу — редактор; бинарный файл — тост «Этот файл нельзя открыть». «Назад» — на уровень выше (в поиске — сначала очищает поиск). «+» — «Новая папка», «Новый файл», «Импорт файла». Тап по папке открывает её, по файлу — редактор; долгое нажатие/контекстное меню: файл — «Открыть», «Копировать», «Переместить», «Переименовать», «Экспорт», «Удалить»; папка — без «Экспорт». «Выбрать» включает режим выделения: галочки на плитках/строках, нижняя панель «Выделено: N», «Выделить все/Снять выбор», «Копировать», «Переместить», «Удалить» (с подтверждением), «Отмена». Копирование/перемещение — плашка «Копировать/Переместить „имя“» с «Вставить сюда»/«Переместить сюда» и «Отмена», остаётся при переходе по папкам; совпадение имени — суффикс « 2», « 3»; перемещение в ту же папку и папку внутрь себя запрещено с ошибкой-баннером. Перетаскивание после долгого нажатия: плитка/строка едет за пальцем, папка/фон подсвечиваются; другим пальцем можно перейти в папку и отпустить туда. Листы «Новый файл»/«Новая папка»/«Переименовать» — с крупным полем ввода; ошибки — баннером."],
     voledit: ["", "Том · файл", "Редактор текстового файла тома: «Назад», имя файла, «Сохранить», путь к файлу, моноширинное поле по содержимому; сохранение обновляет размер и возвращает к списку файлов."],
@@ -3982,6 +4049,57 @@ CMD ["python3", "app.py"]</textarea>
     if (b) b.classList.remove('open');
   }
 
+  var supportState = 'select';
+  var supportSelected = '100';
+  var supportErrorKind = 'load';
+  var supportTimer = null;
+  function clearSupportTimer(){ if (supportTimer){ clearTimeout(supportTimer); supportTimer = null; } }
+  function updateSupportSelectionUI(){
+    document.querySelectorAll('.support-amount').forEach(function(b){
+      var on = b.getAttribute('data-amount') === supportSelected;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    var buy = document.getElementById('supportBuyBtn');
+    if (buy) buy.disabled = !supportSelected || supportState !== 'select';
+  }
+  function setSupportState(state, errorText){
+    clearSupportTimer();
+    supportState = state;
+    var map = { loading:'supportStateLoading', select:'supportStateSelect', pending:'supportStatePending', success:'supportStateSuccess', error:'supportStateError' };
+    Object.keys(map).forEach(function(k){
+      var el = document.getElementById(map[k]);
+      if (el) el.hidden = (k !== state);
+    });
+    if (state === 'error') setText('supportErrorText', errorText || 'Не удалось выполнить действие. Попробуйте ещё раз.');
+    document.querySelectorAll('#supportDemoChips .chip').forEach(function(c){
+      c.classList.toggle('on', c.getAttribute('data-support-demo') === state);
+    });
+    updateSupportSelectionUI();
+  }
+  function supportOpen(){
+    supportSelected = '100';
+    supportErrorKind = 'load';
+    setSupportState('loading');
+    supportTimer = setTimeout(function(){
+      if (supportState === 'loading') setSupportState('select');
+    }, 650);
+  }
+  function supportRequestBuy(){
+    if (!supportSelected) return;
+    setSupportState('pending');
+    supportTimer = setTimeout(function(){
+      if (supportState === 'pending') setSupportState('success');
+    }, 1600);
+  }
+  function supportRetry(){
+    if (supportErrorKind === 'buy'){ supportRequestBuy(); return; }
+    clearSupportTimer();
+    setSupportState('loading');
+    supportTimer = setTimeout(function(){
+      if (supportState === 'loading') setSupportState('select');
+    }, 650);
+  }
   function go(id, push){
     closePop();
     closeQuick();
@@ -4027,6 +4145,7 @@ CMD ["python3", "app.py"]</textarea>
     setText('scr-sub', m[2]);
 
     target.querySelectorAll('.scroll').forEach(function(el){ el.scrollTop = 0; });
+    if (id === 'support') supportOpen();
     if (id === 'enginelog'){ var elb = document.getElementById('engineLogBox'); if (elb) elb.scrollTop = elb.scrollHeight; }
   }
 
@@ -6745,6 +6864,33 @@ CMD ["python3", "app.py"]</textarea>
     }
     else if (a === 'open-ios-settings'){ showToast('Открываем Настройки устройства…'); }
     else if (a === 'reg-reorder'){ e.preventDefault(); return; }
+    else if (a === 'support-amount'){
+      supportSelected = el.getAttribute('data-amount') || '';
+      setSupportState('select');
+    }
+    else if (a === 'support-buy'){
+      if (supportSelected) supportRequestBuy();
+    }
+    else if (a === 'support-cancel'){
+      clearSupportTimer();
+      setSupportState('select');
+    }
+    else if (a === 'support-retry'){
+      supportRetry();
+    }
+    else if (a === 'support-done'){
+      clearSupportTimer();
+      back();
+    }
+    else if (a === 'support-demo'){
+      var sd = el.getAttribute('data-support-demo') || 'select';
+      if (sd === 'loading'){ supportErrorKind = 'load'; clearSupportTimer(); setSupportState('loading'); }
+      else if (sd === 'error-load'){ supportErrorKind = 'load'; setSupportState('error', 'Не удалось загрузить варианты поддержки. Проверьте подключение и попробуйте ещё раз.'); }
+      else if (sd === 'error-buy'){ supportErrorKind = 'buy'; setSupportState('error', 'Не удалось завершить покупку. Попробуйте ещё раз.'); }
+      else if (sd === 'pending'){ supportErrorKind = 'buy'; clearSupportTimer(); setSupportState('pending'); }
+      else if (sd === 'success'){ clearSupportTimer(); setSupportState('success'); }
+      else { supportErrorKind = 'load'; clearSupportTimer(); supportSelected = supportSelected || '100'; setSupportState('select'); }
+    }
     else if (a === 'add-app'){ go('create'); }
     else if (a === 'logs-sessions'){ var lg = document.getElementById('s-logs'); if (lg) go('logs'); showToast('Сеанс: 3 · сегодня 14:02'); }
     else if (a === 'engine-stop'){ if (typeof clearFirstRunTimers === 'function') clearFirstRunTimers(); enginePrepared = true; applyEngineState('off'); setEngineChipActive('off'); showToast('Ядро остановлено'); }
