@@ -122,6 +122,26 @@ func (p *pullByteProgress) markDone(layer *pullLayerProgress) {
 	p.updateAllDoneLocked()
 }
 
+// markExisting отмечает слой, блоб которого уже лежит в content store
+// containerd (например, после прерванного прошлого скачивания). Такой слой
+// не пойдёт через обёрнутый Fetcher, и без этой отметки прогресс навсегда
+// застывал бы на 0 КБ со статусом «скачиваю», пока containerd распаковывает
+// уже скачанные слои в снапшоты.
+func (p *pullByteProgress) markExisting(dg digest.Digest) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	layer, ok := p.layers[dg]
+	if !ok || layer.done {
+		return
+	}
+	layer.done = true
+	if layer.total > 0 {
+		layer.downloaded = layer.total
+	}
+	layer.sentDownloaded = layer.downloaded
+	p.updateAllDoneLocked()
+}
+
 func (p *pullByteProgress) updateAllDoneLocked() {
 	if len(p.order) == 0 {
 		return

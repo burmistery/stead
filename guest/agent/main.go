@@ -818,6 +818,20 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 		// разобрать манифест не удалось, скачивание всё равно продолжится.
 		if layers, err := resolvePullLayers(ctx, resolver, canonical); err == nil {
 			progress.setLayers(layers)
+			// Блобы, уже лежащие в content store (прошлое скачивание
+			// прервали на распаковке), containerd не будет тянуть через
+			// Fetcher — отмечаем их готовыми, чтобы прогресс перешёл к
+			// распаковке, а не показывал 0 КБ.
+			nsCtx := namespaces.WithNamespace(ctx, namespace)
+			store := a.client.ContentStore()
+			for _, layer := range layers {
+				if layer.Digest == "" {
+					continue
+				}
+				if _, infoErr := store.Info(nsCtx, layer.Digest); infoErr == nil {
+					progress.markExisting(layer.Digest)
+				}
+			}
 		} else {
 			log.Printf("прогресс образа %s: не удалось получить список слоёв: %v", canonical, err)
 		}
