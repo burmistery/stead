@@ -831,5 +831,5 @@
 
 "Поддержка" = "Support";
 "Доступ к Docker API" = "Docker API access";
-"Полный доступ к Docker API движка: контейнер видит и меняет контейнеры всех групп, общие образы и тома; нужен Portainer и другим клиентам Docker API. Служебные маршруты Stead остаются доступны только приложению." = "Full access to the engine's Docker API: the container sees and changes containers in all groups, shared images and volumes; needed for Portainer and other Docker API clients. Stead's service routes remain available only to the app itself.";
+"Полный доступ к Docker API: контейнер видит и меняет контейнеры всех групп, общие образы и тома; нужен Portainer и другим клиентам Docker API. Служебные маршруты Stead остаются доступны только приложению." = "Full access to Docker API: the container sees and changes containers in all groups, shared images and volumes; needed for Portainer and other Docker API clients. Stead's service routes remain available only to the app itself.";
 
