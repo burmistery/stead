@@ -153,6 +153,37 @@ final class ImageDownloadToken: @unchecked Sendable {
     }
 }
 
+/// Ожидающий готовности образа в ядре: контейнер запускают или правят, пока
+/// образ скачивается/распаковывается. `owner` — чтобы отменить только этот
+/// раннер/правку, не трогая соседние ожидания того же образа.
+private struct GuestImageWaiter {
+    let owner: String?
+    let continuation: CheckedContinuation<String, Error>
+}
+
+/// Подготовка образа в ядре как отдельная фоновая работа: один активный
+/// образ за раз, остальные ждут в очереди. Глобальный `operationBusy` она не
+/// занимает, поэтому интерфейс остаётся живым: можно останавливать ядро,
+/// запускать другие приложения и править их.
+private final class GuestImagePreparationJob {
+    let key: String
+    let reference: String
+    let token: ImageDownloadToken
+    let needsSync: Bool
+    let startedAt: Date
+    var waiters: [UUID: GuestImageWaiter] = [:]
+    var task: Task<String, Error>?
+    var loggedUnpack = false
+
+    init(key: String, reference: String, token: ImageDownloadToken, needsSync: Bool) {
+        self.key = key
+        self.reference = reference
+        self.token = token
+        self.needsSync = needsSync
+        self.startedAt = Date()
+    }
+}
+
 enum EngineRunner {
     /// 1536 МБ, а не 2048: на устройстве 16 Pro при 2048 МБ + контейнере с /dev/shm 1 ГБ
     /// приложение убил jetsam (лимит на процесс ≈ 3,3 ГБ, включая TCI-буферы QEMU).
@@ -242,20 +273,16 @@ enum EngineRunner {
             status.phase = .preparing
             status.detail = "готовлю образы на диске устройства"
             await report(status)
-            log.info("образы", "готовлю образы на диске (Docker не запускаю)")
+            log.info("образы", "готовлю образы на диске (ядро не запускаю)")
             let pendingCleanup = (try? LocalStore(root: paths.storeDir).pendingDeletes()) ?? PendingDeletes()
             let pendingRemovals = pendingCleanup.imageReferences
             do {
-                let report = try ContainerdStore.sync(
+                _ = try ContainerdStore.sync(
                     imagesDisk: paths.imagesDisk,
                     layout: layout,
                     removing: pendingRemovals,
                     removingContainers: pendingCleanup.containerIDs,
                     log: { message in log.info("образы", message) }
-                )
-                log.info(
-                    "образы",
-                    "образы готовы: \(report.images), новых слоёв \(report.addedLayers), удалено \(report.removedImages.count)"
                 )
             } catch {
                 return await failed("подготовка образов на images.img: \(error)")
@@ -264,13 +291,13 @@ enum EngineRunner {
             status.phase = .restoring
             status.detail = "восстанавливаю снимок"
             await report(status)
-            log.info("golden", "восстанавливаю снимок ВМ")
+            log.info("golden", "восстанавливаю снимок ядра")
         } else {
             // Первый запуск: только холодная загрузка до раннего шлагбаума и
             // съёмка golden. Рабочие диски не монтируются, образы на images.img
             // не трогаем, containerd и контейнеры не запускаются — гость не
             // получает `go`. Подготовка образов и Docker будут при включении ВМ.
-            log.info("golden", "снимка нет — первый запуск: готовлю быстрый запуск, Docker не запускаю")
+            log.info("golden", "снимка нет — первый запуск: готовлю быстрый запуск, ядро не запускаю")
         }
         if golden {
             QEMU.restore(fromStateFile: paths.goldenVMState.path)
@@ -309,10 +336,10 @@ enum EngineRunner {
                 // Обычные строки ядра (загрузка, драйверы, таймеры) в журнал не
                 // пишем — они остаются в console.log; в сессии только сбои.
                 if low.contains("panic") || low.contains("error") || low.contains("fail") {
-                    log.warn("guest", "сбой в ВМ: \(String(line.prefix(220)))")
+                    log.warn("guest", "сбой в ядре: \(String(line.prefix(220)))")
                 }
             },
-            onError: { reason in log.warn("guest", "консоль ВМ: \(reason)") }
+            onError: { reason in log.warn("guest", "журнал ядра: \(reason)") }
         )
         console.start()
         handle.setConsole(console)
@@ -324,19 +351,18 @@ enum EngineRunner {
                 // В журнал попадают только предупреждения QEMU; штатные вехи
                 // запуска и шум UIKit остаются в qemu.log.
                 if EngineRunner.qemuLogLineIsWarning(line) {
-                    log.warn("qemu", "ВМ: \(String(line.prefix(240)))")
+                    log.warn("qemu", "ядро: \(String(line.prefix(240)))")
                 }
             },
-            onError: { reason in log.warn("qemu", "журнал ВМ: \(reason)") }
+            onError: { reason in log.warn("qemu", "журнал ядра: \(reason)") }
         )
         qemuLog.start()
         handle.setQEMULog(qemuLog)
 
         let startedAt = Date()
         if monitorSocketPath != nil {
-            log.debug("engine", "управление ВМ через локальный сокет")
         } else {
-            log.warn("engine", "управление ВМ: локальный сокет не создан, работаю через TCP")
+            log.warn("engine", "управление ядром: локальный сокет не создан, работаю через TCP")
         }
         guard let instance = QEMU.start(
             QEMU.Configuration(
@@ -360,11 +386,11 @@ enum EngineRunner {
             )
         ) else {
             handle.setConsole(nil)
-            log.debug("engine", "ВМ не запустилась: \(QEMU.lastError)")
+            log.debug("engine", "ядро не запустилось: \(QEMU.lastError)")
             return await failed("Ядро не запустилось. Подробности в журнале.")
         }
         handle.set(instance)
-        log.info("engine", golden ? "ВМ запущена из снимка" : "ВМ запущена с нуля")
+        log.info("engine", golden ? "ядро запущено из снимка" : "ядро запущено с нуля")
 
         status.phase = golden ? .restoring : .booting
         status.detail = golden
@@ -431,7 +457,7 @@ enum EngineRunner {
             // нажатия «Включить ВМ» (там будет и подготовка образов).
             let elapsed = clock.activeElapsed(since: startedAt)
             let seconds = String(format: "%.1f", elapsed)
-            log.info("engine", "первый запуск готов за \(seconds) с; Docker выключен до нажатия «Включить ядро»")
+            log.info("engine", "первый запуск готов за \(seconds) с; ядро выключено до нажатия «Включить ядро»")
             if let error = await freezeEarlyGuest(instance: instance, log: log) {
                 return await failed(error)
             }
@@ -439,11 +465,11 @@ enum EngineRunner {
             status.source = nil
             status.detail = "системный снимок готов"
             await report(status)
-            log.info("engine", "снимок готов, ВМ выключена")
+            log.info("engine", "снимок готов, ядро выключено")
             return EngineRunResult(status: status, readySeconds: elapsed)
         }
 
-        log.info("engine", "продолжаю запуск: диски и Docker")
+        log.info("engine", "продолжаю запуск: диски и ядро")
         if let goError = await sendGo(instance: instance, log: log, clock: clock) {
             return await failed(goError)
         }
@@ -471,7 +497,7 @@ enum EngineRunner {
 
         status.markReady(.golden)
         status.detail = "готово за \(seconds) с"
-        log.info("engine", "Docker готов за \(seconds) с (из снимка)")
+        log.info("engine", "ядро готово за \(seconds) с (из снимка)")
         await report(status)
         return EngineRunResult(status: status, readySeconds: elapsed)
     }
@@ -641,7 +667,7 @@ enum EngineRunner {
             return "не удалось поставить ядро на паузу"
         }
         _ = QEMU.flushDisk(instance, id: "root")
-        log.info("engine", "ВМ выключена за \(elapsed(since: started)) с — готов быстрый запуск")
+        log.info("engine", "ядро выключено за \(elapsed(since: started)) с — готов быстрый запуск")
         return nil
     }
 
@@ -677,7 +703,7 @@ enum EngineRunner {
             return await failed("Ядро неожиданно остановилось — перезапустите Stead")
         }
         if guestWasRunning {
-            log.info("golden", "пересоздаю снимок: останавливаю ВМ")
+            log.info("golden", "пересоздаю снимок: останавливаю ядро")
             if let error = await suspendGuest(instance: instance, log: log) {
                 return await failed(error)
             }
@@ -764,7 +790,7 @@ enum EngineRunner {
         idle.source = nil
         idle.detail = "снимок пересоздан — нажмите «Включить ядро»"
         await report(idle)
-        log.info("golden", "снимок пересоздан, ВМ выключена")
+        log.info("golden", "снимок пересоздан, ядро выключено")
         return EngineRunResult(status: idle, readySeconds: nil)
     }
 
@@ -776,14 +802,14 @@ enum EngineRunner {
     static func suspendGuest(instance: OpaquePointer, log: EngineLog) async -> String? {
         let started = Date()
         _ = GuestControl.send(command: "quiesce", timeout: 120)
-        log.info("engine", "останавливаю ВМ")
+        log.info("engine", "останавливаю ядро")
         guard QEMU.pause(instance) == 0 else {
             return "не удалось поставить ядро на паузу"
         }
         _ = QEMU.flushDisk(instance, id: "root")
         _ = QEMU.flushDataDisk(instance)
         _ = QEMU.flushImagesDisk(instance)
-        log.info("engine", "ВМ остановлена за \(elapsed(since: started)) с")
+        log.info("engine", "ядро остановлено за \(elapsed(since: started)) с")
         return nil
     }
 
@@ -820,26 +846,22 @@ enum EngineRunner {
             return await failed("не удалось поставить ядро на паузу перед восстановлением")
         }
 
-        log.info("образы", "готовлю образы на диске (Docker не запускаю)")
+        log.info("образы", "готовлю образы на диске (ядро не запускаю)")
         let pendingCleanup = (try? LocalStore(root: paths.storeDir).pendingDeletes()) ?? PendingDeletes()
         let pendingRemovals = pendingCleanup.imageReferences
         do {
-            let report = try ContainerdStore.sync(
+            _ = try ContainerdStore.sync(
                 imagesDisk: paths.imagesDisk,
                 layout: layout,
                 removing: pendingRemovals,
                 removingContainers: pendingCleanup.containerIDs,
                 log: { message in log.info("образы", message) }
             )
-            log.info(
-                "образы",
-                "образы готовы: \(report.images), новых слоёв \(report.addedLayers), удалено \(report.removedImages.count)"
-            )
         } catch {
             return await failed("подготовка образов на images.img: \(error)")
         }
 
-        log.info("golden", "восстанавливаю снимок ВМ")
+        log.info("golden", "восстанавливаю снимок ядра")
         status.phase = .restoring
         status.detail = "восстанавливаю снимок"
         await report(status)
@@ -867,7 +889,7 @@ enum EngineRunner {
             break
         }
 
-        log.info("engine", "продолжаю запуск: диски и Docker")
+        log.info("engine", "продолжаю запуск: диски и ядро")
         if let goError = await sendGo(instance: instance, log: log, clock: clock) {
             return await failed(goError)
         }
@@ -894,7 +916,7 @@ enum EngineRunner {
         let seconds = String(format: "%.1f", elapsed)
         status.markReady(.golden)
         status.detail = "готово за \(seconds) с"
-        log.info("engine", "Docker готов за \(seconds) с (из снимка)")
+        log.info("engine", "ядро готово за \(seconds) с (из снимка)")
         await report(status)
         return EngineRunResult(status: status, readySeconds: elapsed)
     }
@@ -958,7 +980,7 @@ enum EngineRunner {
             }
             let elapsed = clock.activeElapsed(since: started)
             if elapsed >= nextReport {
-                log.debug("engine", "жду Docker: \(Int(elapsed)) с")
+                log.debug("engine", "жду ядро: \(Int(elapsed)) с")
                 nextReport += 5
             }
             try? await Task.sleep(nanoseconds: 500_000_000)
@@ -1203,6 +1225,12 @@ final class EngineController: ObservableObject {
     private var imageDownloadTask: Task<Void, Never>?
     private var imageDownloadToken: ImageDownloadToken?
     private var pendingStartImagePreparation: PendingStartImagePreparation?
+    /// Активная подготовка образа в госте и очередь следующих образов.
+    private var activeGuestImageJob: GuestImagePreparationJob?
+    private var queuedGuestImageJobs: [GuestImagePreparationJob] = []
+    /// Последний этап, записанный в журнал для активного образа, чтобы не
+    /// повторять одну и ту же строку каждые 16 секунд.
+    private var guestPullLogStage = ""
     let resources: ResourcePlan
 
     let paths: SteadPaths
@@ -1265,7 +1293,7 @@ final class EngineController: ObservableObject {
     private var dockerRefreshQueuedReason: String?
     /// Последний успешно прочитанный список контейнеров Docker: хранится на
     /// диске и показывается, пока ядро выключено, чтобы контейнеры не
-    /// пропадали с экрана до включения ВМ.
+    /// пропадали с экрана до включения ядра.
     private var cachedDockerContainers: [DockerContainer] = []
     private static let cachedDockerContainersKey = "stead.cachedDockerContainers.v1"
     /// Последний известный список образов Docker: пока ВМ выключена, он
@@ -1456,7 +1484,7 @@ final class EngineController: ObservableObject {
         if store.isUsable(guestIdentity: identity, memoryMB: resources.memoryMB, cpus: resources.cpus) {
             return
         }
-        log.info("golden", "снимка нет — готовлю его в фоне, Docker не запускаю")
+        log.info("golden", "снимка нет — готовлю его в фоне, ядро не запускаю")
         launch()
     }
 
@@ -1888,7 +1916,7 @@ final class EngineController: ObservableObject {
             return nil
         } catch {
             let message = Self.volumeErrorMessage(error)
-            log.warn("тома", "том \(name) не удалён: \(message)")
+            log.warn("тома", "том \(name) не удалено: \(message)")
             return message
         }
     }
@@ -2129,7 +2157,7 @@ final class EngineController: ObservableObject {
                 try Self.updateContainer(updated, in: localStore)
             } catch {
                 let message = String(describing: error)
-                log.error("контейнеры", "контейнер \(displayName) не перенесён: \(message)")
+                log.error("контейнеры", "приложение \(displayName) не перенесено: \(message)")
                 refreshLog()
                 return message
             }
@@ -2146,7 +2174,7 @@ final class EngineController: ObservableObject {
             try Self.updateContainer(updated, in: localStore)
         } catch {
             let message = String(describing: error)
-            log.error("контейнеры", "контейнер \(displayName) не перенесён: \(message)")
+            log.error("контейнеры", "приложение \(displayName) не перенесено: \(message)")
             refreshLog()
             return message
         }
@@ -2268,7 +2296,7 @@ final class EngineController: ObservableObject {
                         do {
                             try localStore.saveContainers(localContainers)
                         } catch {
-                            log.warn("store", "контейнер после свёртки группы не сохранился: \(error)")
+                            log.warn("store", "приложение после свёртки группы не сохранилось: \(error)")
                         }
                     }
                     enqueuePendingDelete(containerID: oldDockerID, removeVolumes: false)
@@ -2372,10 +2400,10 @@ final class EngineController: ObservableObject {
                             if case .unexpectedStatus(let code, _) = error, code == 404 {
                                 // уже отключён
                             } else {
-                                log.debug("сети", "контейнер \(displayName) не отключён от сети \(oldNetwork): \(error.description)")
+                                log.debug("сети", "приложение \(displayName) не отключён от сети \(oldNetwork): \(error.description)")
                             }
                         } catch {
-                            log.debug("сети", "контейнер \(displayName) не отключён от сети \(oldNetwork): \(error)")
+                            log.debug("сети", "приложение \(displayName) не отключён от сети \(oldNetwork): \(error)")
                         }
                     }
                 }
@@ -2450,7 +2478,7 @@ final class EngineController: ObservableObject {
                         if wasRunning {
                             self.setPendingStart(localID, rowID: rowID)
                         }
-                        log.debug("контейнеры", "контейнер \(displayName) перенесён в группу \(targetGroup ?? "без группы") в фоне; пересоздаю его в Docker")
+                        log.debug("контейнеры", "приложение \(displayName) перенесено в группу \(targetGroup ?? "без группы") в фоне; пересоздаю его в ядре")
                         self.refreshLog()
                         self.syncWithDocker(reason: "перенос контейнера в группу", onlyContainerID: localID)
                         if let removal = thenRemoveGroup {
@@ -2606,7 +2634,7 @@ final class EngineController: ObservableObject {
                         if container.dockerID == nil { container.dockerID = dockerID }
                     }
                 }
-                log.debug("контейнеры", "контейнер \(row.displayName) остановлен")
+                log.debug("контейнеры", "приложение \(row.displayName) остановлено")
             } catch {
                 let message = (error as? DockerClientError)?.description ?? error.localizedDescription
                 if let localID = row.localID {
@@ -2615,7 +2643,7 @@ final class EngineController: ObservableObject {
                     }
                 }
                 failures.append("\(row.displayName): \(message)")
-                log.error("контейнеры", "контейнер \(row.displayName) не остановился: \(message)")
+                log.error("контейнеры", "приложение \(row.displayName) не остановилось: \(message)")
             }
         }
         let anyRunning: Bool?
@@ -2624,7 +2652,7 @@ final class EngineController: ObservableObject {
             anyRunning = list.contains { $0.isRunning }
         } catch {
             anyRunning = nil
-            log.warn("контейнеры", "список Docker после остановки группы \(group.name) не прочитался: \(error)")
+            log.warn("контейнеры", "список приложений после остановки группы \(group.name) не прочитался: \(error)")
         }
         operationBusy = false
         operationStage = ""
@@ -2635,11 +2663,11 @@ final class EngineController: ObservableObject {
         if anyRunning == false {
             if EngineLaunchMode.current == .withApp {
                 deferredEngineStopReason = nil
-                log.debug("engine", "группа \(group.name) остановлена; Docker остаётся включённым")
+                log.debug("engine", "группа \(group.name) остановлена; ядро остаётся включённым")
                 refreshLog()
                 refreshDocker(reason: "после остановки группы")
             } else {
-                log.info("engine", "группа \(group.name) остановлена — выключаю Docker")
+                log.info("engine", "группа \(group.name) остановлена — выключаю ядро")
                 refreshLog()
                 stopEngine(reason: "остановлен последний контейнер")
             }
@@ -2694,12 +2722,12 @@ final class EngineController: ObservableObject {
                 Self.rememberGroupNetwork(display: mapping.display, network: mapping.network)
             }
             for mapping in result.createdNetworks {
-                log.debug("сети", "группа \(mapping.display) создана в Docker (\(mapping.network))")
+                log.debug("сети", "группа \(mapping.display) создана в ядре (\(mapping.network))")
             }
             for failure in result.creationFailures {
                 // Сеть группы создать не удалось — группу всё равно оставляем,
                 // иначе приложения с её groupID пропадают из UI.
-                log.warn("сети", "группа \(failure.display) не создана в Docker: \(failure.message)")
+                log.warn("сети", "группа \(failure.display) не создана в ядре: \(failure.message)")
             }
             for network in result.ignoredNetworks {
                 // Сеть без группы (осталась от удалённой группы или чужая)
@@ -2915,10 +2943,10 @@ final class EngineController: ObservableObject {
                             if case .unexpectedStatus(let code, _) = error, code == 404 {
                                 // уже нет
                             } else {
-                                log.debug("сети", "старый контейнер \(id) при переименовании группы \(targetName) не удалён: \(error.description)")
+                                log.debug("сети", "старое приложение \(id) при переименовании группы \(targetName) не удалено: \(error.description)")
                             }
                         } catch {
-                            log.debug("сети", "старый контейнер \(id) при переименовании группы \(targetName) не удалён: \(error)")
+                            log.debug("сети", "старое приложение \(id) при переименовании группы \(targetName) не удалено: \(error)")
                         }
                     }
                     await MainActor.run { [weak self] in
@@ -2988,7 +3016,7 @@ final class EngineController: ObservableObject {
         groupsKnown = true
         groupsError = nil
         loadLocalState()
-        log.debug("сети", "группа \(sourceName) клонирована в \(newName): контейнеров \(copies.count)")
+        log.debug("сети", "группа \(sourceName) клонирована в \(newName): приложений \(copies.count)")
         if dockerReady {
             if !copies.isEmpty, !busy, !operationBusy, !dockerSyncing,
                imageDownloadTask == nil, downloadingImageReferences.isEmpty {
@@ -3242,7 +3270,7 @@ final class EngineController: ObservableObject {
     /// гаснуть сам: иначе приложение уходит в фон и iOS приостанавливает
     /// долгую запись на images.img (а при нехватке памяти — убивает процесс).
     var keepsScreenAwake: Bool {
-        busy || operationBusy
+        busy || operationBusy || !downloadingImageReferences.isEmpty || activeGuestImageJob != nil
     }
 
     var imageRows: [ImageRow] {
@@ -3272,7 +3300,7 @@ final class EngineController: ObservableObject {
             known = true
         } else if !status.isReady, !cachedDockerContainers.isEmpty {
             // Пока движок выключен, показываем последний известный список
-            // Docker, чтобы контейнеры не пропадали с экрана до включения ВМ.
+            // Docker, чтобы контейнеры не пропадали с экрана до включения ядра.
             docker = cachedDockerContainers.map { cached in
                 var copy = cached
                 if copy.state != "exited" {
@@ -3566,7 +3594,7 @@ final class EngineController: ObservableObject {
                 localContainers = try localStore.markRunningContainersStopped().containers
             }
         } catch {
-            log.warn("store", "контейнеры на устройстве не прочитались: \(error)")
+            log.warn("store", "приложения на устройстве не прочитались: \(error)")
         }
     }
 
@@ -3630,10 +3658,11 @@ final class EngineController: ObservableObject {
             if !downloadingImageReferences.isEmpty {
                 imageDownloadToken?.cancel()
                 imageDownloadTask?.cancel()
+                cancelAllGuestImagePreparations()
             }
             deferredEngineStopReason = reason
             operationError = nil
-            log.info("engine", "выключение Docker — после текущей операции: \(reason)")
+            log.info("engine", "выключение ядра — после текущей операции: \(reason)")
             refreshLog()
         }
     }
@@ -3694,15 +3723,13 @@ final class EngineController: ObservableObject {
     /// новый запуск контейнера. Вызывается из монитора и после синхронизации.
     private func stopEngineWhenIdleIfNeeded() {
         guard let reason = deferredEngineStopReason else { return }
-        if EngineLaunchMode.current == .withApp {
-            deferredEngineStopReason = nil
-            log.debug("engine", "выключение Docker отменено")
-            return
-        }
+        // Ручное выключение ядра (кнопка или отмена запуска) не отменяется
+        // настройкой «ядро стартует вместе с приложением»: ждём только конца
+        // текущей операции и останавливаем движок.
         guard !busy, !operationBusy, !dockerSyncing else { return }
         if !pendingStarts.isEmpty || !startingContainerIDs.isEmpty {
             deferredEngineStopReason = nil
-            log.debug("engine", "выключение Docker отменено — запускается контейнер")
+            log.debug("engine", "выключение ядра отменено — запускается приложение")
             return
         }
         deferredEngineStopReason = nil
@@ -3715,9 +3742,10 @@ final class EngineController: ObservableObject {
     /// запущенного контейнера.
     private func stopEngine(reason: String) {
         if !downloadingImageReferences.isEmpty {
+            cancelAllGuestImagePreparations()
             deferredEngineStopReason = reason
             refreshLog()
-            log.debug("engine", "выключение ВМ отложено: идёт скачивание образа")
+            log.info("engine", "выключение ядра отложено: идёт подготовка образа")
             return
         }
         deferredEngineStopReason = nil
@@ -3743,7 +3771,7 @@ final class EngineController: ObservableObject {
         // Указатель на C-объект QEMU неизменяем; доступ к нему сериализует
         // сам QEMUKit, поэтому его можно передать фоновой задаче.
         nonisolated(unsafe) let engine = instance
-        log.info("engine", "выключение ВМ: \(reason)")
+        log.info("engine", "выключение ядра: \(reason)")
         refreshLog()
         Task.detached(priority: .userInitiated) { [weak self] in
             for port in ports.sorted() {
@@ -3764,7 +3792,7 @@ final class EngineController: ObservableObject {
                 let syncStart = Date()
                 do {
                     let pendingCleanup = (try? LocalStore(root: paths.storeDir).pendingDeletes()) ?? PendingDeletes()
-                    let report = try ContainerdStore.sync(
+                    _ = try ContainerdStore.sync(
                         imagesDisk: paths.imagesDisk,
                         layout: layout,
                         removing: pendingCleanup.imageReferences,
@@ -3772,10 +3800,7 @@ final class EngineController: ObservableObject {
                         log: { message in log.info("образы", message) }
                     )
                     let seconds = String(format: "%.1f", Date().timeIntervalSince(syncStart))
-                    log.info(
-                        "образы",
-                        "образы готовы за \(seconds) с: \(report.images), новых слоёв \(report.addedLayers), удалено \(report.removedImages.count)"
-                    )
+                    log.info("образы", "образы готовы за \(seconds) с")
                 } catch {
                     imageFailure = "подготовка образов на images.img: \(error)"
                     log.error("образы", "подготовка образов не удалась: \(error)")
@@ -3787,14 +3812,14 @@ final class EngineController: ObservableObject {
                 self.operationStage = ""
                 if let failure {
                     self.operationError = failure
-                    log.error("engine", "выключение ВМ не удалось: \(failure)")
+                    log.error("engine", "не удалось выключить ядро: \(failure)")
                     if QEMU.isAlive(engine) {
                         // Гость остался жив, а пробросы портов уже сняты перед
                         // остановкой: возвращаем служебные пробросы, иначе
                         // Docker API останется недоступным при статусе «готов».
                         self.repairHostForwardsAfterForeground(engine)
                         self.refreshDocker(reason: "после ошибки выключения ВМ")
-                        log.warn("engine", "ВМ осталась запущенной — служебные пробросы восстановлены")
+                        log.warn("engine", "ядро осталось запущенным — служебные пробросы восстановлены")
                     }
                     self.refreshLog()
                     return
@@ -3817,7 +3842,7 @@ final class EngineController: ObservableObject {
                     ? "Ядро выключено — приложения остановлены, нажмите ▶ у приложения, чтобы включить ядро"
                     : "Ядро выключено — образы и приложения можно готовить на устройстве"
                 self.status = idle
-                log.info("engine", "Docker выключен")
+                log.info("engine", "ядро выключено")
                 self.refreshLog()
             }
         }
@@ -3853,7 +3878,7 @@ final class EngineController: ObservableObject {
         let clock = self.clock
         clock.reset()
         nonisolated(unsafe) let engine = instance
-        log.info("app", "включаю ВМ")
+        log.info("app", "включаю ядро")
         log.info("engine", "восстанавливаю снимок")
         Task.detached(priority: .userInitiated) { [weak self] in
             let report: @Sendable (EngineStatus) async -> Void = { status in
@@ -3986,7 +4011,7 @@ final class EngineController: ObservableObject {
             .joined(separator: "|")
         guard signature != lastLoggedImagesSignature else { return }
         lastLoggedImagesSignature = signature
-        log.debug("образы", "Docker (\(reason)): образов \(list.count)")
+        log.debug("образы", "ядро (\(reason)): образов \(list.count)")
         refreshLog()
     }
 
@@ -3997,7 +4022,7 @@ final class EngineController: ObservableObject {
             list = value
         case .failure(let error):
             if dockerContainersKnown { dockerContainersKnown = false }
-            log.warn("контейнеры", "список контейнеров недоступен: \(Self.describeError(error))")
+            log.warn("контейнеры", "список приложений недоступен: \(Self.describeError(error))")
             return
         }
         let changed = dockerContainers != list
@@ -4016,7 +4041,7 @@ final class EngineController: ObservableObject {
         case .lastRunningStopped:
             sawRunningContainerSinceVMStart = false
             if EngineLaunchMode.current == .withApp {
-                log.debug("engine", "контейнеры остановлены; Docker остаётся включённым")
+                log.debug("engine", "приложения остановленоы; ядро остаётся включённым")
             } else if status.isReady, handle.current != nil {
                 let decision = ContainerEngineStopFlow.afterStop(
                     anyRunning: false,
@@ -4028,11 +4053,11 @@ final class EngineController: ObservableObject {
                 )
                 switch decision {
                 case .stopNow:
-                    log.info("engine", "контейнеры остановлены — выключаю Docker")
+                    log.info("engine", "приложения остановленоы — выключаю ядро")
                     refreshLog()
                     stopEngine(reason: "остановлен последний контейнер")
                 case .deferStop:
-                    log.debug("engine", "контейнеры остановлены; выключение Docker — после текущей операции")
+                    log.debug("engine", "приложения остановленоы; выключение ядра — после текущей операции")
                     deferredEngineStopReason = "остановлен последний контейнер"
                 case .cancelDeferred:
                     deferredEngineStopReason = nil
@@ -4065,7 +4090,7 @@ final class EngineController: ObservableObject {
             } else {
                 summary = "запущено \(running.count) (\(running.joined(separator: ", "))), всего \(list.count)"
             }
-            log.debug("контейнеры", "Docker (\(reason)): \(summary)")
+            log.debug("контейнеры", "приложения (\(reason)): \(summary)")
             refreshLog()
         }
         syncHostForwards(for: list)
@@ -4541,7 +4566,7 @@ final class EngineController: ObservableObject {
                         return (true, true)
                     }
                     if !step.offline {
-                        log.info("образы", "образ сохранён; Docker увидит его после выключения ВМ")
+                        log.info("образы", "образ сохранён; ядро увидит его после выключения ядра")
                         break
                     }
                     if step.claimed {
@@ -4719,20 +4744,36 @@ final class EngineController: ObservableObject {
     /// убираются, ошибка «отменено» не показывается, повторное скачивание
     /// работает. UI вызывает по кнопке «Отменить» в баннере прогресса.
     func cancelImageDownload() {
-        guard let token = imageDownloadToken, imageDownloadTask != nil else { return }
-        // Только просим задачу остановиться. Флаги скачивания, временные файлы
-        // и registry-подсказки убирает сама задача при выходе: если сбросить
-        // их и почистить каталог раньше, новая загрузка могла начаться поверх
-        // ещё пишущейся.
-        token.cancel()
-        imageDownloadTask?.cancel()
-        pullDebugPhase = nil
-        pullDebugLayers = -1
+        let hasOffline = imageDownloadToken != nil && imageDownloadTask != nil
+        let hasGuest = activeGuestImageJob != nil || !queuedGuestImageJobs.isEmpty
+        guard hasOffline || hasGuest else { return }
+        if hasOffline, let token = imageDownloadToken {
+            // Только просим задачу остановиться. Флаги скачивания, временные
+            // файлы и registry-подсказки убирает сама задача при выходе: если
+            // сбросить их и почистить каталог раньше, новая загрузка могла
+            // начаться поверх ещё пишущейся.
+            token.cancel()
+            imageDownloadTask?.cancel()
+            pullDebugPhase = nil
+            pullDebugLayers = -1
+            registrySignIn = nil
+        }
+        let reference = imageDownloadReference
+        if let active = activeGuestImageJob {
+            cancelGuestImageJob(active)
+        } else if !queuedGuestImageJobs.isEmpty {
+            for job in queuedGuestImageJobs {
+                cancelGuestImageJob(job)
+            }
+        }
         pullProgress = nil
         operationError = nil
-        registrySignIn = nil
         operationStage = "отменяю скачивание"
-        log.info("образы", "отменяю скачивание образа")
+        if hasOffline {
+            log.info("образы", "отменяю скачивание образа")
+        } else if let reference {
+            log.info("образы", "отменяю подготовку образа: \(reference)")
+        }
         refreshLog()
     }
 
@@ -5084,7 +5125,7 @@ final class EngineController: ObservableObject {
         } catch {
             let message = String(describing: error)
             operationError = message
-            log.error("контейнеры", "контейнер \(displayName) не сохранился на устройстве: \(message)")
+            log.error("контейнеры", "приложение \(displayName) не сохранился на устройстве: \(message)")
             return
         }
         operationError = nil
@@ -5105,7 +5146,7 @@ final class EngineController: ObservableObject {
         if status.isReady, handle.current != nil {
             syncWithDocker(reason: "после создания контейнера")
         } else {
-            log.debug("контейнеры", "Docker выключен — контейнер \(displayName) создам при включении")
+            log.debug("контейнеры", "ядро выключено — приложение \(displayName) создам при включении")
         }
     }
 
@@ -5291,7 +5332,7 @@ final class EngineController: ObservableObject {
             )
             switch ContainerStartFlow.next(snapshot) {
             case .done:
-                log.debug("контейнеры", "контейнер \(local?.name ?? localID) запущен после создания")
+                log.debug("контейнеры", "приложение \(local?.name ?? localID) запущено после создания")
                 return nil
             case .fail(let message):
                 return failure(message)
@@ -5514,7 +5555,7 @@ final class EngineController: ObservableObject {
                 performStartContainer(row: row, dockerID: dockerID, attempt: attempt)
             } else if let localID = row.localID {
                 pendingStarts.enqueue(key: localID, rowID: row.id)
-                log.debug("контейнеры", "запуск контейнера \(row.displayName): контейнер ещё не создан в Docker — синхронизирую")
+                log.debug("контейнеры", "запуск приложения \(row.displayName): приложение ещё не создано в ядре — синхронизирую")
                 refreshLog()
                 syncWithDocker(reason: "перед запуском контейнера", onlyContainerID: localID)
             } else {
@@ -5560,7 +5601,7 @@ final class EngineController: ObservableObject {
             downloadImage(reference: reference)
             return
         }
-        log.debug("контейнеры", "запуск \(row.displayName): Docker выключен — включаю ВМ")
+        log.debug("контейнеры", "запуск \(row.displayName): ядро выключено — включаю ядро")
         refreshLog()
         startEngineIfNeeded()
     }
@@ -5592,15 +5633,25 @@ final class EngineController: ObservableObject {
                 guard let owner,
                       ImageDownloadState.isDownloading(reference, in: owner.downloadingImageReferences)
                 else { return }
-                let stage = "скачиваю \(reference)"
+                let display = GuestImageProgressPolicy.display(value, reference: reference)
                 if owner.imageDownloadReference != reference {
                     owner.imageDownloadReference = reference
                 }
-                if owner.operationStage != stage {
-                    owner.operationStage = stage
+                if owner.operationStage != display.operationStage {
+                    owner.operationStage = display.operationStage
                 }
-                if owner.pullProgress != value {
-                    owner.pullProgress = value
+                if owner.pullProgress != display.progress {
+                    owner.pullProgress = display.progress
+                }
+                if display.isUnpacking,
+                   let job = owner.activeGuestImageJob,
+                   ImageName.key(job.reference) == ImageName.key(reference),
+                   !job.loggedUnpack {
+                    job.loggedUnpack = true
+                    owner.log.info(
+                        "образы",
+                        GuestImageProgressPolicy.unpackStartLog(reference: reference, display: display)
+                    )
                 }
             }
         }
@@ -5655,10 +5706,352 @@ final class EngineController: ObservableObject {
             if imageDownloadReference != nil { imageDownloadReference = nil }
             if imageDownloadRegistryHost != nil { imageDownloadRegistryHost = nil }
             if pullProgress != nil { pullProgress = nil }
-            if operationStage == "скачиваю \(reference)" {
+            if operationStage == "скачиваю \(reference)"
+                || operationStage == "распаковываю \(reference)" {
                 operationStage = ""
             }
         }
+    }
+
+    /// Дождаться, пока образ будет скачан и распакован в госте. Подготовка не
+    /// занимает `operationBusy`; `owner` позволяет отменить только это ожидание.
+    private func prepareGuestImage(reference: String, owner: String?) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            enqueueGuestImageWaiter(reference: reference, owner: owner, continuation: continuation)
+        }
+    }
+
+    private func enqueueGuestImageWaiter(
+        reference: String,
+        owner: String?,
+        continuation: CheckedContinuation<String, Error>
+    ) {
+        let clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else {
+            continuation.resume(returning: "")
+            return
+        }
+        let key = ImageName.key(clean)
+        let waiter = GuestImageWaiter(owner: owner, continuation: continuation)
+        if let active = activeGuestImageJob, active.key == key {
+            active.waiters[UUID()] = waiter
+            return
+        }
+        if let queued = queuedGuestImageJobs.first(where: { $0.key == key }) {
+            queued.waiters[UUID()] = waiter
+            return
+        }
+        let job = GuestImagePreparationJob(
+            key: key,
+            reference: clean,
+            token: ImageDownloadToken(),
+            needsSync: false
+        )
+        job.waiters[UUID()] = waiter
+        if activeGuestImageJob == nil {
+            startGuestImageJob(job)
+        } else {
+            ImageDownloadState.add(clean, active: &downloadingImageReferences)
+            queuedGuestImageJobs.append(job)
+        }
+    }
+
+    /// Поставить подготовку образа в фон (для синхронизации записей). Возвращает
+    /// сразу: контейнер остаётся pending и будет создан после готовности образа.
+    private func scheduleGuestImagePreparation(reference: String) {
+        let clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        let key = ImageName.key(clean)
+        if activeGuestImageJob?.key == key || queuedGuestImageJobs.contains(where: { $0.key == key }) {
+            return
+        }
+        let job = GuestImagePreparationJob(
+            key: key,
+            reference: clean,
+            token: ImageDownloadToken(),
+            needsSync: true
+        )
+        if activeGuestImageJob == nil {
+            startGuestImageJob(job)
+        } else {
+            ImageDownloadState.add(clean, active: &downloadingImageReferences)
+            queuedGuestImageJobs.append(job)
+        }
+    }
+
+    private func startGuestImageJob(_ job: GuestImagePreparationJob) {
+        activeGuestImageJob = job
+        guestPullLogStage = ""
+        beginDockerImagePull(
+            reference: job.reference,
+            host: initialImageDownloadHost(for: job.reference)
+        )
+        let key = job.key
+        let reference = job.reference
+        let token = job.token
+        let client = dockerClient
+        let registry = registrySearchContext()
+        let log = self.log
+        let task = Task.detached(priority: .userInitiated) { [weak self] () -> String in
+            try await Self.ensureImageInDocker(
+                reference: reference,
+                client: client,
+                registry: registry,
+                log: log,
+                token: token,
+                onPullStarted: Self.pullStartedHandler(owner: self, reference: reference),
+                onProgress: Self.pullProgressHandler(owner: self, reference: reference)
+            )
+        }
+        job.task = task
+        Task.detached { [weak self] in
+            let result = await task.result
+            await MainActor.run { [weak self] in
+                self?.finishGuestImageJob(key: key, token: token, result: result)
+            }
+        }
+    }
+
+    private func finishGuestImageJob(
+        key: String,
+        token: ImageDownloadToken,
+        result: Result<String, Error>
+    ) {
+        guard let job = activeGuestImageJob, job.token === token else { return }
+        activeGuestImageJob = nil
+        if queuedGuestImageJobs.isEmpty {
+            finishDockerImagePull(reference: job.reference)
+        } else {
+            ImageDownloadState.finish(job.reference, active: &downloadingImageReferences)
+            if imageDownloadReference == job.reference {
+                imageDownloadReference = queuedGuestImageJobs.first?.reference
+            }
+            if operationStage.hasPrefix("распаковываю ") || operationStage.hasPrefix("скачиваю ") {
+                operationStage = ""
+            }
+            if pullProgress != nil { pullProgress = nil }
+        }
+        if downloadingImageReferences.isEmpty {
+            if imageDownloadReference != nil { imageDownloadReference = nil }
+            if imageDownloadRegistryHost != nil { imageDownloadRegistryHost = nil }
+            if pullProgress != nil { pullProgress = nil }
+            if operationStage.hasPrefix("скачиваю ")
+                || operationStage.hasPrefix("распаковываю ")
+                || operationStage == "отменяю скачивание" {
+                operationStage = ""
+            }
+        }
+        guestPullLogStage = ""
+        let seconds = String(format: "%.1f", max(0, Date().timeIntervalSince(job.startedAt)))
+        switch result {
+        case .success:
+            log.info("образы", "образ готов за \(seconds) с: \(job.reference)")
+        case .failure(let error):
+            if Self.isCancellationError(error) {
+                log.info("образы", "подготовка образа отменена: \(job.reference)")
+            } else {
+                log.error(
+                    "образы",
+                    "образ \(job.reference) не подготовлен: \(Self.describeError(error))"
+                )
+            }
+        }
+        let waiters = Array(job.waiters.values)
+        job.waiters.removeAll()
+        for waiter in waiters {
+            switch result {
+            case .success(let resolved):
+                waiter.continuation.resume(returning: resolved)
+            case .failure(let error):
+                waiter.continuation.resume(throwing: error)
+            }
+        }
+        if case .success = result {
+            if job.needsSync {
+                syncAfterGuestImageReady()
+            }
+        } else if case .failure(let error) = result, job.needsSync {
+            handleSyncGuestImageFailure(reference: job.reference, error: error)
+        }
+        if !queuedGuestImageJobs.isEmpty {
+            let next = queuedGuestImageJobs.removeFirst()
+            startGuestImageJob(next)
+        }
+        refreshLog()
+        stopEngineWhenIdleIfNeeded()
+    }
+
+    private func cancelGuestImageJob(_ job: GuestImagePreparationJob) {
+        if job === activeGuestImageJob {
+            job.token.cancel()
+            job.task?.cancel()
+            return
+        }
+        guard let index = queuedGuestImageJobs.firstIndex(where: { $0 === job }) else { return }
+        queuedGuestImageJobs.remove(at: index)
+        ImageDownloadState.finish(job.reference, active: &downloadingImageReferences)
+        if downloadingImageReferences.isEmpty {
+            imageDownloadReference = nil
+            imageDownloadRegistryHost = nil
+            operationStage = ""
+            pullProgress = nil
+        } else if let active = activeGuestImageJob, imageDownloadReference == job.reference {
+            imageDownloadReference = active.reference
+            operationStage = "скачиваю \(active.reference)"
+        }
+        let waiters = Array(job.waiters.values)
+        job.waiters.removeAll()
+        for waiter in waiters {
+            waiter.continuation.resume(throwing: CancellationError())
+        }
+        stopEngineWhenIdleIfNeeded()
+    }
+
+    /// Отменить ожидание конкретного запуска/правки. Если для образа больше
+    /// никто не ждёт, отменяется и сама скачивание/распаковка.
+    @discardableResult
+    private func cancelGuestImageWaiter(reference: String, owner: String) -> Bool {
+        let clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return false }
+        let key = ImageName.key(clean)
+        guard let job = (activeGuestImageJob?.key == key ? activeGuestImageJob : nil)
+            ?? queuedGuestImageJobs.first(where: { $0.key == key })
+        else { return false }
+        let ids = job.waiters.filter { $0.value.owner == owner }.map(\.key)
+        guard !ids.isEmpty else { return false }
+        for id in ids {
+            if let waiter = job.waiters.removeValue(forKey: id) {
+                waiter.continuation.resume(throwing: CancellationError())
+            }
+        }
+        if job.waiters.isEmpty {
+            cancelGuestImageJob(job)
+        }
+        return true
+    }
+
+    private func cancelGuestImagePreparation(forReference reference: String) {
+        let clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        let key = ImageName.key(clean)
+        if let active = activeGuestImageJob, active.key == key {
+            cancelGuestImageJob(active)
+            return
+        }
+        if let queued = queuedGuestImageJobs.first(where: { $0.key == key }) {
+            cancelGuestImageJob(queued)
+        }
+    }
+
+    private func cancelAllGuestImagePreparations() {
+        if let active = activeGuestImageJob {
+            active.token.cancel()
+            active.task?.cancel()
+        }
+        let queued = queuedGuestImageJobs
+        queuedGuestImageJobs.removeAll()
+        for job in queued {
+            ImageDownloadState.finish(job.reference, active: &downloadingImageReferences)
+            let waiters = Array(job.waiters.values)
+            job.waiters.removeAll()
+            for waiter in waiters {
+                waiter.continuation.resume(throwing: CancellationError())
+            }
+        }
+        if queuedGuestImageJobs.isEmpty {
+            if imageDownloadReference != nil { imageDownloadReference = nil }
+            if imageDownloadRegistryHost != nil { imageDownloadRegistryHost = nil }
+            if pullProgress != nil { pullProgress = nil }
+            if operationStage.hasPrefix("скачиваю ") || operationStage.hasPrefix("распаковываю ") {
+                operationStage = ""
+            }
+        }
+    }
+
+    /// После готовности образа создать ожидающие контейнеры, не мешая другим
+    /// операциям: ждём, пока текущая операция закончится.
+    private func syncAfterGuestImageReady() {
+        Task { @MainActor [weak self] in
+            while let self {
+                if Task.isCancelled { return }
+                if !(self.operationBusy || self.dockerSyncing || self.busy) { break }
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            guard let self,
+                  self.status.isReady,
+                  self.handle.current != nil,
+                  !(self.operationBusy || self.dockerSyncing || self.busy)
+            else { return }
+            self.syncWithDocker(reason: "образ готов")
+        }
+    }
+
+    private func handleSyncGuestImageFailure(reference: String, error: Error) {
+        let cancelled = Self.isCancellationError(error)
+        let message = cancelled ? nil : Self.describeError(error)
+        let store = localStore
+        let containers = (try? store.containers()) ?? []
+        var affected: [String] = []
+        for container in containers
+        where container.isPending && ImageName.same(container.imageReference, reference) {
+            if cancelled {
+                affected.append(container.id)
+                continue
+            }
+            var updated = container
+            updated.state = .failed
+            updated.error = message
+            if (try? Self.updateContainer(updated, in: store)) != nil {
+                affected.append(container.id)
+            }
+        }
+        for localID in affected {
+            let row = containerRows.first(where: { $0.localID == localID })
+            let rowID = row?.id ?? localID
+            pendingStarts.remove(rowID: rowID, keys: [localID])
+            startAttemptIDs.removeValue(forKey: rowID)
+            startAttemptIDs.removeValue(forKey: localID)
+            startingContainerIDs.remove(rowID)
+            startingContainerIDs.remove(localID)
+        }
+        if let message { operationError = message }
+        loadLocalState()
+        refreshLog()
+    }
+
+    /// Захватить `operationBusy` для короткого пересоздания контейнера после
+    /// того, как образ готов: пока качался образ, операция не занималась.
+    private func acquireOperationBusyForRecreate(stage: String) async -> Bool {
+        while operationBusy || dockerSyncing || busy {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            if Task.isCancelled { return false }
+        }
+        operationBusy = true
+        operationStage = stage
+        return true
+    }
+
+    /// Найти образ в Docker по быстрой проверке списка, без обращения к реестрам.
+    private nonisolated static func existingImageInDocker(
+        reference: String,
+        client: DockerClient,
+        registry: RegistrySearchContext
+    ) async -> String? {
+        let clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return nil }
+        let candidates = RegistryPriority.candidates(
+            for: clean,
+            orderedHosts: registry.orderedHosts
+        )
+        guard !candidates.isEmpty,
+              let images = try? await client.listImages()
+        else { return nil }
+        for candidate in candidates where images.contains(where: { image in
+            image.references.contains { ImageName.same($0, candidate.reference) }
+        }) {
+            return candidate.reference
+        }
+        return nil
     }
 
     /// Есть ли образ уже на устройстве (в OCI-раскладе iPhone или в последнем
@@ -5745,7 +6138,7 @@ final class EngineController: ObservableObject {
         let log = self.log
         let store = localStore
         let localID = row.localID
-        log.debug("контейнеры", "остановка контейнера \(row.displayName)")
+        log.debug("контейнеры", "остановка приложения \(row.displayName)")
         refreshLog()
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
@@ -5759,7 +6152,7 @@ final class EngineController: ObservableObject {
                 } catch {
                     anyRunning = nil
                     let message = (error as? DockerClientError)?.description ?? String(describing: error)
-                    log.warn("контейнеры", "список Docker после остановки \(row.displayName) не прочитался: \(message)")
+                    log.warn("контейнеры", "список приложений после остановки \(row.displayName) не прочитался: \(message)")
                 }
                 if let localID {
                     Self.updateLocalContainer(localID, in: store) { container in
@@ -5775,11 +6168,11 @@ final class EngineController: ObservableObject {
                         self.operationStage = ""
                     }
                     self.loadLocalState()
-                    log.debug("контейнеры", "контейнер \(row.displayName) остановлен")
+                    log.debug("контейнеры", "приложение \(row.displayName) остановлено")
                     self.refreshLog()
                     if EngineLaunchMode.current == .withApp {
                         self.deferredEngineStopReason = nil
-                        log.debug("engine", "контейнеры остановлены; Docker остаётся включённым")
+                        log.debug("engine", "приложения остановленоы; ядро остаётся включённым")
                         self.refreshDocker(reason: "после остановки контейнера")
                     } else {
                         let decision = ContainerEngineStopFlow.afterStop(
@@ -5793,11 +6186,11 @@ final class EngineController: ObservableObject {
                         )
                         switch decision {
                         case .stopNow:
-                            log.info("engine", "контейнеры остановлены — выключаю Docker")
+                            log.info("engine", "приложения остановленоы — выключаю ядро")
                             self.refreshLog()
                             self.stopEngine(reason: "остановлен последний контейнер")
                         case .deferStop:
-                            log.debug("engine", "контейнеры остановлены; выключение Docker — после текущей операции")
+                            log.debug("engine", "приложения остановленоы; выключение ядра — после текущей операции")
                             self.deferredEngineStopReason = "остановлен последний контейнер"
                             self.refreshDocker(reason: "после остановки контейнера")
                         case .cancelDeferred:
@@ -5823,7 +6216,7 @@ final class EngineController: ObservableObject {
                     }
                     self.operationError = message
                     self.loadLocalState()
-                    log.error("контейнеры", "контейнер \(row.displayName) не остановился: \(message)")
+                    log.error("контейнеры", "приложение \(row.displayName) не остановилось: \(message)")
                     self.refreshLog()
                 }
             }
@@ -5845,6 +6238,22 @@ final class EngineController: ObservableObject {
                 cancelImageDownload()
             }
         }
+        if !row.image.isEmpty {
+            let canceledWaiter = cancelGuestImageWaiter(reference: row.image, owner: "start:\(row.id)")
+            if !canceledWaiter {
+                let otherWaiting = containerRows.contains { other in
+                    guard other.id != row.id,
+                          !other.image.isEmpty,
+                          ImageName.same(other.image, row.image)
+                    else { return false }
+                    return startingContainerIDs.contains(other.id)
+                        || pendingStarts.contains(rowID: other.id, keys: [other.localID])
+                }
+                if !otherWaiting {
+                    cancelGuestImagePreparation(forReference: row.image)
+                }
+            }
+        }
         if let localID = row.localID {
             Self.updateLocalContainer(localID, in: localStore) { container in
                 if container.state != .running {
@@ -5854,7 +6263,7 @@ final class EngineController: ObservableObject {
             }
         }
         operationError = nil
-        log.debug("контейнеры", "запуск контейнера \(row.displayName) отменён")
+        log.debug("контейнеры", "запуск приложения \(row.displayName) отменён")
         loadLocalState()
         refreshLog()
         if status.isReady, handle.current != nil, !pendingStarts.isEmpty {
@@ -5891,7 +6300,7 @@ final class EngineController: ObservableObject {
         let store = localStore
         let localID = row.localID
         let registry = registrySearchContext()
-        log.debug("контейнеры", "запуск контейнера \(row.displayName) в Docker")
+        log.debug("контейнеры", "запуск приложения \(row.displayName) в ядре")
         refreshLog()
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
@@ -5905,23 +6314,19 @@ final class EngineController: ObservableObject {
                     }
                 }
                 // Образ мог быть удалён, пока контейнер остался: тогда он
-                // скачивается из реестра в guest заново до запуска.
-                if !row.image.isEmpty {
-                    _ = try await Self.ensureImageInDocker(
+                // скачивается из реестра в ядро заново до запуска. Подготовка
+                // идёт фоном и не занимает operationBusy: остальное приложение
+                // в это время управляется как обычно.
+                if !row.image.isEmpty,
+                   await Self.existingImageInDocker(
+                       reference: row.image,
+                       client: client,
+                       registry: registry
+                   ) == nil {
+                    _ = try await self?.prepareGuestImage(
                         reference: row.image,
-                        client: client,
-                        registry: registry,
-                        log: log,
-                        onPullStarted: Self.pullStartedHandler(owner: self, reference: row.image),
-                        onProgress: Self.pullProgressHandler(owner: self, reference: row.image)
+                        owner: "start:\(row.id)"
                     )
-                    await MainActor.run { [weak self] in
-                        guard let self else { return }
-                        self.finishDockerImagePull(reference: row.image)
-                        if self.operationStage == "скачиваю \(row.image)" {
-                            self.operationStage = ""
-                        }
-                    }
                 }
                 // Запуск могли отменить кнопкой «Остановить», пока качался
                 // образ: тогда не стартуем контейнер.
@@ -5949,7 +6354,7 @@ final class EngineController: ObservableObject {
                     }
                     self.deferredEngineStopReason = nil
                     self.loadLocalState()
-                    log.debug("контейнеры", "контейнер \(row.displayName) запущен")
+                    log.debug("контейнеры", "приложение \(row.displayName) запущено")
                     self.refreshLog()
                     self.refreshDocker(reason: "после запуска контейнера")
                     self.refreshContainerReadiness()
@@ -5976,21 +6381,35 @@ final class EngineController: ObservableObject {
                             guard let self else { return }
                             guard self.startAttemptIDs[row.id] == nil else { return }
                             self.loadLocalState()
-                            log.debug("контейнеры", "запуск контейнера \(row.displayName) отменён")
+                            log.debug("контейнеры", "запуск приложения \(row.displayName) отменён")
                             self.refreshLog()
                             self.refreshDocker(reason: "после отмены запуска контейнера")
                         }
                     }
                 }
             } catch {
-                let message = String(describing: error)
-                await MainActor.run { [weak self] in
-                    guard let self else { return }
-                    self.finishDockerImagePull(reference: row.image)
-                    if self.operationStage == "скачиваю \(row.image)" {
-                        self.operationStage = ""
+                if Self.isCancellationError(error) {
+                    await MainActor.run { [weak self] in
+                        guard let self, self.startAttemptIDs[row.id] == attempt else { return }
+                        self.startAttemptIDs.removeValue(forKey: row.id)
+                        self.startingContainerIDs.remove(row.id)
+                        if let localID {
+                            Self.updateLocalContainer(localID, in: store) { container in
+                                if container.state != .running {
+                                    container.state = .exited
+                                }
+                                container.error = nil
+                            }
+                        }
+                        self.operationError = nil
+                        self.loadLocalState()
+                        log.debug("контейнеры", "подготовка образа отменена — запуск \(row.displayName) отменён")
+                        self.refreshLog()
+                        self.stopEngineWhenIdleIfNeeded()
                     }
+                    return
                 }
+                let message = String(describing: error)
                 var missing = false
                 if case DockerClientError.unexpectedStatus(let code, _) = error, code == 404 {
                     missing = true
@@ -6013,7 +6432,7 @@ final class EngineController: ObservableObject {
                         self.setPendingStart(localID, rowID: row.id)
                     }
                     self.loadLocalState()
-                    log.error("контейнеры", "контейнер \(row.displayName) не запустился: \(message)")
+                    log.error("контейнеры", "приложение \(row.displayName) не запустилось: \(message)")
                     self.refreshLog()
                     if !missing {
                         self.stopEngineWhenIdleIfNeeded()
@@ -6111,7 +6530,7 @@ final class EngineController: ObservableObject {
                     refreshLog()
                     continue
                 }
-                log.debug("контейнеры", "запуск контейнера \(row.displayName): контейнер ещё не создан в Docker — синхронизирую")
+                log.debug("контейнеры", "запуск приложения \(row.displayName): приложение ещё не создано в ядре — синхронизирую")
                 refreshLog()
                 syncWithDocker(reason: "перед запуском контейнера", onlyContainerID: localID)
                 return
@@ -6120,7 +6539,7 @@ final class EngineController: ObservableObject {
             pendingStarts.removeFirst()
             guard !row.isRunning else {
                 clearStartTracking(for: row.id)
-                log.debug("контейнеры", "контейнер \(row.displayName) уже запущен")
+                log.debug("контейнеры", "приложение \(row.displayName) уже запущено")
                 refreshLog()
                 continue
             }
@@ -6150,7 +6569,7 @@ final class EngineController: ObservableObject {
             let name = localContainers.first {
                 $0.id == entry.key || $0.dockerID == entry.key || $0.id == entry.rowID
             }?.displayName ?? entry.key
-            log.error("контейнеры", "запуск контейнера \(name) не выполнен: \(reason)")
+            log.error("контейнеры", "запуск приложения \(name) не выполнен: \(reason)")
         }
         refreshLog()
     }
@@ -6354,7 +6773,7 @@ final class EngineController: ObservableObject {
                         if let message = outcome.1 {
                             errors.append("\(outcome.0): \(message)")
                             failedReferences.insert(outcome.0)
-                            logRef.error("образы", "удаление \(outcome.0) в Docker не удалось: \(message)")
+                            logRef.error("образы", "удаление \(outcome.0) в ядре не удалось: \(message)")
                         }
                     }
                 }
@@ -6362,10 +6781,10 @@ final class EngineController: ObservableObject {
                 let message = String(describing: error)
                 errors.append(message)
                 failedReferences.formUnion(references)
-                logRef.error("образы", "удаление образов в Docker не удалось: \(message)")
+                logRef.error("образы", "удаление образов в ядре не удалось: \(message)")
             }
         } else {
-            logRef.info("образы", "удаляю образы с устройства без Docker: \(references.joined(separator: ", "))")
+            logRef.info("образы", "удаляю образы с устройства без ядро: \(references.joined(separator: ", "))")
         }
 
         // Хранилище iPhone чистим в фоне и всегда для всех выбранных имён:
@@ -6486,7 +6905,7 @@ final class EngineController: ObservableObject {
             let log = self.log
             let store = localStore
             let knownDockerID = row.dockerID
-            log.info("образы", "удаляю образ (устройство и Docker): \(name)")
+            log.info("образы", "удаляю образ с устройства и из ядра: \(name)")
             do {
                 // Если список Docker устарел или образа не было в нём,
                 // всё равно проверяем Docker по имени: удаление должно
@@ -6501,7 +6920,7 @@ final class EngineController: ObservableObject {
                 let containers = try await client.listContainers(all: true)
                 for container in containers where container.isRunning
                     && Self.containerUsesImage(container, reference: name, dockerID: dockerID) {
-                    log.info("образы", "останавливаю контейнер \(container.displayName) перед удалением образа \(name)")
+                    log.info("образы", "останавливаю приложение \(container.displayName) перед удалением образа \(name)")
                     try await client.stopContainer(id: container.id, timeoutSeconds: 5)
                     Self.markLocalContainerStopped(dockerID: container.id, in: store)
                 }
@@ -6851,7 +7270,7 @@ final class EngineController: ObservableObject {
             return error
         }
         operationError = nil
-        log.debug("контейнеры", "данные приложения \(displayName) очищены; контейнер пересоздаётся из образа")
+        log.debug("контейнеры", "данные приложения \(displayName) очищены; приложение пересоздаётся из образа")
         refreshLog()
         if status.isReady, handle.current != nil {
             syncWithDocker(reason: "после очистки данных", onlyContainerID: localID)
@@ -6881,7 +7300,7 @@ final class EngineController: ObservableObject {
             } catch {
                 let message = String(describing: error)
                 operationError = message
-                log.error("контейнеры", "контейнер \(displayName) не удалился с устройства: \(message)")
+                log.error("контейнеры", "приложение \(displayName) не удалилось с устройства: \(message)")
                 return
             }
             if groupBefore != nil {
@@ -6891,7 +7310,7 @@ final class EngineController: ObservableObject {
             }
         }
         guard let dockerID = row.dockerID else {
-            log.debug("контейнеры", "контейнер удалён с устройства: \(displayName)")
+            log.debug("контейнеры", "приложение удалено с устройства: \(displayName)")
             refreshLog()
             if groupBefore != nil {
                 Task { @MainActor [weak self] in await self?.collapseLoneGroups() }
@@ -6908,7 +7327,7 @@ final class EngineController: ObservableObject {
             guard localVolumeDiskAvailable else {
                 // ВМ ещё жива (идёт остановка/пауза) — диск занят гостем,
                 // удаление выполнится после её остановки.
-                log.debug("контейнеры", "удалю контейнер \(displayName) после остановки ВМ")
+                log.debug("контейнеры", "удалю приложение \(displayName) после остановки ядра")
                 refreshLog()
                 if groupBefore != nil {
                     Task { @MainActor [weak self] in await self?.collapseLoneGroups() }
@@ -6927,7 +7346,7 @@ final class EngineController: ObservableObject {
             let logRef = log
             operationBusy = true
             operationStage = "удаляю приложение \(displayName) с дисков устройства"
-            logRef.debug("контейнеры", "убираю контейнер \(displayName) с диска\(removeVolumes ? " вместе с томами" : "")")
+            logRef.debug("контейнеры", "убираю приложение \(displayName) с диска\(removeVolumes ? " вместе с томами" : "")")
             Task.detached(priority: .userInitiated) {
                 let outcome = EngineController.removeContainersOffline(
                     dockerIDs: [dockerID],
@@ -6988,7 +7407,7 @@ final class EngineController: ObservableObject {
                     self.loadLocalState()
                     self.operationBusy = false
                     self.operationStage = ""
-                    self.log.debug("контейнеры", "контейнер удалён: \(displayName)")
+                    self.log.debug("контейнеры", "приложение удалено: \(displayName)")
                     self.refreshLog()
                     self.refreshDocker(reason: "после удаления контейнера")
                     self.syncWithDocker(reason: "после удаления контейнера")
@@ -7110,7 +7529,7 @@ final class EngineController: ObservableObject {
             }
             if dockerReady || dockerIDs.isEmpty {
                 for row in rows {
-                    log.debug("контейнеры", "контейнер удалён с устройства: \(row.displayName)")
+                    log.debug("контейнеры", "приложение удалено с устройства: \(row.displayName)")
                 }
                 if !affectedGroups.isEmpty {
                     Task { @MainActor [weak self] in
@@ -7124,7 +7543,7 @@ final class EngineController: ObservableObject {
             // их каталоги/тома на data.img силами iPhone, не запуская гостя.
             guard localVolumeDiskAvailable else {
                 for row in rows {
-                    log.debug("контейнеры", "удалю контейнер \(row.displayName) после остановки ВМ\(removeVolumes ? " вместе с томами" : "")")
+                    log.debug("контейнеры", "удалю приложение \(row.displayName) после остановки ядра\(removeVolumes ? " вместе с томами" : "")")
                 }
                 if !affectedGroups.isEmpty {
                     Task { @MainActor [weak self] in
@@ -7182,7 +7601,7 @@ final class EngineController: ObservableObject {
                     dockerID: id,
                     succeeded: true
                 )
-                log.debug("контейнеры", "контейнер удалён с устройства: \(namesByID[id] ?? String(id.prefix(12)))")
+                log.debug("контейнеры", "приложение удалено с устройства: \(namesByID[id] ?? String(id.prefix(12)))")
             }
             do {
                 try store.savePendingDeletes(jobsPending)
@@ -7257,7 +7676,7 @@ final class EngineController: ObservableObject {
                     dockerID: result.id,
                     succeeded: true
                 )
-                log.debug("контейнеры", "контейнер удалён: \(name)")
+                log.debug("контейнеры", "приложение удалено: \(name)")
             }
         }
         do {
@@ -7465,7 +7884,7 @@ final class EngineController: ObservableObject {
             return nil
         }
         loadLocalState()
-        log.debug("контейнеры", "контейнер \(local.displayName) добавлен из Docker")
+        log.debug("контейнеры", "приложение \(local.displayName) добавлено из ядра")
         refreshLog()
         return local.id
     }
@@ -7586,39 +8005,23 @@ final class EngineController: ObservableObject {
         )
         switch ContainerEditFlow.next(snapshot) {
         case .prepareImageInDocker:
-            // Сначала скачиваем/проверяем новый образ в Docker: старый
-            // контейнер снимаем только после успешной подготовки.
-            operationBusy = true
+            // Сначала скачиваем/проверяем новый образ в ядре: старый
+            // контейнер снимаем только после успешной подготовки. Пока образ
+            // качается и распаковывается, operationBusy не занимаем — можно
+            // продолжать управлять приложением и править другие.
             operationError = nil
-            operationStage = "скачиваю \(updated.imageReference)"
-            pullProgress = DockerPullProgress(statusText: "скачиваю образ \(updated.imageReference)")
-            ImageDownloadState.add(updated.imageReference, active: &downloadingImageReferences)
-            if imageDownloadReference != updated.imageReference {
-                imageDownloadReference = updated.imageReference
-            }
-            let initialHost = initialImageDownloadHost(for: updated.imageReference)
-            if imageDownloadRegistryHost != initialHost {
-                imageDownloadRegistryHost = initialHost
-            }
             refreshLog()
-            let client = dockerClient
             let log = self.log
-            let registry = registrySearchContext()
             let reference = updated.imageReference
             let newLocal = updated
             Task.detached(priority: .userInitiated) { [weak self] in
                 do {
-                    _ = try await Self.ensureImageInDocker(
+                    _ = try await self?.prepareGuestImage(
                         reference: reference,
-                        client: client,
-                        registry: registry,
-                        log: log,
-                        onPullStarted: Self.pullStartedHandler(owner: self, reference: reference),
-                        onProgress: Self.pullProgressHandler(owner: self, reference: reference)
+                        owner: "edit:\(localID)"
                     )
                     await MainActor.run { [weak self] in
                         guard let self else { return }
-                        self.finishDockerImagePull(reference: reference)
                         if let oldDockerID {
                             self.operationStage = "пересоздаю приложение \(newLocal.displayName)"
                             self.pullProgress = nil
@@ -7632,7 +8035,6 @@ final class EngineController: ObservableObject {
                             )
                         } else {
                             self.pullProgress = nil
-                            self.operationBusy = false
                             self.operationStage = ""
                             _ = self.finishLocalEditedContainerSave(
                                 newLocal,
@@ -7646,16 +8048,22 @@ final class EngineController: ObservableObject {
                         }
                     }
                 } catch {
+                    if Self.isCancellationError(error) {
+                        await MainActor.run { [weak self] in
+                            guard let self else { return }
+                            log.debug("контейнеры", "изменение приложения \(newLocal.displayName) отменено")
+                            self.refreshLog()
+                        }
+                        return
+                    }
                     let message = String(describing: error)
                     await MainActor.run { [weak self] in
                         guard let self else { return }
-                        self.finishDockerImagePull(reference: reference)
                         self.pullProgress = nil
-                        self.operationBusy = false
                         self.operationStage = ""
                         // Старый контейнер и запись не тронуты.
                         self.operationError = "не удалось подготовить образ «\(reference)»: \(message)"
-                        log.error("контейнеры", "образ \(reference) для изменения контейнера не подготовлен: \(message)")
+                        log.error("контейнеры", "образ \(reference) для изменения приложения не подготовлен: \(message)")
                         self.refreshLog()
                     }
                 }
@@ -7671,7 +8079,7 @@ final class EngineController: ObservableObject {
                 guard let self else { return }
                 self.downloadImage(reference: reference)
                 if let error = self.operationError {
-                    log.error("контейнеры", "образ \(reference) для изменения контейнера не скачан: \(error)")
+                    log.error("контейнеры", "образ \(reference) для изменения приложения не скачан: \(error)")
                     return
                 }
                 while self.operationBusy || self.imageDownloadTask != nil {
@@ -7679,11 +8087,11 @@ final class EngineController: ObservableObject {
                     if Task.isCancelled { return }
                 }
                 if let error = self.operationError {
-                    log.error("контейнеры", "образ \(reference) для изменения контейнера не скачан: \(error)")
+                    log.error("контейнеры", "образ \(reference) для изменения приложения не скачан: \(error)")
                     return
                 }
                 guard self.imageRows.contains(where: { ImageName.same($0.reference, reference) }) else {
-                    log.debug("контейнеры", "изменение контейнера \(newLocal.displayName) отменено: образ \(reference) не готов")
+                    log.debug("контейнеры", "изменение приложения \(newLocal.displayName) отменено: образ \(reference) не готов")
                     return
                 }
                 if let oldDockerID, self.status.isReady, self.handle.current != nil {
@@ -7745,36 +8153,42 @@ final class EngineController: ObservableObject {
         previousMounts: [ContainerMount],
         checkImageInDocker: Bool
     ) {
-        operationBusy = true
-        operationStage = "пересоздаю приложение \(updated.displayName)"
+        let ensureImage = checkImageInDocker
+        if !ensureImage {
+            operationBusy = true
+            operationStage = "пересоздаю приложение \(updated.displayName)"
+        }
         let client = dockerClient
         let log = self.log
         let store = localStore
         let registry = registrySearchContext()
         let previous = previousMounts
         let reference = updated.imageReference
-        let ensureImage = checkImageInDocker
-        log.debug("контейнеры", "изменение контейнера \(updated.displayName): снимаю старый контейнер \(oldDockerID.prefix(12)) без удаления томов и создаю заново")
+        log.debug("контейнеры", "изменение приложения \(updated.displayName): снимаю прежнее приложение \(oldDockerID.prefix(12)) без удаления томов и создаю заново")
         refreshLog()
         Task.detached(priority: .userInitiated) { [weak self] in
             var newLocal = updated
             var preparingImage = ensureImage
+            var didAcquireOperation = !ensureImage
             do {
                 if ensureImage {
-                    _ = try await Self.ensureImageInDocker(
+                    if await Self.existingImageInDocker(
                         reference: reference,
                         client: client,
-                        registry: registry,
-                        log: log,
-                        onPullStarted: Self.pullStartedHandler(owner: self, reference: reference),
-                        onProgress: Self.pullProgressHandler(owner: self, reference: reference)
-                    )
+                        registry: registry
+                    ) == nil {
+                        _ = try await self?.prepareGuestImage(
+                            reference: reference,
+                            owner: "edit:\(localID)"
+                        )
+                    }
+                    let acquired = await self?.acquireOperationBusyForRecreate(
+                        stage: "пересоздаю приложение \(updated.displayName)"
+                    ) ?? false
+                    guard acquired else { return }
+                    didAcquireOperation = true
                     await MainActor.run { [weak self] in
-                        guard let self else { return }
-                        self.finishDockerImagePull(reference: reference)
-                        if self.operationStage == "скачиваю \(reference)" {
-                            self.operationStage = "пересоздаю приложение \(updated.displayName)"
-                        }
+                        self?.pullProgress = nil
                     }
                 }
                 preparingImage = false
@@ -7797,7 +8211,6 @@ final class EngineController: ObservableObject {
                 try Self.updateContainer(saved, in: store)
                 await MainActor.run { [weak self] in
                     guard let self else { return }
-                    self.finishDockerImagePull(reference: reference)
                     self.pullProgress = nil
                     self.operationBusy = false
                     self.operationStage = ""
@@ -7808,23 +8221,37 @@ final class EngineController: ObservableObject {
                     ) {
                         self.setPendingStart(localID, rowID: localID)
                     }
-                    log.debug("контейнеры", "контейнер \(updated.displayName) изменён; старый снят, создаю новый в Docker")
+                    log.debug("контейнеры", "приложение \(updated.displayName) изменено; старый снят, создаю новый в ядре")
                     self.refreshLog()
                     self.syncWithDocker(reason: "после изменения контейнера", onlyContainerID: localID)
                 }
             } catch {
+                if Self.isCancellationError(error) {
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        self.pullProgress = nil
+                        if didAcquireOperation {
+                            self.operationBusy = false
+                            self.operationStage = ""
+                        }
+                        self.refreshLog()
+                    }
+                    log.debug("контейнеры", "изменение приложения \(updated.displayName) отменено")
+                    return
+                }
                 let message = String(describing: error)
                 let errorText = preparingImage
                     ? "не удалось подготовить образ «\(reference)»: \(message)"
                     : message
                 await MainActor.run { [weak self] in
                     guard let self else { return }
-                    self.finishDockerImagePull(reference: reference)
                     self.pullProgress = nil
-                    self.operationBusy = false
-                    self.operationStage = ""
+                    if didAcquireOperation {
+                        self.operationBusy = false
+                        self.operationStage = ""
+                    }
                     self.operationError = errorText
-                    log.error("контейнеры", "контейнер \(updated.displayName) не изменён: \(errorText)")
+                    log.error("контейнеры", "приложение \(updated.displayName) не изменено: \(errorText)")
                     self.refreshLog()
                 }
             }
@@ -7849,7 +8276,7 @@ final class EngineController: ObservableObject {
         } catch {
             let message = String(describing: error)
             operationError = message
-            log.error("контейнеры", "контейнер \(updated.displayName) не сохранён: \(message)")
+            log.error("контейнеры", "приложение \(updated.displayName) не сохранено: \(message)")
             return false
         }
         if let oldDockerID {
@@ -7918,11 +8345,11 @@ final class EngineController: ObservableObject {
         } catch {
             let message = String(describing: error)
             operationError = message
-            log.error("контейнеры", "клон контейнера \(source.displayName) не сохранился: \(message)")
+            log.error("контейнеры", "клон приложения \(source.displayName) не сохранился: \(message)")
             return nil
         }
         operationError = nil
-        log.debug("контейнеры", "создан клон контейнера \(source.displayName): \(name) (порты не публикуются, тома общие)")
+        log.debug("контейнеры", "создан клон приложения \(source.displayName): \(name) (порты не публикуются, тома общие)")
         refreshLog()
         if status.isReady, handle.current != nil {
             syncWithDocker(reason: "после клонирования контейнера", onlyContainerID: copy.id)
@@ -8132,7 +8559,7 @@ final class EngineController: ObservableObject {
             }
         }
         guard let dockerID = row.dockerID else {
-            log.debug("контейнеры", "контейнер переименован: \(row.displayName) → \(newName)")
+            log.debug("контейнеры", "приложение переименовано: \(row.displayName) → \(newName)")
             refreshLog()
             return
         }
@@ -8177,9 +8604,9 @@ final class EngineController: ObservableObject {
                         self.operationBusy = false
                         self.operationStage = ""
                         if applied != wallName {
-                            log.debug("контейнеры", "Docker-имя \(wallName) занято — контейнер переименован как \(applied)")
+                            log.debug("контейнеры", "имя в ядре \(wallName) занято — приложение переименовано как \(applied)")
                         }
-                        log.debug("контейнеры", "контейнер переименован: \(row.displayName) → \(wallName)")
+                        log.debug("контейнеры", "приложение переименовано: \(row.displayName) → \(wallName)")
                         self.loadLocalState()
                         self.refreshLog()
                         self.refreshDocker(reason: "после переименования контейнера")
@@ -8209,7 +8636,7 @@ final class EngineController: ObservableObject {
         } else {
             if busy || !localVolumeDiskAvailable {
                 enqueuePendingRename(containerID: dockerID, name: dockerName)
-                log.debug("контейнеры", "ВМ занята — переименование \(row.displayName) → \(newName) отложено до включения ВМ")
+                log.debug("контейнеры", "ядро занято — переименование \(row.displayName) → \(newName) отложено до включения ядра")
                 refreshLog()
                 return
             }
@@ -8239,10 +8666,10 @@ final class EngineController: ObservableObject {
                         self.operationBusy = false
                         self.operationStage = ""
                         if changed {
-                            log.debug("контейнеры", "контейнер переименован: \(previousName) → \(newName)")
+                            log.debug("контейнеры", "приложение переименовано: \(previousName) → \(newName)")
                         } else {
                             self.enqueuePendingRename(containerID: dockerID, name: labelName)
-                            log.debug("контейнеры", "контейнера \(dockerID.prefix(12)) ещё нет в Docker — переименую после включения ВМ")
+                            log.debug("контейнеры", "приложения \(dockerID.prefix(12)) ещё нет в ядре — переименую после включения ядра")
                         }
                         self.refreshLog()
                     }
@@ -8287,7 +8714,6 @@ final class EngineController: ObservableObject {
         let log = self.log
         let registry = registrySearchContext()
         let only = onlyContainerID
-        log.debug("docker", "синхронизация: \(reason), локальных записей \(localContainers.count)")
         Task.detached(priority: .userInitiated) { [weak self] in
             let pending = (try? store.pendingDeletes()) ?? PendingDeletes()
             if !pending.isEmpty {
@@ -8301,7 +8727,7 @@ final class EngineController: ObservableObject {
                     } catch let error as DockerClientError {
                         if case .unexpectedStatus(let code, _) = error, code == 404 {
                             finishedContainers.insert(id)
-                            log.debug("контейнеры", "отложенное удаление \(id.prefix(12)): в Docker уже нет")
+                            log.debug("контейнеры", "отложенное удаление \(id.prefix(12)): в ядре уже нет")
                         } else {
                             log.warn("контейнеры", "отложенное удаление \(id.prefix(12)) не удалось: \(error)")
                         }
@@ -8319,7 +8745,7 @@ final class EngineController: ObservableObject {
                         } catch let error as DockerClientError {
                             if case .unexpectedStatus(let code, _) = error, code == 404 {
                                 finishedRenames.append(rename)
-                                log.debug("контейнеры", "отложенное переименование \(rename.containerID.prefix(12)): в Docker уже нет")
+                                log.debug("контейнеры", "отложенное переименование \(rename.containerID.prefix(12)): в ядре уже нет")
                             } else {
                                 log.warn("контейнеры", "отложенное переименование \(rename.name) не удалось: \(error)")
                             }
@@ -8337,7 +8763,7 @@ final class EngineController: ObservableObject {
                         }
                         if matches.isEmpty {
                             finishedImages.append(reference)
-                            log.debug("образы", "отложенное удаление \(reference): в Docker уже нет")
+                            log.debug("образы", "отложенное удаление \(reference): в ядре уже нет")
                             continue
                         }
                         var failed = false
@@ -8394,7 +8820,7 @@ final class EngineController: ObservableObject {
                     withDockerIDs: ids,
                     namesByID: namesByID
                 ), reconciled.changed {
-                    log.debug("контейнеры", "записи устройства синхронизированы с Docker")
+                    log.debug("контейнеры", "записи устройства синхронизированы с ядром")
                 }
             }
 
@@ -8406,9 +8832,9 @@ final class EngineController: ObservableObject {
                     if existingNames.contains(networkName) { continue }
                     do {
                         _ = try await client.createNetwork(DockerNetworkCreateRequest(name: networkName))
-                        log.debug("сети", "группа \(group.name) создана в Docker")
+                        log.debug("сети", "группа \(group.name) создана в ядре")
                     } catch {
-                        log.warn("сети", "группа \(group.name) не создана в Docker: \(error)")
+                        log.warn("сети", "группа \(group.name) не создана в ядре: \(error)")
                     }
                 }
             }
@@ -8444,25 +8870,39 @@ final class EngineController: ObservableObject {
                     continue
                 }
                 do {
-                    let resolvedImage = try await Self.ensureImageInDocker(
+                    guard !container.imageReference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                        throw LocalStoreError.io("не указан образ")
+                    }
+                    // Подготовка образа (скачивание и распаковка слоёв) идёт
+                    // фоном и не держит синхронизацию: остальные записи
+                    // создаются сразу, а этот контейнер остаётся pending и
+                    // подхватится после готовности образа.
+                    let resolvedImage: String
+                    if let existing = await Self.existingImageInDocker(
                         reference: container.imageReference,
                         client: client,
-                        registry: registry,
-                        log: log,
-                        onPullStarted: Self.pullStartedHandler(
-                            owner: self,
-                            reference: container.imageReference
-                        ),
-                        onProgress: Self.pullProgressHandler(
-                            owner: self,
-                            reference: container.imageReference
+                        registry: registry
+                    ) {
+                        resolvedImage = existing
+                    } else {
+                        await MainActor.run { [weak self] in
+                            guard let self else { return }
+                            self.scheduleGuestImagePreparation(reference: container.imageReference)
+                            if self.operationStage.isEmpty {
+                                self.operationStage = "готовлю приложения в ядре"
+                            }
+                        }
+                        log.debug(
+                            "образы",
+                            "образ \(container.imageReference) готовится фоном — \(container.displayName) ждёт"
                         )
-                    )
+                        continue
+                    }
                     await MainActor.run { [weak self] in
                         guard let self else { return }
-                        self.finishDockerImagePull(reference: container.imageReference)
                         if self.operationStage.isEmpty
-                            || self.operationStage == "скачиваю \(container.imageReference)" {
+                            || self.operationStage == "скачиваю \(container.imageReference)"
+                            || self.operationStage == "распаковываю \(container.imageReference)" {
                             self.operationStage = "готовлю приложения в ядре"
                         }
                     }
@@ -8524,11 +8964,10 @@ final class EngineController: ObservableObject {
                         )
                     }
                     try Self.updateContainer(container, in: store)
-                    log.debug("контейнеры", "контейнер \(container.displayName) создан в Docker (\(createdID.prefix(12))) и остановлен")
+                    log.debug("контейнеры", "приложение \(container.displayName) создано в ядре (\(createdID.prefix(12))) и остановлено")
                 } catch {
                     await MainActor.run { [weak self] in
                         guard let self else { return }
-                        self.finishDockerImagePull(reference: container.imageReference)
                         if self.operationStage.isEmpty
                             || self.operationStage == "скачиваю \(container.imageReference)" {
                             self.operationStage = "готовлю приложения в ядре"
@@ -8539,7 +8978,7 @@ final class EngineController: ObservableObject {
                     container.error = message
                     try? Self.updateContainer(container, in: store)
                     failedStarts[container.id] = message
-                    log.error("контейнеры", "контейнер \(container.displayName) не создан в Docker: \(message)")
+                    log.error("контейнеры", "приложение \(container.displayName) не создано в ядре: \(message)")
                 }
             }
 
@@ -8726,6 +9165,10 @@ final class EngineController: ObservableObject {
         return request
     }
 
+    private nonisolated static func tokenCancelled(_ token: ImageDownloadToken?) -> Bool {
+        token?.isCancelled ?? false
+    }
+
     /// Убедиться, что образ есть в Docker. Образ ищется во всех реестрах в
     /// порядке приоритета (`registry.orderedHosts`): берётся первый реестр,
     /// где он есть, и скачивается в containerd гостя вместе с распаковкой
@@ -8738,6 +9181,7 @@ final class EngineController: ObservableObject {
         client: DockerClient,
         registry: RegistrySearchContext,
         log: EngineLog,
+        token: ImageDownloadToken? = nil,
         onPullStarted: (@Sendable (String) -> Void)? = nil,
         onProgress: (@Sendable (DockerPullProgress) -> Void)? = nil
     ) async throws -> String {
@@ -8752,6 +9196,9 @@ final class EngineController: ObservableObject {
         guard !candidates.isEmpty else {
             throw RegistryError.badReference(clean)
         }
+        if Task.isCancelled || tokenCancelled(token) {
+            throw CancellationError()
+        }
         // Образ уже есть в Docker под одним из имён (в том числе под полным
         // именем реестра, если он был скачан оттуда ранее).
         let images = try await client.listImages()
@@ -8760,9 +9207,12 @@ final class EngineController: ObservableObject {
         }) {
             return candidate.reference
         }
+        if Task.isCancelled || tokenCancelled(token) {
+            throw CancellationError()
+        }
         log.info(
             "образы",
-            "образа \(clean) нет в Docker — ищу в реестрах по порядку: "
+            "образа \(clean) нет в ядре — ищу в реестрах по порядку: "
                 + candidates.map(\.host).joined(separator: ", ")
         )
         let resolved = try await RegistrySearch.resolve(
@@ -8771,27 +9221,41 @@ final class EngineController: ObservableObject {
             client: registry.makeClient(transport: URLSessionRegistryTransport()),
             log: { message in log.info("образы", message) }
         )
+        if Task.isCancelled || tokenCancelled(token) {
+            throw CancellationError()
+        }
         log.info(
             "образы",
-            "скачиваю \(resolved.reference) в Docker из реестра \(resolved.host)"
+            "скачиваю образ \(resolved.reference) из реестра \(resolved.host)"
         )
         let resolvedHost = RegistryPriority.canonicalHost(resolved.host)
         onPullStarted?(resolvedHost)
-        try await client.pullImage(
-            reference: resolved.reference,
-            platform: "linux/arm64",
-            registryAuth: registry.dockerAuthHeader(for: resolved.host),
-            progress: { value in
-                onProgress?(value)
-                // Построчный прогресс слоёв идёт в UI; в журнал — только
-                // смена содержательного статуса (начало, распаковка, итог).
-                let text = value.statusText.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty, text != "скачиваю слой" {
-                    log.debug("образы", "скачивание \(resolved.reference) в Docker: \(text)")
+        do {
+            try await client.pullImage(
+                reference: resolved.reference,
+                platform: "linux/arm64",
+                registryAuth: registry.dockerAuthHeader(for: resolved.host),
+                progress: { value in
+                    onProgress?(value)
                 }
+            )
+        } catch {
+            if Self.isCancellationError(error) || Task.isCancelled || tokenCancelled(token) {
+                // Закрытый HTTP-поток запускает отмену в госте, но агент
+                // может дописывать текущий слой. Дожидаемся, пока он
+                // подтвердит остановку, чтобы не выключить ядро посреди
+                // записи на images.img.
+                let cancelClient = client
+                let resolvedRef = resolved.reference
+                _ = await Task.detached {
+                    await cancelClient.cancelImagePull(reference: resolvedRef)
+                }.value
             }
-        )
-        log.info("образы", "образ скачан в Docker: \(resolved.reference)")
+            throw error
+        }
+        if Task.isCancelled || tokenCancelled(token) {
+            throw CancellationError()
+        }
         return resolved.reference
     }
 
@@ -8816,9 +9280,9 @@ final class EngineController: ObservableObject {
         let hasBackgroundTime = beginBackgroundTaskForEngineIfNeeded()
         if !wasOperationBusy {
             if hasBackgroundTime {
-                log.info("app", "приложение в фоне — завершаю запуск ВМ и снимок")
+                log.info("app", "приложение в фоне — завершаю запуск ядра и снимок")
             } else {
-                log.info("app", "приложение в фоне — iOS может приостановить ВМ")
+                log.info("app", "приложение в фоне — iOS может приостановить ядро")
             }
         }
     }
@@ -8834,7 +9298,7 @@ final class EngineController: ObservableObject {
         let taskID = UIApplication.shared.beginBackgroundTask(withName: "stead-engine-boot") { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                log.warn("app", "фоновое время на запуск ВМ истекло — снимок может не успеть")
+                log.warn("app", "фоновое время на запуск ядра истекло — снимок может не успеть")
                 self.endBackgroundTaskIfNeeded()
             }
         }
@@ -8859,7 +9323,7 @@ final class EngineController: ObservableObject {
             backgroundSuspended = false
             clock.resume()
             endBackgroundTaskIfNeeded()
-            log.info("engine", "проверяю связь с ВМ и Docker")
+            log.info("engine", "проверяю связь с ядром")
             // Служебные пробросы (Docker API и контрольный канал) после паузы
             // процесса мертвы. Восстанавливаем их сразу, ещё до ожидания
             // окончания операции: иначе холодная загрузка, замороженная на
@@ -8923,10 +9387,10 @@ final class EngineController: ObservableObject {
             }.value
             guard !Task.isCancelled else { return }
             if let guest = probe.guest {
-                log.info("engine", "связь с ВМ есть (гость: \(guest))")
+                log.info("engine", "связь с ядром есть (гость: \(guest))")
                 self.repairHostForwardsAfterForeground(engine)
             } else {
-                log.warn("engine", "ВМ не отвечает после возврата: \(probe.error)")
+                log.warn("engine", "ядро не отвечает после возврата: \(probe.error)")
             }
             guard wasReady else { return }
             let port = EngineStatus.defaultDockerPort
@@ -8970,11 +9434,11 @@ final class EngineController: ObservableObject {
             guard self.status.isReady, self.handle.current != nil,
                   !self.busy, !self.operationBusy else { return }
             if !QEMU.isAlive(engine) {
-                log.error("engine", "ВМ остановилась — перезапустите Stead")
+                log.error("engine", "ядро остановилось — перезапустите Stead")
                 return
             }
             if probe.guest == nil {
-                log.error("engine", "ВМ не отвечает — перезапустите Stead")
+                log.error("engine", "ядро не отвечает — перезапустите Stead")
                 return
             }
             log.warn(
@@ -9051,7 +9515,7 @@ final class EngineController: ObservableObject {
         lastLoggedContainersSignature = nil
         sawRunningContainerSinceVMStart = false
         let log = self.log
-        log.info("app", "включаю ВМ")
+        log.info("app", "включаю ядро")
 
         let paths = self.paths
         let assets = self.assets
@@ -9122,9 +9586,9 @@ final class EngineController: ObservableObject {
         loadLocalState()
         let count = pendingStarts.items.count
         if count == 1 {
-            log.debug("контейнеры", "Docker готов — запускаю выбранный контейнер без ожидания остальных")
+            log.debug("контейнеры", "ядро готово — запускаю выбранный приложение без ожидания остальных")
         } else {
-            log.debug("контейнеры", "Docker готов — запускаю выбранные контейнеры (\(count)) без ожидания остальных")
+            log.debug("контейнеры", "ядро готово — запускаю выбранные контейнеры (\(count)) без ожидания остальных")
         }
         refreshLog()
         continuePendingStartIfNeeded()
@@ -9378,7 +9842,7 @@ final class EngineController: ObservableObject {
                 guard !self.busy, !self.operationBusy, self.status.phase == .ready else { continue }
                 guard let instance = self.handle.current else { continue }
                 if !QEMU.isAlive(instance) {
-                    self.log.error("engine", "ВМ неожиданно остановилась — перезапустите Stead")
+                    self.log.error("engine", "ядро неожиданно остановилось — перезапустите Stead")
                     self.stopReadinessMonitor()
                     self.handle.set(nil)
                     self.handle.stopConsole()
@@ -9637,7 +10101,7 @@ extension EngineController {
         guard let id = row.dockerID else { return "Приложение «\(row.displayName)» ещё не создано" }
         do {
             try await dockerClient.pauseContainer(id: id)
-            log.debug("контейнеры", "контейнер \(row.displayName) поставлен на паузу")
+            log.debug("контейнеры", "приложение \(row.displayName) поставлен на паузу")
             refreshDocker(reason: "пауза контейнера \(row.displayName)")
             return nil
         } catch {
@@ -9652,7 +10116,7 @@ extension EngineController {
         guard let id = row.dockerID else { return "Приложение «\(row.displayName)» ещё не создано" }
         do {
             try await dockerClient.unpauseContainer(id: id)
-            log.debug("контейнеры", "контейнер \(row.displayName) возобновлён")
+            log.debug("контейнеры", "приложение \(row.displayName) возобновлён")
             refreshDocker(reason: "возобновление контейнера \(row.displayName)")
             return nil
         } catch {
@@ -9700,7 +10164,7 @@ extension EngineController {
             )
             lastCommittedImageID = digest
             imageActionError = nil
-            log.info("образы", "создан образ \(cleanRepo):\(tag) из контейнера \(row.displayName)")
+            log.info("образы", "создан образ \(cleanRepo):\(tag) из приложения \(row.displayName)")
             refreshDocker(reason: "коммит контейнера \(row.displayName)")
             return nil
         } catch {

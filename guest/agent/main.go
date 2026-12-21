@@ -320,12 +320,24 @@ func (mc *managedContainer) applyConfig(cfg ContainerConfig) {
 	mc.AttachStderr = cfg.AttachStderr
 }
 
+type activeImagePull struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
 type Agent struct {
 	ctx    context.Context
 	client *containerd.Client
 
 	mu         sync.Mutex
 	containers map[string]*managedContainer
+
+	// Идущие сейчас скачивания образов: по канонической ссылке — функция
+	// отмены и канал завершения. Нужны, чтобы отменить распаковку по кнопке
+	// или перед выключением ядра и дождаться, пока агент перестанет писать
+	// слои на images.img.
+	pullsMu     sync.Mutex
+	activePulls map[string]*activeImagePull
 	// containersReady закрывается после первичного чтения метаданных
 	// контейнеров из containerd. Автозапуск контейнеров может продолжаться в
 	// фоне, но список контейнеров до этого момента не отдаётся: иначе хост
@@ -572,6 +584,8 @@ func (a *Agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.handleSystemInfo(w, r)
 	case path == "/system/df" && (r.Method == http.MethodGet || r.Method == http.MethodPost):
 		a.handleSystemDF(w, r)
+	case path == "/_stead/images/cancel" && r.Method == http.MethodPost:
+		a.handleCancelPull(w, r)
 	case path == "/_stead/events":
 		a.handleSteadEvents(w, r)
 	case path == "/_stead/logs":
@@ -792,6 +806,14 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx, cancel := context.WithCancel(r.Context())
+	pull := &activeImagePull{cancel: cancel, done: make(chan struct{})}
+	a.registerActivePull(canonical, pull)
+	defer func() {
+		a.unregisterActivePull(canonical, pull)
+		cancel()
+	}()
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	flusher, _ := w.(http.Flusher)
@@ -807,24 +829,25 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 	}
 	writeLine(map[string]string{"status": "скачиваю " + display + " из реестра"})
 
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
 	log.Printf("скачиваю образ %s из реестра", canonical)
 	progress := newPullByteProgress()
 	done := make(chan error, 1)
 	go func() {
+		defer close(pull.done)
 		resolver := docker.NewResolver(docker.ResolverOptions{})
-		// Список слоёв и их размеры нужны для прогресса по байтам; если
-		// разобрать манифест не удалось, скачивание всё равно продолжится.
-		if layers, err := resolvePullLayers(ctx, resolver, canonical); err == nil {
-			progress.setLayers(layers)
+		// Слои, их размеры и chainID нужны для прогресса скачивания и
+		// распаковки; если разобрать манифест не удалось, скачивание всё
+		// равно продолжится.
+		if layout, err := resolvePullLayers(ctx, resolver, canonical); err == nil {
+			progress.setLayers(layout.Layers)
+			progress.setChainIDs(layout.ChainIDs)
 			// Блобы, уже лежащие в content store (прошлое скачивание
 			// прервали на распаковке), containerd не будет тянуть через
 			// Fetcher — отмечаем их готовыми, чтобы прогресс перешёл к
 			// распаковке, а не показывал 0 КБ.
 			nsCtx := namespaces.WithNamespace(ctx, namespace)
 			store := a.client.ContentStore()
-			for _, layer := range layers {
+			for _, layer := range layout.Layers {
 				if layer.Digest == "" {
 					continue
 				}
@@ -848,7 +871,10 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 		done <- pullErr
 	}()
 
+	nsCtx := namespaces.WithNamespace(ctx, namespace)
 	lastWrite := time.Now()
+	lastUnpackWrite := time.Time{}
+	lastUnpacked := -1
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
@@ -863,6 +889,20 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-ticker.C:
 			lines := progress.takeLines()
+			if progress.isAllDone() {
+				chainIDs := progress.chainIDList()
+				if len(chainIDs) > 0 {
+					progress.setUnpacked(a.countUnpackedLayers(nsCtx, chainIDs))
+				}
+				unpacked := progress.unpackedCount()
+				if unpacked != lastUnpacked || time.Since(lastUnpackWrite) >= 5*time.Second {
+					lines = append(lines, map[string]any{
+						"status": progress.heartbeatStatus(display),
+					})
+					lastUnpacked = unpacked
+					lastUnpackWrite = time.Now()
+				}
+			}
 			for _, line := range lines {
 				writeLine(line)
 			}
@@ -876,9 +916,73 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 			}
 		case <-r.Context().Done():
 			cancel()
+			// Дожидаемся остановки распаковки, чтобы не оставить запись на
+			// images.img после возврата обработчика.
+			select {
+			case <-pull.done:
+			case <-time.After(25 * time.Second):
+			}
 			return
 		}
 	}
+}
+
+func (a *Agent) registerActivePull(canonical string, pull *activeImagePull) {
+	a.pullsMu.Lock()
+	defer a.pullsMu.Unlock()
+	if a.activePulls == nil {
+		a.activePulls = make(map[string]*activeImagePull)
+	}
+	a.activePulls[canonical] = pull
+}
+
+func (a *Agent) unregisterActivePull(canonical string, pull *activeImagePull) {
+	a.pullsMu.Lock()
+	defer a.pullsMu.Unlock()
+	if a.activePulls[canonical] == pull {
+		delete(a.activePulls, canonical)
+	}
+}
+
+func (a *Agent) handleCancelPull(w http.ResponseWriter, r *http.Request) {
+	canonical, err := pullReference(r.URL.Query().Get("reference"), "")
+	if err != nil {
+		dockerError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	a.pullsMu.Lock()
+	pull := a.activePulls[canonical]
+	a.pullsMu.Unlock()
+	if pull == nil {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "not running"})
+		return
+	}
+	pull.cancel()
+	select {
+	case <-pull.done:
+		writeJSON(w, http.StatusOK, map[string]string{"status": "cancelled"})
+	case <-time.After(25 * time.Second):
+		dockerError(w, http.StatusGatewayTimeout, "не удалось остановить распаковку образа")
+	}
+}
+
+// countUnpackedLayers считает, сколько слоёв образа уже применено: containerd
+// коммитит снапшот под chainID слоя, поэтому готовые слои видны как снапшоты.
+func (a *Agent) countUnpackedLayers(ctx context.Context, chainIDs []string) int {
+	if len(chainIDs) == 0 {
+		return 0
+	}
+	snapshots := a.client.SnapshotService(snapshotter)
+	if snapshots == nil {
+		return 0
+	}
+	count := 0
+	for _, id := range chainIDs {
+		if _, err := snapshots.Stat(ctx, id); err == nil {
+			count++
+		}
+	}
+	return count
 }
 
 type apiPort struct {

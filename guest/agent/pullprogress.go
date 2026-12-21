@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/containerd/containerd/v2/core/remotes"
 	"github.com/opencontainers/go-digest"
@@ -17,13 +18,16 @@ import (
 // как containerd тянет их через обёрнутый Fetcher. Готового колбэка прогресса
 // в containerd v2.0.10 нет, поэтому считаем на чтении тела слоя.
 type pullByteProgress struct {
-	mu        sync.Mutex
-	layers    map[digest.Digest]*pullLayerProgress
-	order     []digest.Digest
-	total     int64
-	allDone   bool
-	reported  bool
-	startedAt bool
+	mu          sync.Mutex
+	layers      map[digest.Digest]*pullLayerProgress
+	order       []digest.Digest
+	total       int64
+	allDone     bool
+	reported    bool
+	startedAt   bool
+	chainIDs    []string
+	unpacked    int
+	unpackSince time.Time
 }
 
 type pullLayerProgress struct {
@@ -69,6 +73,15 @@ func (p *pullByteProgress) setLayers(layers []ocispec.Descriptor) {
 		p.order = append(p.order, layer.Digest)
 		p.total += layer.Size
 	}
+}
+
+func (p *pullByteProgress) setChainIDs(chainIDs []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.chainIDs) > 0 {
+		return
+	}
+	p.chainIDs = append([]string(nil), chainIDs...)
 }
 
 func (p *pullByteProgress) wrapFetch(dg digest.Digest, rc io.ReadCloser) io.ReadCloser {
@@ -185,17 +198,87 @@ func (p *pullByteProgress) takeLines() []map[string]any {
 		}
 	}
 	if p.allDone && !p.reported {
-		out = append(out, map[string]any{"status": "распаковываю слои в снапшоты"})
+		p.unpackSince = time.Now()
+		status := "распаковываю слои"
+		if total := len(p.chainIDs); total > 0 {
+			status = fmt.Sprintf("распаковываю слои: 0 из %d, прошло 0:00", total)
+		}
+		out = append(out, map[string]any{"status": status})
 		p.reported = true
 	}
 	return out
+}
+
+func (p *pullByteProgress) isAllDone() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.allDone
+}
+
+func (p *pullByteProgress) setUnpacked(count int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if count < 0 {
+		count = 0
+	}
+	if total := len(p.chainIDs); total > 0 && count > total {
+		count = total
+	}
+	p.unpacked = count
+}
+
+func (p *pullByteProgress) unpackedCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.unpacked
+}
+
+func (p *pullByteProgress) chainIDList() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.chainIDs...)
+}
+
+func formatPullDuration(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	seconds := int(d.Round(time.Second).Seconds())
+	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
+}
+
+func (p *pullByteProgress) unpackStatusLocked(now time.Time) string {
+	elapsed := time.Duration(0)
+	if !p.unpackSince.IsZero() {
+		elapsed = now.Sub(p.unpackSince)
+	}
+	total := len(p.chainIDs)
+	done := p.unpacked
+	if total > 0 {
+		text := fmt.Sprintf("распаковываю слои: %d из %d, прошло %s", done, total, formatPullDuration(elapsed))
+		if done > 0 && done < total {
+			eta := time.Duration(float64(elapsed) * float64(total-done) / float64(done))
+			text += ", ~осталось " + formatPullDuration(eta)
+		}
+		return text
+	}
+	if elapsed >= time.Second {
+		return "распаковываю слои, прошло " + formatPullDuration(elapsed)
+	}
+	return "распаковываю слои"
+}
+
+func (p *pullByteProgress) unpackStatus(now time.Time) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.unpackStatusLocked(now)
 }
 
 func (p *pullByteProgress) heartbeatStatus(display string) string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.allDone {
-		return "распаковываю слои " + display + " в снапшоты"
+		return p.unpackStatusLocked(time.Now())
 	}
 	return "скачиваю " + display + " из реестра"
 }
@@ -236,18 +319,25 @@ func (f *progressFetcher) Fetch(ctx context.Context, desc ocispec.Descriptor) (i
 	return f.progress.wrapFetch(desc.Digest, rc), nil
 }
 
+// pullImageLayout — слои образа и chainID снапшотов в порядке применения.
+// По chainID гость считает, сколько слоёв уже распаковано в снапшоты.
+type pullImageLayout struct {
+	Layers   []ocispec.Descriptor
+	ChainIDs []string
+}
+
 // resolvePullLayers заранее получает список слоёв образа (разворачивая индекс
-// платформ до манифеста linux/arm64), чтобы знать общий объём для прогресса.
-// Ошибка здесь не должна ломать скачивание — тогда прогресс будет только
-// строкой статуса.
-func resolvePullLayers(ctx context.Context, resolver remotes.Resolver, ref string) ([]ocispec.Descriptor, error) {
+// платформ до манифеста linux/arm64), чтобы знать общий объём для прогресса,
+// и chainID слоёв из конфига образа. Ошибка здесь не должна ломать скачивание —
+// тогда прогресс будет только строкой статуса.
+func resolvePullLayers(ctx context.Context, resolver remotes.Resolver, ref string) (pullImageLayout, error) {
 	name, desc, err := resolver.Resolve(ctx, ref)
 	if err != nil {
-		return nil, err
+		return pullImageLayout{}, err
 	}
 	fetcher, err := resolver.Fetcher(ctx, name)
 	if err != nil {
-		return nil, err
+		return pullImageLayout{}, err
 	}
 	fetch := func(target ocispec.Descriptor) ([]byte, error) {
 		rc, err := fetcher.Fetch(ctx, target)
@@ -260,11 +350,24 @@ func resolvePullLayers(ctx context.Context, resolver remotes.Resolver, ref strin
 	for depth := 0; depth < 3; depth++ {
 		data, err := fetch(desc)
 		if err != nil {
-			return nil, err
+			return pullImageLayout{}, err
 		}
 		var manifest ocispec.Manifest
 		if err := json.Unmarshal(data, &manifest); err == nil && len(manifest.Layers) > 0 {
-			return manifest.Layers, nil
+			layout := pullImageLayout{Layers: manifest.Layers}
+			if manifest.Config.Digest != "" {
+				if configData, cfgErr := fetch(manifest.Config); cfgErr == nil {
+					var config struct {
+						RootFS struct {
+							DiffIDs []digest.Digest `json:"diff_ids"`
+						} `json:"rootfs"`
+					}
+					if json.Unmarshal(configData, &config) == nil && len(config.RootFS.DiffIDs) > 0 {
+						layout.ChainIDs = layerChainIDs(config.RootFS.DiffIDs)
+					}
+				}
+			}
+			return layout, nil
 		}
 		var index ocispec.Index
 		if err := json.Unmarshal(data, &index); err == nil && len(index.Manifests) > 0 {
@@ -279,12 +382,27 @@ func resolvePullLayers(ctx context.Context, resolver remotes.Resolver, ref strin
 				}
 			}
 			if chosen == nil {
-				return nil, fmt.Errorf("в индексе нет манифеста linux/arm64")
+				return pullImageLayout{}, fmt.Errorf("в индексе нет манифеста linux/arm64")
 			}
 			desc = *chosen
 			continue
 		}
-		return nil, fmt.Errorf("не удалось разобрать манифест образа")
+		return pullImageLayout{}, fmt.Errorf("не удалось разобрать манифест образа")
 	}
-	return nil, fmt.Errorf("слишком много вложенных индексов образа")
+	return pullImageLayout{}, fmt.Errorf("слишком много вложенных индексов образа")
+}
+
+// layerChainIDs считает chainID так же, как containerd при распаковке:
+// первый слой — свой diff_id, каждый следующий — sha256(предыдущий chainID + " " + diff_id).
+func layerChainIDs(diffIDs []digest.Digest) []string {
+	if len(diffIDs) == 0 {
+		return nil
+	}
+	out := make([]string, len(diffIDs))
+	out[0] = diffIDs[0].String()
+	for i := 1; i < len(diffIDs); i++ {
+		parent := digest.FromBytes([]byte(out[i-1] + " " + diffIDs[i].String()))
+		out[i] = parent.String()
+	}
+	return out
 }
