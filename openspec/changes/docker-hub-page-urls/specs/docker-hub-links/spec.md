@@ -18,3 +18,17 @@
 
 - **WHEN** категория Docker Hub отдаёт DHI-запись с `name = "ExternalDNS"` и `slug = "dhi/external-dns"`
 - **THEN** `reference` равен `dhi/external-dns`, а не `dhi/ExternalDNS`
+
+### Requirement: Данные и теги Docker Hardened Images
+
+Карточка образа `dhi/<repo>` (и `dhi.io/<repo>`) MUST получать описание, теги, digest и размер из `.data`-страницы каталога DHI (`/hardened-images/catalog/dhi/<repo>.data`) и её `tagDefinitionId`; запросы к `/v2/repositories/dhi/<repo>/` для DHI MUST NOT выполняться.
+
+#### Scenario: Карточка DHI
+
+- **WHEN** пользователь открывает описание `dhi/nginx:1.30-alpine`
+- **THEN** описание, все теги (`1.30-alpine`, `1.30-alpine-fips`, …), digest и размер выбранного linux/arm64-манифеста взяты из страницы каталога DHI, а не из 404 `/v2/repositories/...`
+
+#### Scenario: Ошибка страницы DHI
+
+- **WHEN** страница каталога DHI недоступна или не разбирается
+- **THEN** возвращается ошибка страницы каталога, а не сообщение «Описание доступно только для образов Docker Hub»

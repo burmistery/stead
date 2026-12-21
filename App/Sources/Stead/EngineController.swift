@@ -2126,7 +2126,7 @@ final class EngineController: ObservableObject {
             // connect/disconnect, не останавливая его и не пересоздавая. Если
             // сеть кастомная/недоступна — откатываемся на прежнее пересоздание.
             do {
-                var info = try await client.inspectContainer(id: oldDockerID)
+                let info = try await client.inspectContainer(id: oldDockerID)
                 let targetNetwork: String
                 if let target {
                     targetNetwork = Self.dockerNetworkName(for: target)

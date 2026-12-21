@@ -365,6 +365,55 @@ public enum DockerHubCatalog {
         return cleanPage > 1 ? "\(base)?page=\(cleanPage)" : base
     }
 
+    /// Базовый адрес `.data`-страницы Docker Hardened Images: у DHI нет
+    /// обычного `/v2/repositories/<owner>/<name>/`, их каталог живёт на
+    /// отдельном маршруте `/hardened-images/catalog/dhi/<name>`.
+    public static let hardenedCatalogBaseURL = "https://hub.docker.com/hardened-images/catalog/dhi"
+
+    /// Имя DHI-образа из ссылки: `dhi/nginx`, `dhi.io/nginx:1.30`, тег и
+    /// digest отбрасываются. `nil` — это не DHI (`nginx`, `linuxserver/…`).
+    public static func hardenedRepositoryName(for reference: String) -> String? {
+        var clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return nil }
+        if let at = clean.firstIndex(of: "@") {
+            clean = String(clean[..<at])
+        }
+        let lowered = clean.lowercased()
+        var rest: String
+        if lowered.hasPrefix("dhi.io/") {
+            rest = String(clean.dropFirst("dhi.io/".count))
+        } else if lowered.hasPrefix("docker.io/dhi/") {
+            rest = String(clean.dropFirst("docker.io/dhi/".count))
+        } else if lowered.hasPrefix("index.docker.io/dhi/") {
+            rest = String(clean.dropFirst("index.docker.io/dhi/".count))
+        } else if lowered.hasPrefix("registry-1.docker.io/dhi/") {
+            rest = String(clean.dropFirst("registry-1.docker.io/dhi/".count))
+        } else if lowered.hasPrefix("dhi/") {
+            rest = String(clean.dropFirst("dhi/".count))
+        } else {
+            return nil
+        }
+        if rest.contains("/") { return nil }
+        if let colon = rest.firstIndex(of: ":") {
+            rest = String(rest[..<colon])
+        }
+        rest = rest.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !rest.isEmpty, !rest.contains(":") else { return nil }
+        return rest
+    }
+
+    /// URL `.data` страницы DHI в каталоге Docker Hub (формат turbo-stream).
+    /// `tagDefinitionID` выбирает конкретную группу тегов, чтобы получить её
+    /// manifest с digest и размером для arm64.
+    public static func hardenedCatalogURL(name: String, tagDefinitionID: String? = nil) -> String {
+        let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+        var url = "\(hardenedCatalogBaseURL)/\(encoded).data"
+        if let tagDefinitionID, !tagDefinitionID.isEmpty {
+            url += "?tagDefinitionId=\(queryValue(tagDefinitionID))"
+        }
+        return url
+    }
+
     public static func repositoryURL(owner: String, name: String) -> String {
         let o = owner.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? owner
         let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
@@ -854,6 +903,211 @@ public enum DockerHubCatalog {
     }
 
     /// Разбор `GET /v2/repositories/<owner>/<name>/`.
+    /// Разбор `.data` страницы Docker Hardened Images: описание, все теги из
+    /// `tagDefinitions`/`tagDefinitionSections`, digest и размер выбранного
+    /// манифеста (arm64/linux предпочтительно). Формат — тот же turbo-stream,
+    /// но структура страницы другая, чем у обычного репозитория Docker Hub.
+    public static func parseHardenedImageInfoResponse(
+        reference: String,
+        data: Data
+    ) throws -> CatalogImageInfo {
+        try parseHardenedCatalog(reference: reference, data: data).info
+    }
+
+    /// Найти `tagDefinitionId`, которому принадлежит тег: по нему клиент
+    /// запрашивает страницу с manifest выбранной группы тегов.
+    static func hardenedTagDefinitionID(for tag: String, data: Data) throws -> String? {
+        let parsed = try parseHardenedCatalog(reference: "", data: data)
+        return parsed.tagDefinitions.first { $0.tags.contains(tag) }?.id
+    }
+
+    private struct HardenedCatalogParseResult {
+        var info: CatalogImageInfo
+        var tagDefinitions: [(id: String, tags: [String])]
+    }
+
+    private static func parseHardenedCatalog(
+        reference: String,
+        data: Data
+    ) throws -> HardenedCatalogParseResult {
+        let reader = try TurboStreamReader(data: data)
+        let root = try reader.rootObject()
+        var repository: [String: Any]?
+        var indexPayload: [String: Any]?
+        for value in root.values {
+            guard let object = value as? [String: Any] else { continue }
+            let payload = (object["data"] as? [String: Any]) ?? object
+            if let repo = payload["dhiRepository"] as? [String: Any] {
+                repository = repo
+            }
+            if payload["tagDefinitionSections"] != nil || payload["selectedTagDefinition"] != nil {
+                indexPayload = payload
+            }
+        }
+        guard let repository else { throw CatalogError.decoding }
+
+        let shortDescription = (repository["shortDescription"] as? String) ?? ""
+        let indexRepository = indexPayload?["repository"] as? [String: Any]
+        let overview = (indexRepository?["overview"] as? String)
+            ?? (repository["overview"] as? String)
+            ?? shortDescription
+
+        // Собираем определения тегов из обоих маршрутов страницы: в
+        // `dhiRepository` есть полный список тегов, в `_index` — секции
+        // (mostRecent/fips) и манифесты с digest/размером.
+        var order: [String] = []
+        var tagsByDefinition: [String: [String]] = [:]
+        var manifestsByDefinition: [String: [[String: Any]]] = [:]
+        var updatedByDefinition: [String: Date] = [:]
+        var mostRecentIDs: [String] = []
+        var selectedDefinitionID: String?
+        var selectedManifest: [String: Any]?
+
+        func manifestQuality(_ manifests: [[String: Any]]) -> Int {
+            manifests.reduce(0) { count, manifest in
+                let digest = (manifest["digest"] as? String)?.isEmpty == false
+                let size = (manifest["compressedSize"] as? NSNumber)?.doubleValue ?? 0 > 0
+                return count + (digest ? 2 : 0) + (size ? 1 : 0)
+            }
+        }
+
+        func mergeDefinition(_ raw: [String: Any]) {
+            guard let id = (raw["id"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return }
+            if tagsByDefinition[id] == nil {
+                order.append(id)
+            }
+            if let rawTags = raw["tags"] as? [[String: Any]] {
+                let names = rawTags.compactMap { item -> String? in
+                    guard let name = (item["name"] as? String)?
+                        .trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+                    return name
+                }
+                if !names.isEmpty || tagsByDefinition[id] == nil {
+                    // Сохраняем именно имена тегов; порядок — как на странице.
+                    tagsByDefinition[id] = names
+                }
+            }
+            var manifests: [[String: Any]] = []
+            if let latest = raw["latestIndex"] as? [String: Any],
+               let list = latest["manifests"] as? [[String: Any]] {
+                manifests = list
+            }
+            if let direct = raw["manifests"] as? [[String: Any]], !direct.isEmpty {
+                manifests = direct
+            }
+            if !manifests.isEmpty {
+                let old = manifestsByDefinition[id] ?? []
+                if manifestQuality(manifests) > manifestQuality(old) {
+                    manifestsByDefinition[id] = manifests
+                }
+            }
+            if let updated = parseISODate(raw["updatedAt"] as? String) {
+                if let old = updatedByDefinition[id] {
+                    if updated > old { updatedByDefinition[id] = updated }
+                } else {
+                    updatedByDefinition[id] = updated
+                }
+            }
+        }
+
+        if let definitions = repository["tagDefinitions"] as? [[String: Any]] {
+            for definition in definitions { mergeDefinition(definition) }
+        }
+        let sections = (indexPayload?["tagDefinitionSections"] as? [String: Any]) ?? [:]
+        let preferredSectionKeys = ["mostRecent", "fips", "userSelected"]
+        var sectionKeys = preferredSectionKeys.filter { sections[$0] != nil }
+        sectionKeys += sections.keys.filter { !preferredSectionKeys.contains($0) }.sorted()
+        for key in sectionKeys {
+            guard let items = sections[key] as? [[String: Any]] else { continue }
+            for item in items {
+                mergeDefinition(item)
+                if key == "mostRecent", let id = item["id"] as? String, !mostRecentIDs.contains(id) {
+                    mostRecentIDs.append(id)
+                }
+            }
+        }
+        if let selected = indexPayload?["selectedTagDefinition"] as? [String: Any] {
+            selectedDefinitionID = selected["id"] as? String
+            mergeDefinition(selected)
+        }
+        if let manifest = indexPayload?["selectedTagDefinitionManifest"] as? [String: Any] {
+            selectedManifest = manifest
+        }
+
+        func platform(of manifest: [String: Any]) -> String {
+            (manifest["platform"] as? String)?.lowercased() ?? ""
+        }
+        func pickManifest(_ manifests: [[String: Any]]) -> [String: Any]? {
+            guard !manifests.isEmpty else { return nil }
+            let withDigest = manifests.filter { (($0["digest"] as? String) ?? "").isEmpty == false }
+            let pool = withDigest.isEmpty ? manifests : withDigest
+            if let arm = pool.first(where: { platform(of: $0).contains("arm64") }) { return arm }
+            if let amd = pool.first(where: { platform(of: $0).contains("amd64") }) { return amd }
+            if let linux = pool.first(where: { platform(of: $0).hasPrefix("linux") }) { return linux }
+            return pool.first
+        }
+        func manifestDate(_ manifest: [String: Any]) -> Date? {
+            parseISODate(manifest["lastPushed"] as? String)
+        }
+        func manifestSize(_ manifest: [String: Any]) -> Int64? {
+            guard let value = (manifest["compressedSize"] as? NSNumber)?.doubleValue, value > 0 else {
+                return nil
+            }
+            // compressedSize на странице DHI — в мегабайтах.
+            return Int64((value * 1_000_000).rounded())
+        }
+
+        var tags: [CatalogImageTag] = []
+        var seenTags = Set<String>()
+        for id in order {
+            let names = tagsByDefinition[id] ?? []
+            guard !names.isEmpty else { continue }
+            let manifests = manifestsByDefinition[id] ?? []
+            var manifest = pickManifest(manifests)
+            if id == selectedDefinitionID, manifest == nil, let selectedManifest {
+                manifest = selectedManifest
+            }
+            let digest = ((manifest?["digest"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines))
+                .flatMap { $0.isEmpty ? nil : $0 }
+            let size = manifest.flatMap(manifestSize)
+            let updated = manifest.flatMap(manifestDate) ?? updatedByDefinition[id]
+            for name in names where seenTags.insert(name).inserted {
+                tags.append(CatalogImageTag(name: name, digest: digest, sizeBytes: size, lastUpdated: updated))
+            }
+        }
+
+        // Если по выбранному определению нет manifest с digest, но страница
+        // отдала selectedTagDefinitionManifest — берём его.
+        var digest: String?
+        var sizeBytes: Int64?
+        var lastUpdated: Date? = updatedByDefinition.values.max()
+        if let selectedManifest {
+            if let raw = (selectedManifest["digest"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !raw.isEmpty {
+                digest = raw
+            }
+            sizeBytes = manifestSize(selectedManifest)
+            if let pushed = manifestDate(selectedManifest) { lastUpdated = pushed }
+        }
+        let info = CatalogImageInfo(
+            reference: reference,
+            fullDescription: overview,
+            description: shortDescription,
+            pullCount: 0,
+            starCount: 0,
+            lastUpdated: lastUpdated,
+            isOfficial: false,
+            isAutomated: false,
+            tags: tags,
+            tagCount: tags.count,
+            digest: digest,
+            sizeBytes: sizeBytes
+        )
+        let defs = order.map { id in (id: id, tags: tagsByDefinition[id] ?? []) }
+        return HardenedCatalogParseResult(info: info, tagDefinitions: defs)
+    }
+
     public static func parseImageInfoResponse(
         reference: String,
         data: Data
@@ -1604,7 +1858,9 @@ public actor DockerHubCatalogClient {
     /// успели, карточка всё равно возвращается с описанием и прежними тегами.
     public func imageInfo(reference rawReference: String, refresh: Bool = false) async -> CatalogImageInfoResult {
         let reference = rawReference.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let path = DockerHubCatalog.repositoryPath(for: reference) else {
+        let hardenedName = DockerHubCatalog.hardenedRepositoryName(for: reference)
+        let path = hardenedName == nil ? DockerHubCatalog.repositoryPath(for: reference) : nil
+        guard hardenedName != nil || path != nil else {
             return CatalogImageInfoResult(
                 info: nil,
                 fromCache: false,
@@ -1624,6 +1880,23 @@ public actor DockerHubCatalogClient {
            !DockerHubCatalog.needsNamedTagProbe(tags: cachedTags, total: cached.tagCount) {
             cached.tags = cachedTags
             return CatalogImageInfoResult(info: cached, fromCache: true, offline: false, error: nil)
+        }
+        if let hardenedName {
+            return await fetchHardenedImageInfo(
+                reference: reference,
+                name: hardenedName,
+                key: key,
+                cached: cached,
+                cachedTags: cachedTags
+            )
+        }
+        guard let path else {
+            return CatalogImageInfoResult(
+                info: nil,
+                fromCache: false,
+                offline: false,
+                error: "Описание доступно только для образов Docker Hub"
+            )
         }
         let urlString = DockerHubCatalog.repositoryURL(owner: path.owner, name: path.name)
         let tagName = DockerHubCatalog.referenceTag(from: reference)
@@ -1733,6 +2006,89 @@ public actor DockerHubCatalogClient {
                 updated.imageInfo[key] = info
                 updated.imageInfoUpdatedAt[key] = Date()
                 writeCache(updated)
+            }
+            return CatalogImageInfoResult(
+                info: info,
+                fromCache: false,
+                offline: false,
+                error: error
+            )
+        } catch {
+            let message = (error as? CatalogError)?.description ?? String(describing: error)
+            return CatalogImageInfoResult(
+                info: cached,
+                fromCache: cached != nil,
+                offline: true,
+                error: message
+            )
+        }
+    }
+
+    /// Описание и теги Docker Hardened Images: страница каталога DHI в
+    /// Docker Hub — отдельный `.data`-маршрут (turbo-stream), а не
+    /// `/v2/repositories/dhi/<name>/` (там 404). Для выбранного тега
+    /// догружаем его `tagDefinitionId`, чтобы получить manifest с digest и
+    /// размером для arm64.
+    private func fetchHardenedImageInfo(
+        reference: String,
+        name: String,
+        key: String,
+        cached: CatalogImageInfo?,
+        cachedTags: [CatalogImageTag]
+    ) async -> CatalogImageInfoResult {
+        let http = self.http
+        let tagTimeout = self.tagTimeout
+        let retryDelay = self.retryDelay
+        let tagName = DockerHubCatalog.referenceTag(from: reference)
+        do {
+            let data = try await Self.timedGet(
+                http: http,
+                url: DockerHubCatalog.hardenedCatalogURL(name: name),
+                timeout: 15,
+                attempts: 2,
+                retryDelay: retryDelay
+            )
+            var info = try DockerHubCatalog.parseHardenedImageInfoResponse(reference: reference, data: data)
+            var tagsFresh = !info.tags.isEmpty
+            if let definitionID = try? DockerHubCatalog.hardenedTagDefinitionID(for: tagName, data: data),
+               let detailData = await Self.optionalGet(
+                   http: http,
+                   url: DockerHubCatalog.hardenedCatalogURL(name: name, tagDefinitionID: definitionID),
+                   timeout: tagTimeout,
+                   retryDelay: retryDelay
+               ),
+               let detailed = try? DockerHubCatalog.parseHardenedImageInfoResponse(
+                   reference: reference,
+                   data: detailData
+               ) {
+                info = detailed
+                tagsFresh = !info.tags.isEmpty || tagsFresh
+            }
+            let rawCount = info.tags.count
+            var tags = DockerHubCatalog.normalizeImageTags(info.tags, selected: tagName)
+            var tagCount = rawCount > 0 ? rawCount : info.tagCount
+            if tags.isEmpty, !cachedTags.isEmpty {
+                tags = cachedTags
+                tagCount = cached?.tagCount ?? tagCount
+            }
+            info.tags = tags
+            info.tagCount = tagCount
+            info.digest = nil
+            info.sizeBytes = nil
+            if let selected = tags.first(where: { $0.name == tagName }) {
+                info.digest = selected.digest
+                info.sizeBytes = selected.sizeBytes
+                if let updated = selected.lastUpdated { info.lastUpdated = updated }
+            }
+            let tagsMissing = info.tags.isEmpty && !tagsFresh
+            let error: String? = tagsMissing
+                ? "Не удалось получить список тегов образа dhi/\(name)"
+                : nil
+            if tagsFresh || !info.tags.isEmpty {
+                var cache = readCache() ?? CatalogCache()
+                cache.imageInfo[key] = info
+                cache.imageInfoUpdatedAt[key] = Date()
+                writeCache(cache)
             }
             return CatalogImageInfoResult(
                 info: info,

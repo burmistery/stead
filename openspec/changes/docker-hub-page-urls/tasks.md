@@ -7,6 +7,7 @@
 ## 2. Бэкенд
 
 - [x] 2.1 `dev` (`32d0629`): `DockerHubCatalog.parseCategoryRepositoriesPage` берёт имя/namespace из `slug`/`id`, сохраняет корректный `reference` (`dhi/cilium`, `dhi/external-dns`, `dhi/envoy-gateway`), тесты; проверено по коду и `make test`.
+- [x] 2.2 `dev`: `DockerHubCatalogClient.imageInfo` для `dhi/<repo>`/`dhi.io/<repo>` разбирает `/hardened-images/catalog/dhi/<repo>.data`: описание, все теги, digest/размер arm64 выбранного тега (через `tagDefinitionId`); `/v2/repositories/dhi/...` больше не запрашивается; тесты `ProductFeaturesTests` (`make test-fast` — 214 тестов, 0 ошибок).
 
 ## Проверка
 

@@ -1113,6 +1113,296 @@ final class DockerHubCatalogTests: XCTestCase {
         XCTAssertEqual(repos[0].reference, "dhi/foo-bar")
         XCTAssertFalse(repos[0].isOfficial)
     }
+
+    // MARK: - Docker Hardened Images
+
+    /// Собирает `.data`-turbo-stream страницы DHI со структурой, как у
+    /// hub.docker.com/hardened-images/catalog/dhi/nginx.data: значения и
+    /// digest/размеры взяты с реальной страницы nginx.
+    private func makeHardenedImageFixture() -> Data {
+        var items: [Any] = [""]
+        func add(_ value: Any) -> Int {
+            items.append(value)
+            return items.count - 1
+        }
+        func object(_ pairs: [(String, Int)]) -> Int {
+            var raw: [String: Any] = [:]
+            for (key, valueIndex) in pairs {
+                let keyIndex = add(key)
+                raw["_\(keyIndex)"] = valueIndex
+            }
+            return add(raw)
+        }
+        func array(_ indices: [Int]) -> Int { add(indices) }
+        func manifest(digest: String, platform: String, size: Double, pushed: String) -> Int {
+            object([
+                ("digest", add(digest)),
+                ("platform", add(platform)),
+                ("compressedSize", add(size)),
+                ("lastPushed", add(pushed)),
+            ])
+        }
+        func tagDefinition(
+            id: String,
+            tags: [String],
+            manifests: [Int]
+        ) -> Int {
+            let tagIndices = tags.map { tag in
+                object([("name", add(tag))])
+            }
+            let latest = object([("manifests", array(manifests))])
+            return object([
+                ("id", add(id)),
+                ("displayName", add(id)),
+                ("tags", array(tagIndices)),
+                ("latestIndex", latest),
+            ])
+        }
+        let stableID = "nginx/alpine-3.24/stable"
+        let fipsID = "nginx/alpine-3.24/stable-fips"
+        let stableDef = tagDefinition(
+            id: stableID,
+            tags: ["1.30-alpine", "1.30-alpine3.24", "1.30.9-alpine", "1.30.9-alpine3.24"],
+            manifests: [
+                manifest(
+                    digest: "sha256:1ee55c073f4aac6b9ce1eba8685b01f88388a3ccf9b040e7b822ddceb8115ce3",
+                    platform: "linux/amd64",
+                    size: 6.47,
+                    pushed: "2026-12-19T01:05:52.841767776Z"
+                ),
+                manifest(
+                    digest: "sha256:06dd448ff246b44ec6fe385933ece56126519a68063ab7df89296dd9f96fe24b",
+                    platform: "linux/arm64",
+                    size: 6.64,
+                    pushed: "2026-12-19T00:55:54.114829112Z"
+                ),
+            ]
+        )
+        let fipsDef = tagDefinition(
+            id: fipsID,
+            tags: ["1.30-alpine-fips"],
+            manifests: [
+                manifest(
+                    digest: "sha256:1468dffcc16a507e166d2d826d1939084febc793a638d012b39411e7a12d1cbb",
+                    platform: "linux/arm64",
+                    size: 7.55,
+                    pushed: "2026-12-19T01:05:53.000000000Z"
+                ),
+            ]
+        )
+        let repository = object([
+            ("name", add("nginx")),
+            ("displayName", add("Nginx")),
+            ("namespace", add("dhi")),
+            (
+                "shortDescription",
+                add("nginx (\"engine x\") is an HTTP web server, reverse proxy, content cache, load balancer, TCP/UDP proxy server, and mail proxy server.")
+            ),
+            ("tagDefinitions", array([stableDef, fipsDef])),
+        ])
+        let repoRouteData = object([
+            ("dhiRepository", repository),
+            ("returnToAfterMirror", add(NSNull())),
+        ])
+        let repoRoute = object([("data", repoRouteData)])
+        let sectionDef = tagDefinition(
+            id: stableID,
+            tags: ["1.30-alpine", "1.30-alpine3.24", "1.30.9-alpine", "1.30.9-alpine3.24"],
+            manifests: [
+                manifest(
+                    digest: "sha256:1ee55c073f4aac6b9ce1eba8685b01f88388a3ccf9b040e7b822ddceb8115ce3",
+                    platform: "linux/amd64",
+                    size: 6.47,
+                    pushed: "2026-12-19T01:05:52.841767776Z"
+                ),
+                manifest(
+                    digest: "sha256:06dd448ff246b44ec6fe385933ece56126519a68063ab7df89296dd9f96fe24b",
+                    platform: "linux/arm64",
+                    size: 6.64,
+                    pushed: "2026-12-19T00:55:54.114829112Z"
+                ),
+            ]
+        )
+        let selectedManifest = object([
+            ("digest", add("sha256:1468dffcc16a507e166d2d826d1939084febc793a638d012b39411e7a12d1cbb")),
+            ("platform", add("linux/arm64")),
+            ("compressedSize", add(7.55)),
+            ("lastPushed", add("2026-12-19T01:05:53.000000000Z")),
+        ])
+        let indexData = object([
+            (
+                "repository",
+                object([
+                    (
+                        "overview",
+                        add("## About Nginx\n\nNginx (pronounced \"engine-x\") is an open source reverse proxy server.")
+                    ),
+                    ("tagDefinitionsCount", add(2)),
+                ])
+            ),
+            ("tagDefinitionSections", object([("mostRecent", array([sectionDef]))])),
+            ("selectedTagDefinition", fipsDef),
+            ("selectedTagDefinitionManifest", selectedManifest),
+        ])
+        let indexRoute = object([("data", indexData)])
+        let repoRouteKey = add("routes/_layout.hardened-images.catalog.$namespace.$name")
+        let indexRouteKey = add("routes/_layout.hardened-images.catalog.$namespace.$name._index")
+        items[0] = [
+            "_\(repoRouteKey)": repoRoute,
+            "_\(indexRouteKey)": indexRoute,
+        ]
+        return try! JSONSerialization.data(withJSONObject: items)
+    }
+
+    func testHardenedRepositoryNameDetection() {
+        XCTAssertEqual(DockerHubCatalog.hardenedRepositoryName(for: "dhi/nginx"), "nginx")
+        XCTAssertEqual(DockerHubCatalog.hardenedRepositoryName(for: "DHI/Cilium:1.19"), "cilium")
+        XCTAssertEqual(DockerHubCatalog.hardenedRepositoryName(for: "dhi.io/nginx:1.30-alpine"), "nginx")
+        XCTAssertEqual(
+            DockerHubCatalog.hardenedRepositoryName(
+                for: "docker.io/dhi/nginx@sha256:06dd448ff246b44ec6fe385933ece56126519a68063ab7df89296dd9f96fe24b"
+            ),
+            "nginx"
+        )
+        XCTAssertNil(DockerHubCatalog.hardenedRepositoryName(for: "nginx"))
+        XCTAssertNil(DockerHubCatalog.hardenedRepositoryName(for: "linuxserver/nginx"))
+        XCTAssertNil(DockerHubCatalog.hardenedRepositoryName(for: "dhi/nginx/extra"))
+        XCTAssertNil(DockerHubCatalog.hardenedRepositoryName(for: ""))
+        XCTAssertEqual(
+            DockerHubCatalog.hardenedCatalogURL(name: "nginx"),
+            "https://hub.docker.com/hardened-images/catalog/dhi/nginx.data"
+        )
+        XCTAssertEqual(
+            DockerHubCatalog.hardenedCatalogURL(name: "nginx", tagDefinitionID: "nginx/alpine-3.24/stable"),
+            "https://hub.docker.com/hardened-images/catalog/dhi/nginx.data?tagDefinitionId=nginx%2Falpine-3.24%2Fstable"
+        )
+    }
+
+    func testParseHardenedImageInfoParsesDescriptionTagsAndArmDigest() throws {
+        let data = makeHardenedImageFixture()
+        let info = try DockerHubCatalog.parseHardenedImageInfoResponse(
+            reference: "dhi/nginx:1.30-alpine",
+            data: data
+        )
+        XCTAssertTrue(info.fullDescription.contains("## About Nginx"))
+        XCTAssertTrue(info.description.contains("is an HTTP web server"))
+        XCTAssertEqual(
+            info.tags.map(\.name),
+            ["1.30-alpine", "1.30-alpine3.24", "1.30.9-alpine", "1.30.9-alpine3.24", "1.30-alpine-fips"]
+        )
+        XCTAssertEqual(info.tagCount, 5)
+        let stable = try XCTUnwrap(info.tags.first { $0.name == "1.30-alpine" })
+        XCTAssertEqual(
+            stable.digest,
+            "sha256:06dd448ff246b44ec6fe385933ece56126519a68063ab7df89296dd9f96fe24b",
+            "для arm64 должен выбираться manifest linux/arm64, а не amd64"
+        )
+        XCTAssertEqual(stable.sizeBytes, 6_640_000)
+        XCTAssertEqual(
+            stable.lastUpdated,
+            DockerHubCatalog.parseISODate("2026-12-19T00:55:54.114829112Z")
+        )
+        XCTAssertEqual(
+            try DockerHubCatalog.hardenedTagDefinitionID(for: "1.30-alpine-fips", data: data),
+            "nginx/alpine-3.24/stable-fips"
+        )
+        XCTAssertNil(
+            try DockerHubCatalog.hardenedTagDefinitionID(for: "latest", data: data)
+        )
+    }
+
+    func testImageInfoLoadsDhiPageAndDetailWithoutDockerHubV2() async throws {
+        let fixture = makeHardenedImageFixture()
+        let http = FakeHTTP()
+        http.responder = { url in
+            if url.contains("/hardened-images/catalog/dhi/nginx.data") { return fixture }
+            return nil
+        }
+        let catalog = DockerHubCatalogClient(
+            cacheURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("stead-dhi-test-\(UUID().uuidString)")
+                .appendingPathComponent("catalog.json"),
+            http: http,
+            tagTimeout: 1,
+            retryDelay: 0
+        )
+        let result = await catalog.imageInfo(reference: "dhi/nginx:1.30-alpine")
+        XCTAssertNil(result.error)
+        XCTAssertNotNil(result.info)
+        XCTAssertEqual(result.info?.description.contains("HTTP web server"), true)
+        XCTAssertTrue(result.info?.tags.contains { $0.name == "1.30-alpine-fips" } ?? false)
+        XCTAssertEqual(
+            result.info?.digest,
+            "sha256:06dd448ff246b44ec6fe385933ece56126519a68063ab7df89296dd9f96fe24b"
+        )
+        XCTAssertEqual(result.info?.sizeBytes, 6_640_000)
+        XCTAssertFalse(result.info?.tags.isEmpty ?? true)
+        XCTAssertTrue(http.calls.allSatisfy { $0.contains("/hardened-images/catalog/dhi/nginx.data") })
+        XCTAssertTrue(
+            http.calls.contains {
+                $0.contains("tagDefinitionId=nginx%2Falpine-3.24%2Fstable")
+            },
+            "для выбранного тега должен запрашиваться его tagDefinitionId"
+        )
+        XCTAssertFalse(http.calls.contains { $0.contains("/v2/repositories/") })
+    }
+
+    func testImageInfoDhiMissingRequestedTagStillReturnsTags() async throws {
+        // Карточка изначально просит `dhi/nginx:latest`, хотя такого тега у DHI
+        // нет: описание и список тегов всё равно должны прийти без ошибки.
+        let fixture = makeHardenedImageFixture()
+        let http = FakeHTTP()
+        http.responder = { url in
+            if url.contains("/hardened-images/catalog/dhi/nginx.data") { return fixture }
+            return nil
+        }
+        let catalog = DockerHubCatalogClient(
+            cacheURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("stead-dhi-latest-\(UUID().uuidString)")
+                .appendingPathComponent("catalog.json"),
+            http: http,
+            tagTimeout: 1,
+            retryDelay: 0
+        )
+        let result = await catalog.imageInfo(reference: "dhi/nginx:latest")
+        XCTAssertNil(result.error)
+        XCTAssertEqual(result.info?.tags.isEmpty, false)
+        XCTAssertTrue(result.info?.tags.contains { $0.name == "1.30-alpine" } ?? false)
+        XCTAssertFalse(http.calls.contains { $0.contains("tagDefinitionId=") })
+    }
+
+    func testImageInfoDhiNetworkErrorDoesNotClaimDockerHubOnly() async {
+        let http = FakeHTTP()
+        http.fail = true
+        let catalog = DockerHubCatalogClient(
+            cacheURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("stead-dhi-fail-\(UUID().uuidString)")
+                .appendingPathComponent("catalog.json"),
+            http: http,
+            tagTimeout: 1,
+            retryDelay: 0
+        )
+        let result = await catalog.imageInfo(reference: "dhi/nginx:1.30-alpine")
+        XCTAssertNil(result.info)
+        XCTAssertNotNil(result.error)
+        XCTAssertFalse(result.error?.contains("только для образов Docker Hub") ?? true)
+        XCTAssertTrue(result.offline)
+    }
+
+    func testImageInfoDhiParsesEmptyPageAsError() async throws {
+        let http = FakeHTTP(payload: Data("{}".utf8))
+        let catalog = DockerHubCatalogClient(
+            cacheURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("stead-dhi-empty-\(UUID().uuidString)")
+                .appendingPathComponent("catalog.json"),
+            http: http,
+            tagTimeout: 1,
+            retryDelay: 0
+        )
+        let result = await catalog.imageInfo(reference: "dhi/nginx:1.30-alpine")
+        XCTAssertNil(result.info)
+        XCTAssertNotNil(result.error)
+    }
 }
 
 final class GroupCatalogMergeTests: XCTestCase {
