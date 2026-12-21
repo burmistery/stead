@@ -24,6 +24,7 @@ struct EngineSettingsScreen: View {
     @State private var logBusy = false
     @State private var showClearLogsConfirm = false
     @State private var showExtend = false
+    @State private var launchMode: EngineLaunchMode = .onApp
 
     private let dayChoices = [1, 3, 7, 14, 30, 90]
     private let sizeChoices = [0, 100, 200, 500, 1024]
@@ -74,6 +75,7 @@ struct EngineSettingsScreen: View {
                         .padding(.horizontal, 4)
                 }
 
+                engineLaunchSection
                 resourcesSection
                 logsSection
                 systemSection
@@ -98,6 +100,7 @@ struct EngineSettingsScreen: View {
         .onAppear {
             controller.refreshDataDiskSize()
             refreshSnapshotText()
+            launchMode = EngineLaunchMode.current
         }
         .task {
             controller.refreshDataDiskSize()
@@ -129,6 +132,41 @@ struct EngineSettingsScreen: View {
         await controller.loadSystemInfo()
         await controller.loadDiskUsage()
         await loadLogs()
+    }
+
+    // MARK: Запуск ядра
+
+    private var engineLaunchSection: some View {
+        Group {
+            PlainSectionLabel(text: "Запуск")
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Text("Запуск ядра")
+                        .font(SteadFont.body)
+                        .foregroundStyle(SteadColors.label)
+                    Spacer(minLength: 8)
+                    Picker("Запуск ядра", selection: Binding(
+                        get: { launchMode },
+                        set: { newValue in
+                            launchMode = newValue
+                            EngineLaunchMode.set(newValue)
+                            if newValue == .withApp,
+                               controller.status.phase == .idle,
+                               !controller.operationBusy {
+                                controller.toggleVM()
+                            }
+                        }
+                    )) {
+                        Text(loc("Вместе со Stead")).tag(EngineLaunchMode.withApp)
+                        Text(loc("При запуске приложений")).tag(EngineLaunchMode.onApp)
+                    }
+                    .pickerStyle(.menu)
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+            }
+            .steadCard()
+        }
     }
 
     // MARK: Ресурсы и занятое место

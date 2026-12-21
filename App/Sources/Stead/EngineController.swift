@@ -1668,7 +1668,10 @@ final class EngineController: ObservableObject {
         _ operation: @escaping @Sendable (LocalLogStore) throws -> T
     ) async throws -> T {
         guard localVolumeDiskAvailable else {
-            throw LocalLogError.unavailable("Журналы доступны после выключения ядра")
+            // Пока ядро запускается/работает, data.img занят ВМ: это не ошибка
+            // для пользователя — экран журналов просто покажет «Читаю журналы…»
+            // без сообщения «Журналы доступны после выключения ядра».
+            throw LocalLogError.unavailable("")
         }
         let disk = paths.dataDisk
         return try await Task.detached(priority: .userInitiated) {
@@ -3307,6 +3310,11 @@ final class EngineController: ObservableObject {
     /// новый запуск контейнера. Вызывается из монитора и после синхронизации.
     private func stopEngineWhenIdleIfNeeded() {
         guard let reason = deferredEngineStopReason else { return }
+        if EngineLaunchMode.current == .withApp {
+            deferredEngineStopReason = nil
+            log.debug("engine", "отложенное выключение ядра отменено: настройка «Вместе со Stead»")
+            return
+        }
         guard !busy, !operationBusy, !dockerSyncing else { return }
         if !pendingStarts.isEmpty || !startingContainerIDs.isEmpty {
             deferredEngineStopReason = nil
@@ -3612,7 +3620,9 @@ final class EngineController: ObservableObject {
             sawRunningContainerSinceVMStart = true
         case .lastRunningStopped:
             sawRunningContainerSinceVMStart = false
-            if status.isReady, handle.current != nil {
+            if EngineLaunchMode.current == .withApp {
+                log.debug("engine", "остановлен последний контейнер — ядро остаётся запущенным (настройка «Вместе со Stead»)")
+            } else if status.isReady, handle.current != nil {
                 let decision = ContainerEngineStopFlow.afterStop(
                     anyRunning: false,
                     busy: busy,

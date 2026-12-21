@@ -42,6 +42,10 @@
 "Всем в локальной сети" = "Everyone on local network";
 "Вставить текст рецепта" = "Paste recipe text";
 "Вставьте команду запуска — поля формы заполнятся из неё." = "Paste a run command — the form fields will be filled from it.";
+"Запуск" = "Startup";
+"Запуск ядра" = "Engine startup";
+"Вместе со Stead" = "With Stead";
+"При запуске приложений" = "When apps start";
 "Вход будет удалён. Образы останутся на iPhone." = "The sign-in will be removed. Images will stay on iPhone.";
 "Для Docker Hub укажите логин и токен" = "Enter login and token for Docker Hub";
 "Показать пароль" = "Show password";
