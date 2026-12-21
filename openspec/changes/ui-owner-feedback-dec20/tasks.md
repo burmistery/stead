@@ -211,7 +211,7 @@
 - [x] Свайп влево по строке удаления блокирует свайп страницы вкладок (`pageSwipeBlockMarker` + `PageSwipeDragLock` в `SwipeDeleteRow`)
 - [x] Карточка ядра: кнопка «Журнал» убрана (журнал — только в разделе «Журналы» ниже), рядом с «Остановить»/«Включить ядро» одинаково только действие питания
 - [x] Форма реестра: маска сохранённого токена + подпись, пустое поле сохраняет прежний токен; вход из ошибки закрытого образа ведёт в форму реестра
-- [ ] ghcr.io: исправить проверку входа (placeholder scope в `RegistryCredentialVerifier`, `.packages/OCIKit`) — задача `dev`, после его коммита проверить и закрыть
+- [x] ghcr.io: исправить проверку входа (placeholder scope в `RegistryCredentialVerifier`, `.packages/OCIKit`) — сделано (dev `4a649e8`), проверено `make test-packages PACKAGES="OCIKit"` (83/83) и `FORCE=1 make build`
 - [x] dev: ускорить добавление/удаление приложений из групп при запущенном ядре (быстрый путь network connect/disconnect без пересоздания контейнера; сделано `762dd21`)
 - [x] dev: все автоматические тома в формате `image-XXXXXXXX`, миграция существующих `filebrowser` / `filebrowser-edfdc939` без потери данных (`guest/agent/imagevolumes.go`; сделано `762dd21`)
 - [x] `designer`: в `docs/design/stead-ui.html` секция «Запуск» с выпадающим списком `#engineStartModeSelect` в `s-enginesettings`; в `ui-concept.md` поведение режимов и заметка о `image-XXXXXXXX` (`2703d19`)
