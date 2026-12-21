@@ -19,7 +19,6 @@ enum RunOption: String, CaseIterable, Identifiable {
     case logDriver
     case logRotation
     case volumes
-    case ports
     case entrypoint
     case hostname
     case workingDir
@@ -55,7 +54,6 @@ enum RunOption: String, CaseIterable, Identifiable {
         case .logDriver: return "Драйвер журнала"
         case .logRotation: return "Ротация журнала"
         case .volumes: return "Том"
-        case .ports: return "Ещё порт"
         case .entrypoint: return "Точка входа (entrypoint)"
         case .hostname: return "Имя хоста"
         case .workingDir: return "Рабочий каталог"
@@ -90,7 +88,6 @@ enum RunOption: String, CaseIterable, Identifiable {
         case .shm: return "shm"
         case .logDriver, .logRotation: return "logging"
         case .volumes: return "mounts"
-        case .ports: return "extraports"
         case .entrypoint: return "entrypoint"
         case .hostname: return "hostname"
         case .workingDir: return "workdir"
@@ -111,7 +108,7 @@ enum RunOption: String, CaseIterable, Identifiable {
 
     var isRepeatable: Bool {
         switch self {
-        case .labels, .volumes, .ports, .extraHosts, .dns, .dnsSearch, .dnsOptions,
+        case .labels, .volumes, .extraHosts, .dns, .dnsSearch, .dnsOptions,
              .capAdd, .capDrop, .devices, .ulimits, .expose:
             return true
         default:

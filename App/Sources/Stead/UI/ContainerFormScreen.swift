@@ -21,6 +21,9 @@ struct ContainerFormScreen: View {
     @State private var humanName = ""
     @State private var hostPort = ""
     @State private var containerPort = ""
+    /// Дополнительные порты (кнопка «+» рядом с основным портом):
+    /// показываются такими же полями «порт → цель» ниже и удаляются свайпом.
+    @State private var extraPorts: [ExtraPortEntry] = []
     @State private var environment = ""
     @State private var command = ""
     @State private var isApplyingDockerRun = false
@@ -30,6 +33,7 @@ struct ContainerFormScreen: View {
     @State private var advItems: [AdvItem] = []
     @State private var loadedDockerMountID: String?
     @State private var showAdvanced = false
+    @State private var showParameterPicker = false
     @State private var showRunPaste = false
     @State private var runPasteText = ""
     @State private var runPasteError: String?
@@ -209,6 +213,13 @@ struct ContainerFormScreen: View {
         .sheet(isPresented: $showRunPaste) {
             pasteRunSheet
         }
+        .sheet(isPresented: $showParameterPicker) {
+            ParameterPickerSheet(options: availableOptions) { option in
+                addOption(option)
+                showParameterPicker = false
+            }
+            .equatable()
+        }
         .confirmationDialog("Удалить приложение?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
                 let row = editRow
@@ -288,6 +299,29 @@ struct ContainerFormScreen: View {
                         TextField("цель", text: $containerPort)
                             .keyboardType(.numberPad)
                             .steadField()
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                extraPorts.append(ExtraPortEntry())
+                            }
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(SteadColors.blue)
+                                .frame(width: 32, height: 32)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Добавить порт")
+                    }
+                }
+                ForEach(extraPorts) { entry in
+                    ListDivider()
+                    SwipeDeleteRow {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            extraPorts.removeAll { $0.id == entry.id }
+                        }
+                    } content: {
+                        extraPortRow(extraPortBinding(for: entry))
                     }
                 }
                 ListDivider()
@@ -383,6 +417,7 @@ struct ContainerFormScreen: View {
                     .frame(minHeight: 46)
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: SteadMetrics.cardRadius, style: .continuous))
             .steadCard()
 
             HStack(spacing: 5) {
@@ -489,7 +524,7 @@ struct ContainerFormScreen: View {
 
     private var availableOptions: [RunOption] {
         RunOption.allCases.filter { option in
-            // Тома вынесены в обычную секцию «Данные».
+            // Тома вынесены в секцию «Данные», порты — к основному порту.
             guard option != .volumes else { return false }
             return option.isRepeatable || !advItems.contains(where: { $0.option == option })
         }
@@ -521,10 +556,22 @@ struct ContainerFormScreen: View {
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(SteadColors.label)
                     Spacer(minLength: 8)
-                    AdvancedParameterMenu(options: availableOptions) { option in
-                        addOption(option)
+                    Button {
+                        showParameterPicker = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(availableOptions.isEmpty ? loc("Все добавлены") : loc("Добавить параметр"))
+                                .font(.system(size: 14.5, weight: .medium))
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundStyle(availableOptions.isEmpty ? SteadColors.label3 : SteadColors.blue)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(SteadColors.bg3, in: Capsule())
                     }
-                    .equatable()
+                    .buttonStyle(.plain)
+                    .disabled(availableOptions.isEmpty)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
@@ -543,6 +590,49 @@ struct ContainerFormScreen: View {
             .buttonStyle(SecondaryButtonStyle())
             .padding(.top, 10)
         }
+    }
+
+    /// Строка дополнительного порта: та же пара полей «порт → цель», что и у
+    /// основного порта (без подписи — она уже есть у основного).
+    private func extraPortRow(_ item: Binding<ExtraPortEntry>) -> some View {
+        HStack(spacing: 8) {
+            TextField("порт", text: item.host)
+                .keyboardType(.numberPad)
+                .steadField()
+            Image(systemName: "arrow.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(SteadColors.label3)
+            TextField("цель", text: item.container)
+                .keyboardType(.numbersAndPunctuation)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .steadField()
+            // Держим ширину полей как у основного порта (там справа «+»).
+            Color.clear.frame(width: 32, height: 32)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(SteadColors.card)
+    }
+
+    private func extraPortBinding(for entry: ExtraPortEntry) -> Binding<ExtraPortEntry> {
+        Binding(
+            get: { extraPorts.first(where: { $0.id == entry.id }) ?? entry },
+            set: { newValue in
+                if let index = extraPorts.firstIndex(where: { $0.id == entry.id }) {
+                    extraPorts[index] = newValue
+                }
+            }
+        )
+    }
+
+    /// Разобрать строку дополнительного порта: «цель» может быть «80» или
+    /// «53/udp» (протокол сохраняется, если пришёл из команды запуска).
+    private func appendExtraPort(host: String, target: String) {
+        var entry = ExtraPortEntry()
+        entry.host = host
+        entry.container = target
+        extraPorts.append(entry)
     }
 
     @ViewBuilder
@@ -614,11 +704,6 @@ struct ContainerFormScreen: View {
                     .steadField()
             case .volumes:
                 TextField("том:/путь[:ro]", text: item.value)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .steadField()
-            case .ports:
-                TextField("8081:80 или 5353:53/udp", text: item.value)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .steadField()
@@ -879,12 +964,11 @@ struct ContainerFormScreen: View {
                 continue
             }
             let suffix = port.proto == "tcp" || port.proto.isEmpty ? "" : "/\(port.proto)"
-            let value = port.host.isEmpty
-                ? "\(port.container)\(suffix)"
-                : "\(port.host):\(port.container)\(suffix)"
-            addOption(.ports, initial: value)
+            appendExtraPort(host: port.host, target: "\(port.container)\(suffix)")
         }
-        showAdvanced = true
+        if !advItems.isEmpty {
+            showAdvanced = true
+        }
     }
 
     @ViewBuilder
@@ -1054,9 +1138,15 @@ struct ContainerFormScreen: View {
                 self.containerPort = "\(mapping.containerPort)"
                 self.hostPort = mapping.hostPort.map(String.init) ?? ""
                 let primaryIndex = draft.ports.firstIndex(of: mapping) ?? 0
+                var extras: [ExtraPortEntry] = []
                 for (index, port) in draft.ports.enumerated() where index != primaryIndex {
-                    items.append(AdvItem(option: .ports, value: Self.formatPort(port)))
+                    var entry = ExtraPortEntry()
+                    entry.host = port.hostPort.map(String.init) ?? ""
+                    let suffix = port.protocol == "tcp" || port.protocol.isEmpty ? "" : "/\(port.protocol)"
+                    entry.container = "\(port.containerPort)\(suffix)"
+                    extras.append(entry)
                 }
+                self.extraPorts = extras
             }
             if let swap = draft.memorySwapMB {
                 items.append(AdvItem(option: .memorySwap, value: String(swap)))
@@ -1256,6 +1346,36 @@ struct ContainerFormScreen: View {
             item.value.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
+        // Дополнительные порты из строк под основным портом.
+        for entry in extraPorts {
+            let hostText = entry.host.trimmingCharacters(in: .whitespacesAndNewlines)
+            var target = entry.container.trimmingCharacters(in: .whitespacesAndNewlines)
+            if hostText.isEmpty && target.isEmpty { continue }
+            var proto = "tcp"
+            if let slash = target.lastIndex(of: "/") {
+                let value = target[target.index(after: slash)...].lowercased()
+                guard value == "tcp" || value == "udp" else {
+                    localError = "протокол порта — tcp или udp"
+                    return nil
+                }
+                proto = value
+                target = String(target[..<slash]).trimmingCharacters(in: .whitespaces)
+            }
+            guard let container = Int(target), container >= 1, container <= 65535 else {
+                localError = "порт приложения — от 1 до 65535"
+                return nil
+            }
+            var host: Int?
+            if !hostText.isEmpty {
+                guard let value = Int(hostText), value >= 1, value <= 65535 else {
+                    localError = "порт устройства должен быть от 1 до 65535"
+                    return nil
+                }
+                host = value
+            }
+            ports.append(PortMapping(hostPort: host, containerPort: container, protocol: proto))
+        }
+
         for item in advItems {
             switch item.option {
             case .restart:
@@ -1376,39 +1496,6 @@ struct ContainerFormScreen: View {
                     return nil
                 }
                 mounts.append(ContainerMount(volumeName: volume, containerPath: path, readOnly: readOnly))
-            case .ports:
-                let raw = item.value.trimmingCharacters(in: .whitespacesAndNewlines)
-                if raw.isEmpty { continue }
-                var line = raw
-                var proto = "tcp"
-                if let slash = line.lastIndex(of: "/") {
-                    let value = line[line.index(after: slash)...].lowercased()
-                    guard value == "tcp" || value == "udp" else {
-                        localError = "протокол порта — tcp или udp"
-                        return nil
-                    }
-                    proto = value
-                    line = String(line[..<slash])
-                }
-                let parts = line.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-                var host: Int?
-                var container: Int?
-                if parts.count == 1 {
-                    container = Int(parts[0].trimmingCharacters(in: .whitespaces))
-                } else if parts.count == 2 {
-                    let hostText = parts[0].trimmingCharacters(in: .whitespaces)
-                    host = hostText.isEmpty ? nil : Int(hostText)
-                    container = Int(parts[1].trimmingCharacters(in: .whitespaces))
-                }
-                guard let container, container >= 1, container <= 65535 else {
-                    localError = "порт указывается как 8081:80 или 80[/udp]"
-                    return nil
-                }
-                if let host, host < 1 || host > 65535 {
-                    localError = "порт устройства должен быть от 1 до 65535"
-                    return nil
-                }
-                ports.append(PortMapping(hostPort: host, containerPort: container, protocol: proto))
             case .entrypoint:
                 entrypoint = item.value.trimmingCharacters(in: .whitespacesAndNewlines)
             case .hostname:
@@ -2037,41 +2124,57 @@ struct HelpBadge: View {
     }
 }
 
-/// Меню «Добавить параметр» в расширенных настройках. Вынесено в отдельное
-/// `Equatable`-представление: `EngineController` публикует обновления списка
-/// Docker, и без изоляции тело `Menu` пересобиралось бы на каждом таком
-/// обновлении — открытый список параметров сбрасывал прокрутку наверх.
-private struct AdvancedParameterMenu: View, Equatable {
-    let options: [RunOption]
-    let onAdd: (RunOption) -> Void
+/// Строка дополнительного порта в форме приложения: та же пара «порт → цель»,
+/// что и у основного порта.
+private struct ExtraPortEntry: Identifiable, Equatable {
+    let id = UUID()
+    var host = ""
+    var container = ""
+}
 
-    nonisolated static func == (lhs: AdvancedParameterMenu, rhs: AdvancedParameterMenu) -> Bool {
+/// Выбор параметра расширенных настроек. Нативный `List` в листе вместо
+/// `Menu`: список параметров длинный, а форма перерисовывается при каждом
+/// обновлении движка (опрос Docker, прогресс) — нативное меню при этом
+/// сбрасывало прокрутку наверх. Лист изолирован (`Equatable`) и не зависит от
+/// `EngineController`, поэтому прокрутка сохраняется.
+private struct ParameterPickerSheet: View, Equatable {
+    let options: [RunOption]
+    let onPick: (RunOption) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    nonisolated static func == (lhs: ParameterPickerSheet, rhs: ParameterPickerSheet) -> Bool {
         lhs.options == rhs.options
     }
 
     var body: some View {
-        Menu {
-            if options.isEmpty {
-                Text("Все параметры добавлены")
-            } else {
+        NavigationStack {
+            List {
                 ForEach(options) { option in
-                    Button(loc(option.title)) {
-                        onAdd(option)
+                    Button {
+                        onPick(option)
+                    } label: {
+                        Text(loc(option.title))
+                            .font(SteadFont.body)
+                            .foregroundStyle(SteadColors.label)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             }
-        } label: {
-            HStack(spacing: 6) {
-                Text(options.isEmpty ? loc("Все добавлены") : loc("Добавить параметр"))
-                    .font(.system(size: 14.5, weight: .medium))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(SteadColors.bg)
+            .navigationTitle(loc("Параметр"))
+            .navigationBarTitleDisplayMode(.inline)
+            .steadSolidNavBar()
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(loc("Закрыть")) { dismiss() }
+                }
             }
-            .foregroundStyle(options.isEmpty ? SteadColors.label3 : SteadColors.blue)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(SteadColors.bg3, in: Capsule())
         }
-        .disabled(options.isEmpty)
+        .presentationDetents([.medium, .large])
     }
 }
