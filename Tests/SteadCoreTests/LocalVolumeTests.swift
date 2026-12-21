@@ -188,4 +188,29 @@ final class LocalVolumeTests: XCTestCase {
             Data("ok".utf8)
         )
     }
+    func testRenameVolumePreservesFilesAndLabels() throws {
+        let disk = try makeDataImage()
+        let store = LocalVolumeStore(disk: disk)
+        let old = ImageVolumeNames.legacyBaseName(imageReference: "filebrowser/filebrowser")
+        XCTAssertEqual(old, "filebrowser")
+        _ = try store.createVolume(
+            name: old,
+            labels: VolumeNames.labels(addingDisplayName: "Файлы", to: ["tier": "data"])
+        )
+        _ = try store.writeFile(volume: old, path: "/db.sqlite", data: Data("files".utf8))
+
+        let new = ImageVolumeNames.autoName(imageReference: "filebrowser/filebrowser", target: "/database")
+        XCTAssertTrue(new.hasPrefix("image-"))
+        XCTAssertEqual(new.count, 14)
+        XCTAssertTrue(try store.renameVolume(from: old, to: new))
+        // Повторный вызов идемпотентен.
+        XCTAssertFalse(try store.renameVolume(from: old, to: new))
+
+        let listed = try store.listVolumes()
+        XCTAssertEqual(listed.map(\.name), [new])
+        XCTAssertEqual(listed[0].labels["stead.name"], "Файлы")
+        XCTAssertEqual(listed[0].labels["tier"], "data")
+        XCTAssertEqual(try store.readFile(volume: new, path: "/db.sqlite"), Data("files".utf8))
+    }
+
 }

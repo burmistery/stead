@@ -345,3 +345,106 @@ func TestGroupHostsExposeAPIOnlyForGroups(t *testing.T) {
 		t.Errorf("в hosts контейнера без группы попал API движка:\n%s", hosts)
 	}
 }
+
+func TestAdminConnectRunningContainerSwitchesNetworkLive(t *testing.T) {
+	a := testNetworkAgent(t)
+	a.netMode = "bridge"
+	a.bridgeUp = true
+	backend := &NetworkSpec{ID: "net-back", Name: "backend", Driver: "bridge",
+		Subnet: "172.21.1.0/24", Gateway: "172.21.1.1", Bridge: "stg1"}
+	other := &NetworkSpec{ID: "net-other", Name: "other", Driver: "bridge",
+		Subnet: "172.21.2.0/24", Gateway: "172.21.2.1", Bridge: "stg2"}
+	a.networks[backend.Name] = backend
+	a.networks[other.Name] = other
+	a.networkOrder = append(a.networkOrder, backend.Name, other.Name)
+	mc := &managedContainer{
+		ID: "c-running-0001", Name: "web", State: "running",
+		NetMode: "backend", IP: "172.21.1.2", NetNS: "st-crun0001", Veth: "tvcrun0001",
+	}
+	a.containers[mc.ID] = mc
+	a.networkIPs["backend"] = map[string]string{mc.ID: mc.IP}
+
+	savedRun, savedPrepare := runCmd, prepareSwitchBridge
+	var commands [][]string
+	runCmd = func(name string, args ...string) (string, error) {
+		commands = append(commands, append([]string{name}, args...))
+		return "", nil
+	}
+	prepareSwitchBridge = func(*Agent, *NetworkSpec) error { return nil }
+	t.Cleanup(func() { runCmd, prepareSwitchBridge = savedRun, savedPrepare })
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/networks/other/connect",
+		strings.NewReader(`{"Container":"web"}`))
+	a.handleNetworkAction(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("перевод запущенного контейнера: код %d: %s", rec.Code, rec.Body.String())
+	}
+	if mc.State != "running" {
+		t.Fatalf("состояние контейнера изменилось: %q", mc.State)
+	}
+	if mc.NetMode != "other" {
+		t.Fatalf("сеть контейнера = %q, ждали other", mc.NetMode)
+	}
+	if mc.IP != "172.21.2.2" {
+		t.Fatalf("новый адрес = %q, ждали 172.21.2.2", mc.IP)
+	}
+	if _, ok := a.networkIPs["backend"][mc.ID]; ok {
+		t.Fatalf("старый адрес остался в сети backend: %v", a.networkIPs["backend"])
+	}
+	if a.networkIPs["other"][mc.ID] != "172.21.2.2" {
+		t.Fatalf("новый адрес не записан в сеть other: %v", a.networkIPs["other"])
+	}
+	sawRouteReplace := false
+	for _, cmd := range commands {
+		joined := strings.Join(cmd, " ")
+		if strings.Contains(joined, "netns") && strings.Contains(joined, "st-crun0001") &&
+			strings.Contains(joined, "addr add 172.21.2.2/24 dev eth0") {
+			sawRouteReplace = true
+		}
+		if strings.Contains(joined, "st-crun0001") && strings.Contains(joined, "replace default via 172.21.2.1") {
+			sawRouteReplace = true
+		}
+	}
+	if !sawRouteReplace {
+		t.Fatalf("не переключили адрес/маршрут в netns контейнера: %v", commands)
+	}
+}
+
+func TestAdminDisconnectRunningContainerReturnsToBridge(t *testing.T) {
+	a := testNetworkAgent(t)
+	a.netMode = "bridge"
+	a.bridgeUp = true
+	backend := &NetworkSpec{ID: "net-back", Name: "backend", Driver: "bridge",
+		Subnet: "172.21.1.0/24", Gateway: "172.21.1.1", Bridge: "stg1"}
+	a.networks[backend.Name] = backend
+	a.networkOrder = append(a.networkOrder, backend.Name)
+	mc := &managedContainer{
+		ID: "c-running-0002", Name: "web", State: "running",
+		NetMode: "backend", IP: "172.21.1.2", NetNS: "st-crun0002", Veth: "tvcrun0002",
+	}
+	a.containers[mc.ID] = mc
+	a.networkIPs["backend"] = map[string]string{mc.ID: mc.IP}
+
+	savedRun, savedPrepare := runCmd, prepareSwitchBridge
+	runCmd = func(string, ...string) (string, error) { return "", nil }
+	prepareSwitchBridge = func(*Agent, *NetworkSpec) error { return nil }
+	t.Cleanup(func() { runCmd, prepareSwitchBridge = savedRun, savedPrepare })
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/networks/backend/disconnect",
+		strings.NewReader(`{"Container":"web"}`))
+	a.handleNetworkAction(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("отключение запущенного контейнера: код %d: %s", rec.Code, rec.Body.String())
+	}
+	if mc.State != "running" || mc.NetMode != "bridge" {
+		t.Fatalf("после отключения: state=%q net=%q", mc.State, mc.NetMode)
+	}
+	if !strings.HasPrefix(mc.IP, "172.18.0.") {
+		t.Fatalf("адрес в bridge = %q", mc.IP)
+	}
+	if _, ok := a.networkIPs["backend"][mc.ID]; ok {
+		t.Fatalf("адрес остался в backend: %v", a.networkIPs["backend"])
+	}
+}

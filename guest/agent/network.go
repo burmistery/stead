@@ -1083,32 +1083,20 @@ func (a *Agent) handleConnectNetwork(w http.ResponseWriter, r *http.Request, spe
 		return
 	}
 	a.mu.Lock()
-	running := mc.State == "running"
 	previous := canonicalNetworkName(mc.NetMode)
 	a.mu.Unlock()
 	if previous == spec.Name {
 		dockerError(w, http.StatusConflict, fmt.Sprintf("контейнер %s уже в сети %s", mc.Name, spec.Name))
 		return
 	}
-	if previous != "bridge" && previous != "host" && previous != "none" {
-		dockerError(w, http.StatusBadRequest,
-			fmt.Sprintf("контейнер %s уже в сети %s: поддерживается одна сеть/группа на контейнер", mc.Name, previous))
+	// Приложение (host-канал) может перевести контейнер из любой сети в сеть
+	// другой группы на лету, не останавливая и не пересоздавая его: адрес
+	// меняется, процесс продолжает работать. Контейнеру группы это по-прежнему
+	// недоступно (scope разрешает только свою сеть, mcInGroup — свой контейнер).
+	if err := a.switchContainerNetwork(mc, spec); err != nil {
+		dockerError(w, http.StatusConflict, err.Error())
 		return
 	}
-	if running {
-		dockerError(w, http.StatusConflict, "остановите контейнер перед перемещением в другую сеть")
-		return
-	}
-	a.netMu.Lock()
-	a.removeContainerIPLocked(mc.ID, "")
-	mc.NetMode = spec.Name
-	a.mu.Lock()
-	mc.NetMode = spec.Name
-	a.mu.Unlock()
-	a.netMu.Unlock()
-	a.updateContainerNetworkLabels(mc)
-	a.refreshNetworkHosts(previous)
-	a.refreshNetworkHosts(spec.Name)
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -1142,24 +1130,176 @@ func (a *Agent) handleDisconnectNetwork(w http.ResponseWriter, r *http.Request, 
 		dockerError(w, http.StatusNotFound, fmt.Sprintf("контейнер %s не подключён к сети %s", mc.Name, spec.Name))
 		return
 	}
-	if running {
-		dockerError(w, http.StatusConflict, "остановите контейнер перед отключением от сети")
-		return
-	}
 	fallback := "bridge"
 	if a.netMode == "host" {
 		fallback = "host"
 	}
+	if fallback == "host" {
+		if running {
+			dockerError(w, http.StatusConflict, "остановите контейнер перед отключением от сети")
+			return
+		}
+		a.netMu.Lock()
+		a.removeContainerIPLocked(mc.ID, "")
+		a.mu.Lock()
+		mc.NetMode = fallback
+		mc.IP = ""
+		a.mu.Unlock()
+		a.netMu.Unlock()
+		a.updateContainerNetworkLabels(mc)
+		a.refreshNetworkHosts(spec.Name)
+		a.refreshNetworkHosts(fallback)
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	a.netMu.Lock()
-	a.removeContainerIPLocked(mc.ID, "")
+	a.ensureNetworkMapsLocked()
+	fallbackSpec := a.networks[fallback]
+	a.netMu.Unlock()
+	if fallbackSpec == nil {
+		dockerError(w, http.StatusInternalServerError, "сеть bridge недоступна")
+		return
+	}
+	if err := a.switchContainerNetwork(mc, fallbackSpec); err != nil {
+		dockerError(w, http.StatusConflict, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// switchContainerNetwork переводит контейнер в другую bridge-сеть. Для
+// остановленного контейнера достаточно обновить запись (сеть создастся при
+// старте), для запущенного — горячая замена veth в его netns: процесс не
+// останавливается и не пересоздаётся, меняются только интерфейс, адрес и
+// маршрут по умолчанию. При ошибке горячей замены старая сеть восстанавливается.
+func (a *Agent) switchContainerNetwork(mc *managedContainer, target *NetworkSpec) error {
+	if mc == nil || target == nil {
+		return errors.New("сеть не найдена")
+	}
+	if target.Driver != "bridge" {
+		return fmt.Errorf("сеть %q: драйвер %q не поддерживается", target.Name, target.Driver)
+	}
+	a.netMu.Lock()
+	a.ensureNetworkMapsLocked()
+	if spec := a.networks[target.Name]; spec != nil {
+		target = spec
+	}
+	if target.Subnet == "" || target.Gateway == "" {
+		a.netMu.Unlock()
+		return fmt.Errorf("у сети %q нет подсети", target.Name)
+	}
 	a.mu.Lock()
-	mc.NetMode = fallback
+	running := mc.State == "running"
+	oldMode := canonicalNetworkName(mc.NetMode)
+	oldIP := mc.IP
+	netns := mc.NetNS
+	veth := mc.Veth
+	a.mu.Unlock()
+	if oldMode == target.Name {
+		a.netMu.Unlock()
+		return nil
+	}
+	if !running {
+		a.removeContainerIPLocked(mc.ID, "")
+		a.mu.Lock()
+		mc.NetMode = target.Name
+		mc.IP = ""
+		a.mu.Unlock()
+		a.netMu.Unlock()
+		a.updateContainerNetworkLabels(mc)
+		a.refreshNetworkHosts(oldMode)
+		a.refreshNetworkHosts(target.Name)
+		return nil
+	}
+	if oldMode == "host" || oldMode == "none" {
+		a.netMu.Unlock()
+		return fmt.Errorf("контейнер %s в сети %s: смену сети на лету поддерживает только bridge", mc.Name, oldMode)
+	}
+	if err := prepareSwitchBridge(a, target); err != nil {
+		a.netMu.Unlock()
+		return err
+	}
+	if netns == "" {
+		netns = "st-" + mc.ID[:8]
+	}
+	if veth == "" {
+		veth = "tv" + mc.ID[:8]
+	}
+	oldSpec, _ := a.resolveNetworkLocked(oldMode)
+	newIP, err := a.allocateIPForNetworkLocked(target, mc.ID)
+	if err != nil {
+		a.netMu.Unlock()
+		return err
+	}
+	if err := a.attachRunningNetworkLocked(mc, target, newIP, veth, netns); err != nil {
+		if a.networkIPs[target.Name] != nil {
+			delete(a.networkIPs[target.Name], mc.ID)
+		}
+		if oldSpec != nil && oldSpec.Driver == "bridge" && oldIP != "" {
+			if a.networkIPs[oldSpec.Name] == nil {
+				a.networkIPs[oldSpec.Name] = make(map[string]string)
+			}
+			a.networkIPs[oldSpec.Name][mc.ID] = oldIP
+			if rollbackErr := a.attachRunningNetworkLocked(mc, oldSpec, oldIP, veth, netns); rollbackErr != nil {
+				log.Printf("сеть %s: откат после ошибки: %v", mc.Name, rollbackErr)
+			}
+		}
+		a.netMu.Unlock()
+		return err
+	}
+	if a.networkIPs[oldMode] != nil {
+		delete(a.networkIPs[oldMode], mc.ID)
+	}
+	a.mu.Lock()
+	mc.NetMode = target.Name
+	mc.IP = newIP
+	mc.Veth = veth
+	mc.NetNS = netns
 	a.mu.Unlock()
 	a.netMu.Unlock()
 	a.updateContainerNetworkLabels(mc)
-	a.refreshNetworkHosts(spec.Name)
-	a.refreshNetworkHosts(fallback)
-	w.WriteHeader(http.StatusOK)
+	a.refreshNetworkHosts(oldMode)
+	a.refreshNetworkHosts(target.Name)
+	// Прокси опубликованных портов ходит на IP контейнера: после смены сети
+	// перезапускаем слушатели, чтобы новые соединения шли на новый адрес.
+	a.closeProxies(mc.ID)
+	if err := a.startProxies(mc); err != nil {
+		log.Printf("контейнер %s: проброс портов после смены сети: %v", mc.Name, err)
+	}
+	return nil
+}
+
+// attachRunningNetworkLocked пересобирает veth в уже существующем netns
+// запущенного контейнера под другую сеть — без остановки процесса.
+func (a *Agent) attachRunningNetworkLocked(mc *managedContainer, target *NetworkSpec, ip, veth, netns string) error {
+	peer := "tc" + mc.ID[:8]
+	prefix := prefixLenForSubnet(target.Subnet)
+	// Убираем старый интерфейс контейнера (вместе с его парным veth на хосте).
+	_, _ = runCmd("/sbin/ip", "-n", netns, "link", "del", "eth0")
+	_, _ = runCmd("/sbin/ip", "link", "del", veth)
+	steps := [][]string{
+		{"/sbin/ip", "link", "add", veth, "type", "veth", "peer", "name", peer},
+		{"/sbin/ip", "link", "set", peer, "netns", netns},
+		{"/sbin/ip", "link", "set", veth, "master", target.Bridge},
+	}
+	if networkMembersIsolated(target.Name) {
+		steps = append(steps, []string{"/sbin/ip", "link", "set", veth, "type", "bridge_slave", "isolated", "on"})
+	}
+	steps = append(steps,
+		[]string{"/sbin/ip", "link", "set", veth, "up"},
+		[]string{"/sbin/ip", "-n", netns, "link", "set", peer, "name", "eth0"},
+		[]string{"/sbin/ip", "-n", netns, "addr", "add", ip + "/" + prefix, "dev", "eth0"},
+		[]string{"/sbin/ip", "-n", netns, "link", "set", "eth0", "up"},
+		[]string{"/sbin/ip", "-n", netns, "route", "replace", "default", "via", target.Gateway},
+	)
+	for _, step := range steps {
+		if _, err := runCmd(step[0], step[1:]...); err != nil {
+			_, _ = runCmd("/sbin/ip", "link", "del", veth)
+			_, _ = runCmd("/sbin/ip", "-n", netns, "link", "del", "eth0")
+			return fmt.Errorf("сеть контейнера %s: %w", mc.Name, err)
+		}
+	}
+	return nil
 }
 
 func minInt(a, b int) int {

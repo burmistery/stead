@@ -129,6 +129,78 @@ public final class LocalVolumeStore: @unchecked Sendable {
         )
     }
 
+    /// Переименовать том на `data.img` (каталог и метаданные), сохранив все
+    /// файлы и метки. Нужно для переноса старых автоматических томов образов
+    /// (`filebrowser`, `filebrowser-<8hex>`) в формат `image-XXXXXXXX`.
+    /// Новый том уже существует или старого нет — `false`, без ошибки, если
+    /// переносить нечего (идемпотентно при повторном запуске).
+    @discardableResult
+    public func renameVolume(from oldName: String, to newName: String) throws -> Bool {
+        guard Self.validVolumeName(oldName) else { throw LocalVolumeError.invalidName(oldName) }
+        guard Self.validVolumeName(newName) else { throw LocalVolumeError.invalidName(newName) }
+        let volume = try open()
+        defer { try? volume.unmount() }
+        return try renameVolume(volume: volume, from: oldName, to: newName, missingIsError: true)
+    }
+
+    /// Перенести сразу несколько старых автоматических томов, открыв `data.img`
+    /// один раз. Возвращает список реально переименованных томов; отсутствие
+    /// старого или наличие нового тома — не ошибка.
+    @discardableResult
+    public func migrateLegacyVolumes(_ pairs: [(from: String, to: String)]) throws -> [String] {
+        guard !pairs.isEmpty else { return [] }
+        let volume = try open()
+        defer { try? volume.unmount() }
+        var moved: [String] = []
+        for pair in pairs where pair.from != pair.to {
+            guard Self.validVolumeName(pair.from), Self.validVolumeName(pair.to) else { continue }
+            do {
+                if try renameVolume(volume: volume, from: pair.from, to: pair.to, missingIsError: false) {
+                    moved.append(pair.to)
+                }
+            } catch let error as LocalVolumeError {
+                if case .notFound = error { continue }
+                throw error
+            }
+        }
+        return moved
+    }
+
+    @discardableResult
+    private func renameVolume(
+        volume: Ext4Volume,
+        from oldName: String,
+        to newName: String,
+        missingIsError: Bool
+    ) throws -> Bool {
+        guard oldName != newName else { return false }
+        let oldRoot = Self.volumesRoot + "/" + oldName
+        let newRoot = Self.volumesRoot + "/" + newName
+        let oldExists = volume.exists(oldRoot)
+        if !oldExists {
+            if volume.exists(newRoot) { return false }
+            if missingIsError { throw LocalVolumeError.notFound("том \(oldName) не найден") }
+            return false
+        }
+        if volume.exists(newRoot) { return false }
+        let stat = try volume.stat(oldRoot)
+        guard stat.isDirectory, !stat.isSymlink else {
+            throw LocalVolumeError.conflict("том \(oldName) повреждён")
+        }
+        try volume.rename(from: oldRoot, to: newRoot)
+        var meta = readMeta(volume: volume, name: oldName)
+        meta.name = newName
+        if meta.createdAt.isEmpty {
+            meta.createdAt = Self.isoString(unix: stat.mtime)
+        }
+        try writeMeta(volume: volume, meta: meta)
+        let oldMetaPath = Self.metaRoot + "/" + oldName + ".json"
+        if volume.exists(oldMetaPath) {
+            try? volume.removeFile(oldMetaPath)
+        }
+        return true
+    }
+
     public func removeVolume(name: String, force: Bool = false, refCounts: [String: Int] = [:]) throws {
         let volume = try open()
         defer { try? volume.unmount() }

@@ -1342,6 +1342,7 @@ final class EngineController: ObservableObject {
         loadDockerContainerCache()
         loadDockerImageCache()
         loadLocalState()
+        migrateImageVolumeNamesOnLaunch()
         loadLanAccessOverrides()
         refreshRegistryAccounts()
         refreshLog()
@@ -2121,6 +2122,90 @@ final class EngineController: ObservableObject {
             let log = self.log
             log.debug("контейнеры", "смена группы контейнера \(displayName): \(original.groupID ?? "без группы") → \(target ?? "без группы")")
             refreshLog()
+            // Быстрый путь: переключить сеть существующего контейнера через
+            // connect/disconnect, не останавливая его и не пересоздавая. Если
+            // сеть кастомная/недоступна — откатываемся на прежнее пересоздание.
+            do {
+                var info = try await client.inspectContainer(id: oldDockerID)
+                let targetNetwork: String
+                if let target {
+                    targetNetwork = Self.dockerNetworkName(for: target)
+                    let networks = try await client.listNetworks()
+                    if !networks.contains(where: { $0.name == targetNetwork }) {
+                        _ = try await client.createNetwork(DockerNetworkCreateRequest(name: targetNetwork))
+                    }
+                } else {
+                    targetNetwork = "bridge"
+                }
+                let attached = info.networkSettings?.networks?.keys.map { $0 } ?? []
+                var currentNetwork = attached.first
+                if attached.contains(targetNetwork), attached.count > 1 {
+                    currentNetwork = attached.first { $0 != targetNetwork }
+                }
+                if currentNetwork == nil, let oldGroup = original.groupID {
+                    currentNetwork = Self.existingGroupNetworkName(for: oldGroup)
+                        ?? Self.dockerNetworkName(for: oldGroup)
+                }
+                if currentNetwork != targetNetwork {
+                    try await client.connectContainer(
+                        networkID: targetNetwork,
+                        containerID: oldDockerID
+                    )
+                    if let oldNetwork = currentNetwork,
+                       !["bridge", "host", "none"].contains(oldNetwork.lowercased()) {
+                        do {
+                            try await client.disconnectContainer(
+                                networkID: oldNetwork,
+                                containerID: oldDockerID,
+                                force: false
+                            )
+                        } catch let error as DockerClientError {
+                            if case .unexpectedStatus(let code, _) = error, code == 404 {
+                                // Агент уже перевёл контейнер в новую сеть одним подключением.
+                            } else {
+                                log.warn("сети", "контейнер \(displayName) не отключён от сети \(oldNetwork): \(error.description)")
+                            }
+                        } catch {
+                            log.warn("сети", "контейнер \(displayName) не отключён от сети \(oldNetwork): \(error)")
+                        }
+                    }
+                }
+                var fast = original
+                fast.groupID = target
+                fast.networkMode = nil
+                fast.dockerID = oldDockerID
+                fast.error = nil
+                if info.state?.running == true {
+                    fast.state = .running
+                } else if original.state == .running || wasRunning {
+                    fast.state = .exited
+                }
+                if info.mounts != nil {
+                    fast.mounts = ContainerVolumeMounts.preservingUnlistedAnonymousVolumes(
+                        existing: fast.mounts,
+                        original: original.mounts,
+                        inspected: info.mounts ?? []
+                    )
+                }
+                do {
+                    try Self.updateContainer(fast, in: localStore)
+                } catch {
+                    throw error
+                }
+                operationBusy = false
+                operationStage = ""
+                loadLocalState()
+                syncHostForwards(for: dockerContainers)
+                log.debug(
+                    "контейнеры",
+                    "контейнер \(displayName) перенесён в группу \(target ?? "без группы") без пересоздания (сеть \(targetNetwork))"
+                )
+                refreshLog()
+                return nil
+            } catch {
+                let reason = (error as? DockerClientError)?.description ?? String(describing: error)
+                log.debug("контейнеры", "быстрый перенос \(displayName) недоступен (\(reason)) — пересоздаю контейнер")
+            }
             do {
                 if let info = try? await client.inspectContainer(id: oldDockerID) {
                     updated.mounts = ContainerVolumeMounts.preservingUnlistedAnonymousVolumes(
@@ -2189,6 +2274,24 @@ final class EngineController: ObservableObject {
         loadLocalState()
         refreshLog()
         return nil
+    }
+
+    /// Перенести несколько приложений в группу (или снять с группы) одной
+    /// очередью: каждое переключается на лету через сеть без пересоздания.
+    /// Возвращает `nil` при успехе всех или текст ошибок по проблемным строкам.
+    @discardableResult
+    func setContainersGroup(_ rows: [ContainerRow], to group: String?) async -> String? {
+        guard canLocalOperate, !busy, !operationBusy else {
+            return "Дождитесь завершения текущей операции"
+        }
+        guard !rows.isEmpty else { return nil }
+        var failures: [String] = []
+        for row in rows {
+            if let error = await setContainerGroup(row, to: group) {
+                failures.append("\(row.displayName): \(error)")
+            }
+        }
+        return failures.isEmpty ? nil : failures.joined(separator: "; ")
     }
 
     /// Распустить группы, где осталось не больше одного приложения: последнее
@@ -3170,6 +3273,88 @@ final class EngineController: ObservableObject {
         let kept = cachedDockerContainers.filter { !ids.contains($0.id) }
         guard kept.count != cachedDockerContainers.count else { return }
         saveDockerContainerCache(kept)
+    }
+
+    /// Перевести автоматические тома образов из прежних имён (`filebrowser`,
+    /// `filebrowser-<8hex>`) в `image-XXXXXXXX`: обновляет локальные записи
+    /// контейнеров и, пока ядро выключено, переименовывает каталоги томов на
+    /// `data.img`. Гость делает то же для контейнеров/меток containerd.
+    private func migrateImageVolumeNamesOnLaunch() {
+        var list: [LocalContainer]
+        do {
+            list = try localStore.containers()
+        } catch {
+            return
+        }
+        var changed = false
+        var recordRenames: [(from: String, to: String)] = []
+        var diskPairs: [(from: String, to: String)] = []
+        var seenDisk: Set<String> = []
+        for index in list.indices {
+            let migrated = ImageVolumeNames.migratedMounts(
+                list[index].mounts,
+                imageReference: list[index].imageReference
+            )
+            if !migrated.renames.isEmpty {
+                list[index].mounts = migrated.mounts
+                changed = true
+                for pair in migrated.renames {
+                    recordRenames.append(pair)
+                    let key = pair.from + "\u{0}" + pair.to
+                    if seenDisk.insert(key).inserted { diskPairs.append(pair) }
+                }
+            }
+            // Восстановление после сбоя: запись уже в новом формате, а старый
+            // каталог на data.img мог остаться — тоже пробуем перенести.
+            for mount in list[index].mounts where mount.volumeName.hasPrefix("image-") {
+                let auto = ImageVolumeNames.autoName(
+                    imageReference: list[index].imageReference,
+                    target: mount.containerPath
+                )
+                guard mount.volumeName == auto else { continue }
+                for legacy in ImageVolumeNames.legacyCandidates(
+                    imageReference: list[index].imageReference,
+                    target: mount.containerPath
+                ) where legacy != mount.volumeName {
+                    let key = legacy + "\u{0}" + mount.volumeName
+                    if seenDisk.insert(key).inserted {
+                        diskPairs.append((from: legacy, to: mount.volumeName))
+                    }
+                }
+            }
+        }
+        if changed {
+            do {
+                try localStore.saveContainers(list)
+                localContainers = list
+            } catch {
+                log.warn("тома", "не удалось сохранить новые имена автоматических томов: \(error)")
+                return
+            }
+            var map = Self.volumeDisplayNameMap()
+            var mapChanged = false
+            for pair in recordRenames {
+                if let display = map.removeValue(forKey: pair.from) {
+                    if map[pair.to] == nil { map[pair.to] = display }
+                    mapChanged = true
+                }
+            }
+            if mapChanged {
+                UserDefaults.standard.set(map, forKey: VolumeNames.defaultsKey)
+            }
+            log.debug("тома", "автоматические тома переведены в формат image-XXXXXXXX: \(recordRenames.count)")
+        }
+        guard localVolumeDiskAvailable,
+              !diskPairs.isEmpty,
+              FileManager.default.fileExists(atPath: paths.dataDisk.path) else { return }
+        do {
+            let moved = try LocalVolumeStore(disk: paths.dataDisk).migrateLegacyVolumes(diskPairs)
+            if !moved.isEmpty {
+                log.info("тома", "старые автоматические тома перенесены на диске: \(moved.joined(separator: ", "))")
+            }
+        } catch {
+            log.warn("тома", "перенос старых автоматических томов на data.img: \(error)")
+        }
     }
 
     private func loadLocalState() {

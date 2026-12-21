@@ -22,12 +22,37 @@ import (
 	"github.com/containerd/errdefs"
 )
 
-const (
-	steadContainerDir = configGuestContainerDir
-	netnsDir          = "/run/netns"
-)
+const steadContainerDir = configGuestContainerDir
 
-func runCmd(name string, args ...string) (string, error) {
+// netnsDir — каталог bind-монтирования netns контейнеров; переменная, чтобы
+// тесты могли подставить временный каталог вместо /run/netns.
+var netnsDir = "/run/netns"
+
+// prepareSwitchBridge готовит мост и правила перед горячей сменой сети
+// запущенного контейнера; в тестах подменяется, чтобы не трогать системную сеть.
+var prepareSwitchBridge = func(a *Agent, target *NetworkSpec) error {
+	if err := a.setupBridgeForLocked(target); err != nil {
+		return fmt.Errorf("сеть %s: %w", target.Name, err)
+	}
+	if target.Name == "bridge" {
+		if err := ensureDockerAPIGuardLocked(); err != nil {
+			return fmt.Errorf("защита Docker API от контейнеров без группы: %w", err)
+		}
+	}
+	for _, other := range a.networks {
+		if other == nil || other.Name == target.Name || other.Driver != "bridge" || other.Bridge == "" {
+			continue
+		}
+		if err := a.ensureDropPairLocked(target, other); err != nil {
+			log.Printf("изоляция %s/%s: %v", target.Name, other.Name, err)
+		}
+	}
+	return nil
+}
+
+// runCmd запускает системную команду и возвращает её вывод; переменная, а не
+// функция, чтобы тесты могли подменять сетевые команды без реального netns.
+var runCmd = func(name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
 	out, err := cmd.CombinedOutput()
 	text := strings.TrimSpace(string(out))
@@ -330,6 +355,9 @@ func (a *Agent) restoreContainers() {
 		loaded++
 		mc.State = restoreState(mc.Desired)
 	}
+	// Старые автоматические тома образов переносим в формат image-XXXXXXXX,
+	// пока контейнеры остановлены и каталоги томов не используются.
+	a.migrateLegacyImageVolumes()
 	// Метаданные всех контейнеров загружены — список Docker API теперь честный.
 	a.markContainersLoaded()
 	say("контейнеры загружены: %d, автозапуска нет", loaded)
