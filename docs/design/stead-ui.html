@@ -1246,7 +1246,6 @@ body.light .statusbar .sb-right svg{color:#000}
 body.light .homebar{background:rgba(0,0,0,.45)}
 body.light .folderwrap>.folder{background:rgba(250,250,255,.72);box-shadow:0 12px 28px -18px rgba(31,61,107,.3);border-top-color:rgba(255,255,255,.8);border-bottom-color:rgba(255,255,255,.8)}
 body.light #s-apps .bgrid + .secl::before{background:linear-gradient(90deg,transparent,rgba(0,0,0,.24) 8%,rgba(0,0,0,.24) 92%,transparent);box-shadow:none}
-body.light .fld-sep{background:linear-gradient(90deg,transparent,rgba(0,0,0,.24) 6%,rgba(0,0,0,.24) 94%,transparent);box-shadow:none}
 #s-group.screen.overlay{background:rgba(0,0,0,.38)}
 #s-group .scroll{height:100%;overflow-y:auto}
 #s-group .folderwrap{flex:none;min-height:0;height:auto;max-height:calc(var(--sh, 852px) - 24px);overflow-y:auto;padding:122px 12px 24px}
@@ -1255,7 +1254,6 @@ body.light .fld-sep{background:linear-gradient(90deg,transparent,rgba(0,0,0,.24)
 .fld-head{gap:10px}
 .fld-ico{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);color:var(--gc,#ff375f)}
 .fld-ico svg{width:19px;height:19px}
-.fld-sep{grid-column:1/-1;height:2px;margin:2px 0 4px;border-radius:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.46) 6%,rgba(255,255,255,.46) 94%,transparent);box-shadow:0 0 10px rgba(255,255,255,.12)}
 body.light .fld-ico{background:rgba(0,0,0,.06);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08)}
 
 body.light .fld-head{background:rgba(255,255,255,.5)}
@@ -3970,7 +3968,7 @@ CMD ["python3", "app.py"]</textarea>
     'param-picker': ["", "Параметр", "Лист выбора параметра расширенных настроек: заголовок «Параметр», сверху «Закрыть», прокручиваемый список оставшихся параметров без групп; тап по строке добавляет параметр в форму и закрывает лист; уже добавленные одноразовые параметры скрыты, повторяемые остаются."],
     logs: ["7", "Журнал приложения", "Чистое тёмное окно-лист: моноширинные строки без цветных категорий и бейджей; ошибки красным, предупреждения жёлтым, успешный старт зелёным. В панели навигации — выбор сеанса (иконка часов; последний или любой сохранённый сеанс, старые доступны и у остановленного приложения), «Готово» и «Поделиться» с меню «Текстом» / «ZIP» (системный лист iOS) вместо копирования. Под выбранный сеанс вверху — подпись («Сеанс: сегодня 14:02 · текущий»), ниже — его строки; пусто при включённом ядре — «Приложение ещё не запущено: журнал появится после запуска.», при выключенном — «Приложение ещё не запущено: журнал появится после включения ядра.». Открывается из обзора приложения строкой «Журнал»."],
     terminal: ["8", "Приложение · терминал", "Настоящий /bin/sh под капотом, но с подсказками частых команд для новичков. Таб-бар скрыт, ряда быстрых команд нет. В шапке — заголовок «Терминал» и «Очистить». Клавиатурная панель как в Termius: esc, tab, ctrl, alt, стрелки, ⌫, | / - ~; при активном ctrl/alt появляется строка букв A–Z. Поле ввода с «$» и кнопкой отправки."],
-    group: ["9", "Группа · окно поверх списка", "Открывается как небольшое окно поверх списка приложений: затемнённый фон (тап по фону закрывает), скруглённая карточка, без отдельного экрана навигации и без стрелки «назад». В шапке — иконка папки, название, состояние и кнопка «Запустить / Остановить» всей группы (при запуске участников — спиннер и текст «Остановить», не обрезается; в блоке группы на s-apps при запуске — спиннер вместо треугольника); Внутри — те же квадратные блоки, что на s-apps, но без кнопки питания: серый прочерк «—». Кнопок и пунктов добавления в группу, изъятия из группы и изменения состава нет — состав меняется только перетаскиванием (в папку и из окна группы за его пределы). Запущенные и остановленные участники разделены заметной горизонтальной полоской. Высота окна — по содержимому (по числу приложений), при большом числе — прокрутка по доступной высоте. Долгое нажатие на приложение внутри группы — те же пункты, что у приложения вне группы, кроме «Запустить/Остановить» (питание общее в шапке). Закрыть — тап по фону. Индикатор группы зелёный, если запущено хотя бы одно приложение группы (не жёлтый «смешанный»), серый — если остановлены все."],
+    group: ["9", "Группа · окно поверх списка", "Открывается как небольшое окно поверх списка приложений: затемнённый фон (тап по фону закрывает), скруглённая карточка, без отдельного экрана навигации и без стрелки «назад». В шапке — иконка папки, название, состояние и кнопка «Запустить / Остановить» всей группы (при запуске участников — спиннер и текст «Остановить», не обрезается; в блоке группы на s-apps при запуске — спиннер вместо треугольника); Внутри — те же квадратные блоки, что на s-apps, но без кнопки питания: серый прочерк «—»; одна сетка всех приложений группы по алфавиту, без заголовков «Работают»/«Остановлены» и без разделителя; группа всегда в одном состоянии: либо все приложения работают, либо все остановлены. Добавление в работающую группу запускает добавленное приложение, в остановленную — останавливает; переключатель питания в настройках приложения из группы действует на всю группу. Индикатор группы зелёный, если группа работает (все приложения), серый — если остановлена; смешанного состояния и жёлтого индикатора нет."],
     newgroup: ["10", "Новая группа", "Одно поле «Название» без ограничений (любые буквы, эмодзи, символы) и честная подпись: цвет рамки выбирается случайно и остаётся за группой. Создать группу можно и из формы нового приложения."],
     scan: ["12", "Сканировать QR", "Камера с рамкой и одна строка подсказки. Как только код распознан — снизу карточка «Найдено» с кнопкой «Добавить». Камера недоступна — есть буфер и ручной ввод."],
     found: ["13", "Из буфера · найдено", "Stead показывает, что распознал в буфере: строка команды, образ, порт, переменные. Ничего не ставится, пока не нажали «Добавить приложение». Не распознал — подсказка, что положить в буфер."],
@@ -4801,7 +4799,7 @@ CMD ["python3", "app.py"]</textarea>
   };
   function groupAnyOn(name){
     var g = GROUPS[name];
-    return !!(g && g.apps && g.apps.some(function(a){ return a.on; }));
+    return !!(g && g.apps && g.apps.length && g.apps.every(function(a){ return a.on; }));
   }
   function applyGroupIndicator(name){
     var any = groupAnyOn(name);
@@ -4882,7 +4880,7 @@ CMD ["python3", "app.py"]</textarea>
       if (d.apps[i].name === appName){ d.apps.splice(i, 1); found = true; break; }
     }
     if (!found) return false;
-    d.state = d.apps.some(function(a){ return a.on; }) ? 'работают вместе' : 'остановлена';
+    d.state = (d.apps.length && d.apps.every(function(a){ return a.on; })) ? 'работают вместе' : 'остановлена';
     if (dissolveGroupIfOne(name)) return true;
     fillGroup(name);
     refreshGroupBlock(name);
@@ -4936,7 +4934,7 @@ CMD ["python3", "app.py"]</textarea>
     var copy = JSON.parse(JSON.stringify(src));
     copy.name = nm;
     d.apps.push(copy);
-    d.state = d.apps.some(function(a){ return a.on; }) ? 'работают вместе' : 'остановлена';
+    d.state = (d.apps.length && d.apps.every(function(a){ return a.on; })) ? 'работают вместе' : 'остановлена';
     fillGroup(gname);
     refreshGroupBlock(gname);
     showToast('Приложение скопировано: ' + nm);
@@ -5042,21 +5040,17 @@ CMD ["python3", "app.py"]</textarea>
     var wrap = scr.querySelector('.folderwrap');
     if (wrap){ wrap.style.setProperty('--gc', data.gc); wrap.style.setProperty('--gcs', data.gcs); }
     var nm = scr.querySelector('.fld-name'); if (nm) nm.textContent = key;
+    var allOn = data.apps.length > 0 && data.apps.every(function(a){ return a.on; });
+    data.state = allOn ? 'работают вместе' : 'остановлена';
     var sub = scr.querySelector('.fld-sub'); if (sub) sub.textContent = pluralApps(data.apps.length) + ' · ' + data.state;
     var grid = scr.querySelector('.fld-grid');
     if (grid){
-      var onApps = data.apps.filter(function(a){ return a.on; });
-      var offApps = data.apps.filter(function(a){ return !a.on; });
-      if (onApps.length && offApps.length){
-        grid.innerHTML = onApps.map(fldCellHtml).join('') + '<div class="fld-sep" aria-hidden="true"></div>' + offApps.map(fldCellHtml).join('');
-      } else {
-        grid.innerHTML = data.apps.map(fldCellHtml).join('');
-      }
+      var sortedApps = data.apps.slice().sort(function(a, b){ return String(a.name).localeCompare(String(b.name), 'ru'); });
+      grid.innerHTML = sortedApps.map(fldCellHtml).join('');
     }
     tagDraggables();
     var fp = scr.querySelector('.fld-power');
     if (fp){
-      var allOn = data.apps.length > 0 && data.apps.every(function(a){ return a.on; });
       fp.classList.toggle('on', !allOn);
       fp.innerHTML = '<svg class="ic fill"><use href="#i-' + (allOn ? 'stop' : 'play') + '"/></svg>' + (allOn ? 'Остановить' : 'Запустить');
     }
@@ -5432,13 +5426,10 @@ CMD ["python3", "app.py"]</textarea>
     apps.push(appInfoFromCell(targetCell));
     var n = 1, gname = 'Новая группа';
     while (GROUPS[gname]){ n++; gname = 'Новая группа ' + n; }
-    var allOn = apps.every(function(a){ return a.on; });
-    var anyOn = apps.some(function(a){ return a.on; });
     var targetOn = !!appInfoFromCell(targetCell).on;
-    if (targetOn) apps.forEach(function(a){ a.on = true; });
-    allOn = apps.every(function(a){ return a.on; });
-    anyOn = apps.some(function(a){ return a.on; });
-    var state = allOn ? 'работают вместе' : (anyOn ? '1 из ' + apps.length + ' работают' : 'остановлена');
+    apps.forEach(function(a){ a.on = targetOn; });
+    var allOn = targetOn;
+    var state = allOn ? 'работают вместе' : 'остановлена';
     var palette = ['#ff375f', '#bf5af2', '#ff9f0a', '#40c8e0', '#0a84ff', '#30d158', '#ffd60a'];
     var used = {};
     Object.keys(GROUPS).forEach(function(k){ used[GROUPS[k].gc] = 1; });
@@ -5586,9 +5577,10 @@ CMD ["python3", "app.py"]</textarea>
       if (gkey && GROUPS[gkey]){
         var added = appInfoFromCell(src);
         var grpRunning = !!tgtBlock.querySelector('.dot.ok');
-        if (grpRunning) added.on = true;
+        GROUPS[gkey].apps.forEach(function(a){ a.on = grpRunning; });
+        added.on = grpRunning;
         GROUPS[gkey].apps.push(added);
-        GROUPS[gkey].state = GROUPS[gkey].apps.some(function(a){ return a.on; }) ? 'работают вместе' : 'остановлена';
+        GROUPS[gkey].state = grpRunning ? 'работают вместе' : 'остановлена';
         refreshGroupBlock(gkey);
       } else {
         countUp(tgtBlock, 1);
@@ -6575,7 +6567,7 @@ CMD ["python3", "app.py"]</textarea>
             if (GROUPS[cur].apps[i].name === nm){ GROUPS[cur].apps.splice(i, 1); break; }
           }
         });
-        GROUPS[cur].state = GROUPS[cur].apps.some(function(a){ return a.on; }) ? 'работают вместе' : 'остановлена';
+        GROUPS[cur].state = (GROUPS[cur].apps.length && GROUPS[cur].apps.every(function(a){ return a.on; })) ? 'работают вместе' : 'остановлена';
         if (dissolveGroupIfOne(cur)) return;
         fillGroup(cur);
         refreshGroupBlock(cur);
