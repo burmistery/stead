@@ -13,6 +13,7 @@ enum RunOption: String, CaseIterable, Identifiable {
     case cpuShares
     case user
     case privileged
+    case dockerApi
     case readonlyRootfs
     case labels
     case shm
@@ -48,6 +49,7 @@ enum RunOption: String, CaseIterable, Identifiable {
         case .cpuShares: return "Вес процессора (cpu shares)"
         case .user: return "Пользователь"
         case .privileged: return "Привилегированный"
+        case .dockerApi: return "Доступ к Docker API"
         case .readonlyRootfs: return "Только чтение"
         case .labels: return "Метка KEY=value"
         case .shm: return "Размер /dev/shm, МБ"
@@ -83,6 +85,7 @@ enum RunOption: String, CaseIterable, Identifiable {
         case .cpuShares: return "cpu-shares"
         case .user: return "user"
         case .privileged: return "privileged"
+        case .dockerApi: return "docker api"
         case .readonlyRootfs: return "readonly"
         case .labels: return "labels"
         case .shm: return "shm"
@@ -117,7 +120,7 @@ enum RunOption: String, CaseIterable, Identifiable {
     }
 
     var isFlag: Bool {
-        self == .privileged || self == .readonlyRootfs || self == .initProcess
+        self == .privileged || self == .dockerApi || self == .readonlyRootfs || self == .initProcess
     }
 
     var defaultValue: String {
@@ -367,7 +370,13 @@ enum DockerRunParser {
             case "--read-only":
                 addOption(.readonlyRootfs, "", flag: true)
             case "-l", "--label":
-                if let value = nextValue() { addOption(.labels, value) }
+                if let value = nextValue() {
+                    if value == "\(ContainerApiAccess.label)=\(ContainerApiAccess.fullValue)" {
+                        addOption(.dockerApi, "", flag: true)
+                    } else {
+                        addOption(.labels, value)
+                    }
+                }
             case "--shm-size":
                 if let value = nextValue(), let mb = parseSizeMB(value) { addOption(.shm, mb) }
             case "--log-driver":

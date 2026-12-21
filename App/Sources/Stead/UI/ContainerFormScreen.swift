@@ -765,6 +765,10 @@ struct ContainerFormScreen: View {
                 Toggle("Привилегированный", isOn: item.flag)
                     .labelsHidden()
                     .tint(SteadColors.green)
+            case .dockerApi:
+                Toggle("Доступ к Docker API", isOn: item.flag)
+                    .labelsHidden()
+                    .tint(SteadColors.green)
             case .logDriver:
                 Picker("Драйвер журнала", selection: item.value) {
                     Text("json-file").tag("json-file")
@@ -1222,6 +1226,9 @@ struct ContainerFormScreen: View {
             if draft.privileged {
                 items.append(AdvItem(option: .privileged, value: "", flag: true))
             }
+            if ContainerApiAccess.isFull(labels: draft.labels) {
+                items.append(AdvItem(option: .dockerApi, value: "", flag: true))
+            }
             for (key, value) in draft.labels.sorted(by: { $0.key < $1.key })
             where !AppCatalog.isSystemLabel(key) {
                 items.append(AdvItem(option: .labels, value: "\(key)=\(value)"))
@@ -1392,6 +1399,7 @@ struct ContainerFormScreen: View {
         var cpuShares: Int?
         var user: String
         var privileged: Bool
+        var dockerApiAccess: Bool
         var readonlyRootfs: Bool
         var labels: [String: String]
         var shmSizeBytes: Int64?
@@ -1429,6 +1437,7 @@ struct ContainerFormScreen: View {
         var cpuShares: Int?
         var cleanUser = ""
         var privileged = false
+        var dockerApiAccess = false
         var readonlyRootfs = false
         var labels: [String: String] = [:]
         var shmBytes: Int64?
@@ -1548,6 +1557,8 @@ struct ContainerFormScreen: View {
                 cleanUser = text
             case .privileged:
                 privileged = item.flag
+            case .dockerApi:
+                dockerApiAccess = item.flag
             case .readonlyRootfs:
                 readonlyRootfs = item.flag
             case .labels:
@@ -1562,6 +1573,10 @@ struct ContainerFormScreen: View {
                     guard !key.isEmpty else {
                         localError = "метка должна быть в виде KEY=value"
                         return nil
+                    }
+                    if key == ContainerApiAccess.label {
+                        dockerApiAccess = ContainerApiAccess.isFull(labels: [key: value])
+                        continue
                     }
                     // Системные метки Stead (`stead.name`, `stead.scheme`,
                     // служебные `stead.*`) не показываются в общем списке и
@@ -1752,6 +1767,7 @@ struct ContainerFormScreen: View {
             cpuShares: cpuShares,
             user: cleanUser,
             privileged: privileged,
+            dockerApiAccess: dockerApiAccess,
             readonlyRootfs: readonlyRootfs,
             labels: labels,
             shmSizeBytes: shmBytes,
@@ -1801,6 +1817,7 @@ struct ContainerFormScreen: View {
                 labels[AppCatalog.humanNameLabel] = cleanHuman
             }
             labels[AppCatalog.webSchemeLabel] = scheme.rawValue
+            labels = ContainerApiAccess.labels(labels, full: settings.dockerApiAccess)
             updated.labels = labels
             updated.environment = environment
                 .split(whereSeparator: { $0 == "\n" || $0 == ";" })
@@ -1891,6 +1908,7 @@ struct ContainerFormScreen: View {
             labels[AppCatalog.humanNameLabel] = cleanHuman
         }
         labels[AppCatalog.webSchemeLabel] = scheme.rawValue
+        labels = ContainerApiAccess.labels(labels, full: settings.dockerApiAccess)
         let restartPolicy = ContainerRestartPolicy(mode: settings.restartMode)
         Haptics.success()
         let createArgs = (
@@ -2124,6 +2142,7 @@ struct HelpBadge: View {
         case "cpu": return "Лимит процессора"
         case "user": return "Пользователь"
         case "privileged": return "Привилегированный"
+        case "docker api": return "Доступ к Docker API"
         case "labels": return "Метки"
         case "shm": return "Размер /dev/shm"
         case "logging": return "Журнал приложения"
@@ -2183,6 +2202,8 @@ struct HelpBadge: View {
             return "Пользователь внутри приложения: uid, uid:gid или имя из /etc/passwd образа. Пусто — пользователь из образа."
         case "privileged":
             return "Привилегированный режим: доступ ко всем устройствам и возможностям системы. Нужен редко и ослабляет изоляцию."
+        case "docker api":
+            return "Полный доступ к Docker API движка: контейнер видит и меняет контейнеры всех групп, общие образы и тома; нужен Portainer и другим клиентам Docker API. Служебные маршруты Stead остаются доступны только приложению."
         case "labels":
             return "Метки приложения: пары KEY=value, по одной в строке."
         case "shm":
