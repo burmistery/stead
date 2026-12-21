@@ -2,7 +2,7 @@
 
 ## Требования и макет
 - [x] Требование владельца зафиксировано в `docs/design/ui-requirements.md` §1.88
-- [ ] `designer`: строка «Поддержать автора» в «Профиле» и лист `s-support` (варианты, загрузка, покупка, успех, ошибка) в `stead-ui.html`/`ui-concept.md`
+- [x] `designer`: строка «Поддержать автора» в «Профиле» и лист `s-support` (варианты, загрузка, покупка, успех, ошибка) в `stead-ui.html`/`ui-concept.md`
 
 ## Бэкенд (dev)
 - [ ] StoreKit 2 сервис: загрузка 3 consumable-товаров `dev.stead.app.support.small|medium|large`, локализованная цена из `displayPrice`
