@@ -143,7 +143,6 @@ struct AppDetailScreen: View {
                         } label: {
                             Label("Открыть в браузере", systemImage: Glyph.arrowNE.systemName)
                         }
-                        .disabled(!controller.containerReadiness(for: item.row).isReady)
                     }
                     Button {
                         togglePower(item)
@@ -346,7 +345,6 @@ struct AppDetailScreen: View {
                     Label("Открыть в браузере", systemImage: Glyph.arrowNE.systemName)
                 }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(!controller.containerReadiness(for: item.row).isReady)
                 .padding(.top, 16)
             }
 
@@ -442,14 +440,11 @@ struct AppDetailScreen: View {
         return item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly, scheme: item.webScheme.rawValue)
     }
 
-    /// Открыть Safari только после живой проверки ответа страницы.
     private func openWebBrowser(_ item: AppItem) {
-        guard controller.containerReadiness(for: item.row).isReady,
-              let url = browserURL(item) else { return }
-        Task { @MainActor in
-            guard await controller.confirmContainerWebReachable(item.row) else { return }
-            browser = BrowserTarget(url: url)
-        }
+        let localOnly = !controller.containerLanAccess(for: item.row)
+        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
+        Haptics.tap()
+        browser = BrowserTarget(url: url)
     }
 
     private func addressText(_ item: AppItem) -> String? {

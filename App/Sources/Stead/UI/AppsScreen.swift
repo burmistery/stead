@@ -1154,13 +1154,12 @@ struct AppsScreen: View {
         let stopping = stoppingIDs.contains(item.id)
         let busy = starting || stopping
         if item.isRunning || starting, item.webPort != nil {
-            let ready = controller.containerReadiness(for: item.row).isReady
             Button {
                 openBrowser(item)
             } label: {
                 Label("Открыть в браузере", systemImage: Glyph.arrowNE.systemName)
             }
-            .disabled(busy || !ready)
+            .disabled(busy)
         }
         let stopMode = item.isRunning || starting
         Button {
@@ -1831,17 +1830,10 @@ struct AppsScreen: View {
 
     private func openBrowser(_ item: AppItem) {
         guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
-        guard controller.containerReadiness(for: item.row).isReady else { return }
         let localOnly = !controller.containerLanAccess(for: item.row)
         guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
-        Task { @MainActor in
-            // Перед открытием Safari убеждаемся, что страница отвечает прямо
-            // сейчас: иначе показывается «страница недоступна», хотя
-            // индикатор ещё должен мигать зелёным.
-            guard await controller.confirmContainerWebReachable(item.row) else { return }
-            markOpened(item.id)
-            browser = BrowserTarget(url: url)
-        }
+        markOpened(item.id)
+        browser = BrowserTarget(url: url)
     }
 }
 
@@ -2168,7 +2160,7 @@ struct AppBlockView: View {
     }
 
     private var canOpenBrowser: Bool {
-        !selectionMode && item.isRunning && item.webPort != nil && !transitioning && readiness.isReady
+        !selectionMode && item.isRunning && item.webPort != nil && !transitioning
     }
 
     @ViewBuilder
