@@ -23,6 +23,7 @@ struct ContainerFormScreen: View {
     @State private var containerPort = ""
     @State private var environment = ""
     @State private var command = ""
+    @State private var isApplyingDockerRun = false
     @State private var lanAccess = true
     @State private var autoStart = false
     @State private var scheme: AppWebScheme = .http
@@ -128,6 +129,18 @@ struct ContainerFormScreen: View {
         .steadScreenBackground()
         .navigationTitle(isEdit ? loc("Изменить приложение") : loc("Новое приложение"))
         .navigationBarTitleDisplayMode(.inline)
+        // Авторазбор: команду `docker run …`, введённую прямо в поле
+        // «Команда», раскладываем по полям формы и очищаем само поле (в нём
+        // остаётся только команда контейнера после образа, если она была).
+        .onChange(of: command) { _, newValue in
+            guard !isApplyingDockerRun, DockerRunParser.looksLikeDockerRun(newValue) else { return }
+            guard let run = DockerRunParser.parse(newValue) else { return }
+            isApplyingDockerRun = true
+            applyParsedRun(run)
+            isApplyingDockerRun = false
+            localError = nil
+            Haptics.tap()
+        }
         .onAppear(perform: loadInitial)
         .task(id: dockerMountsTaskKey) {
             await loadDockerMountsIfNeeded()
@@ -766,14 +779,15 @@ struct ContainerFormScreen: View {
             }
             environment = lines.joined(separator: "\n")
         }
-        if !run.command.isEmpty {
-            command = run.command
-        }
+        // Команда контейнера — ровно то, что идёт после образа (может быть
+        // пустой): сама строка `docker run …` в поле «Команда» не остаётся.
+        command = run.command
         for option in run.options {
             addParsedOption(option)
         }
         for (index, port) in run.ports.enumerated() {
-            if index == 0, hostPort.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            if index == 0, port.proto == "tcp" || port.proto.isEmpty,
+               hostPort.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                containerPort.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 hostPort = port.host
                 containerPort = port.container

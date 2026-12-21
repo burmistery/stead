@@ -18,6 +18,8 @@
 "Адрес" = "Address";
 "Аккаунта нет · всё хранится на iPhone" = "No account · everything stays on iPhone";
 "Без TLS (http)" = "No TLS (http)";
+"Без входа" = "No sign-in";
+"Без входа · без TLS (http)" = "No sign-in · no TLS (http)";
 "Без лимита" = "Unlimited";
 "Библиотека" = "Library";
 "Буфер пуст" = "Clipboard is empty";
@@ -41,6 +43,15 @@
 "Вставить текст рецепта" = "Paste recipe text";
 "Вставьте команду запуска — поля формы заполнятся из неё." = "Paste a run command — the form fields will be filled from it.";
 "Вход будет удалён. Образы останутся на iPhone." = "The sign-in will be removed. Images will stay on iPhone.";
+"Для Docker Hub укажите логин и токен" = "Enter login and token for Docker Hub";
+"Показать пароль" = "Show password";
+"Скрыть пароль" = "Hide password";
+"необязательно" = "optional";
+"Реестр %@ будет удалён. Образы останутся на iPhone." = "Registry %@ will be removed. Images will stay on iPhone.";
+"Реестр будет удалён. Образы останутся на iPhone." = "The registry will be removed. Images will stay on iPhone.";
+"Укажите логин — или оставьте оба поля входа пустыми" = "Enter a login — or leave both sign-in fields empty";
+"Укажите токен или пароль" = "Enter a token or password";
+"Укажите адрес реестра, например ghcr.io или 10.0.0.5:5000" = "Enter the registry address, e.g. ghcr.io or 10.0.0.5:5000";
 "Выбранные приложения будут остановлены и удалены. Образы и данные в томах останутся." = "The selected apps will be stopped and deleted. Images and data in volumes will remain.";
 "Выбрать" = "Select";
 "Выбрать все" = "Select all";

@@ -204,6 +204,16 @@ struct MainTabs: View {
         }
     }
 
+    /// Пока страница едет за пальцем по горизонтали, вертикальная прокрутка
+    /// внутри вкладки заблокирована: иначе при диагональном движении ScrollView
+    /// одновременно уводит содержимое вверх/вниз. Флаг читается модификатором
+    /// `.scrollDisabled` у всех страниц пейджера.
+    private func setPaging(_ active: Bool) {
+        if dragLock.isPaging != active {
+            dragLock.isPaging = active
+        }
+    }
+
     private func pageIndex(_ page: SteadTab) -> CGFloat {
         CGFloat(pages.firstIndex(of: page) ?? 0)
     }
@@ -244,16 +254,19 @@ struct MainTabs: View {
             .onChanged { value in
                 guard canSwipePages else {
                     swipeAxis = nil
+                    setPaging(false)
                     dragTranslation = 0
                     return
                 }
                 guard value.startLocation.x > 28 else {
                     swipeAxis = nil
+                    setPaging(false)
                     dragTranslation = 0
                     return
                 }
                 guard !isInBlockedSwipeArea(value.startLocation, pagerOrigin: pagerOrigin) else {
                     swipeAxis = nil
+                    setPaging(false)
                     dragTranslation = 0
                     return
                 }
@@ -262,13 +275,16 @@ struct MainTabs: View {
                 if swipeAxis == nil {
                     if abs(dx) > abs(dy) * 1.15 {
                         swipeAxis = .horizontal
+                        setPaging(true)
                     } else if abs(dy) > abs(dx) * 1.15 {
                         swipeAxis = .vertical
+                        setPaging(false)
                     } else {
                         return
                     }
                 }
                 guard swipeAxis == .horizontal else {
+                    setPaging(false)
                     if dragTranslation != 0 { dragTranslation = 0 }
                     return
                 }
@@ -279,6 +295,7 @@ struct MainTabs: View {
             .onEnded { value in
                 let axis = swipeAxis
                 swipeAxis = nil
+                setPaging(false)
                 guard canSwipePages else {
                     dragTranslation = 0
                     return
@@ -368,6 +385,7 @@ struct MainTabs: View {
                     .accessibilityHidden(tab != .settings)
                 }
                 .frame(width: width, height: geometry.size.height, alignment: .topLeading)
+                .scrollDisabled(dragLock.isPaging)
                 .clipped()
                 .contentShape(Rectangle())
                 .coordinateSpace(name: pagerSpace)
@@ -399,6 +417,12 @@ struct MainTabs: View {
                 .ignoresSafeArea(.container, edges: .bottom)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+        }
+        .onChange(of: tab) { _, _ in
+            setPaging(false)
+        }
+        .onDisappear {
+            setPaging(false)
         }
     }
 }
@@ -457,6 +481,9 @@ extension View {
 final class PageSwipeDragLock: ObservableObject {
     static let shared = PageSwipeDragLock()
     @Published var isDraggingItem = false
+    /// Идёт горизонтальный свайп между вкладками (включая диагональный,
+    /// когда ось уже выбрана горизонтальной).
+    @Published var isPaging = false
 }
 
 /// Вкладка сообщает, показан ли её корневой экран (а не push-подраздел):

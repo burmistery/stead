@@ -176,6 +176,7 @@ struct RegistryFormScreen: View {
     @State private var server = ""
     @State private var login = ""
     @State private var token = ""
+    @State private var showToken = false
     @State private var allowInsecure = false
     @State private var busy = false
     @State private var errorText: String?
@@ -231,11 +232,35 @@ struct RegistryFormScreen: View {
                     }
                     ListDivider()
                     fieldRow(key: "Токен или пароль", help: "registry-token") {
-                        SecureField("необязательно", text: $token)
+                        HStack(spacing: 6) {
+                            Group {
+                                if showToken {
+                                    TextField("необязательно", text: $token)
+                                } else {
+                                    SecureField("необязательно", text: $token)
+                                }
+                            }
+                            .font(SteadFont.body)
+                            .foregroundStyle(SteadColors.label)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .steadField()
-                            .disabled(busy)
+                            Button {
+                                showToken.toggle()
+                                Haptics.tap()
+                            } label: {
+                                Image(systemName: showToken ? "eye.slash" : "eye")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(SteadColors.label2)
+                                    .frame(width: 28, height: 28)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(showToken ? "Скрыть пароль" : "Показать пароль")
+                        }
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 11)
+                        .background(SteadColors.searchField, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .disabled(busy)
                     }
                     ListDivider()
                     Toggle(isOn: Binding(get: { allowInsecure }, set: { value in

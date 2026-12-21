@@ -268,16 +268,51 @@ extension ContainerRestartMode {
 }
 
 enum DockerRunParser {
+    static func looksLikeDockerRun(_ raw: String) -> Bool {
+        let tokens = tokenize(raw)
+        guard !tokens.isEmpty else { return false }
+        var i = 0
+        if tokens[i] == "$" { i += 1 }
+        if i < tokens.count, tokens[i] == "sudo" { i += 1 }
+        guard i < tokens.count, isDockerBinary(tokens[i]) else { return false }
+        i += 1
+        if i < tokens.count, tokens[i] == "container" { i += 1 }
+        guard i < tokens.count, tokens[i] == "run" else { return false }
+        return i + 1 < tokens.count
+    }
+
+    private static func isDockerBinary(_ token: String) -> Bool {
+        let lower = token.lowercased()
+        if lower == "docker" { return true }
+        return lower.split(separator: "/").last.map(String.init) == "docker"
+    }
+
+    private static let shortValueFlags: Set<String> = [
+        "-p", "-e", "-v", "-u", "-m", "-c", "-l", "-h", "-w", "-a"
+    ]
+
+    private static func shortValueFlag(_ token: String) -> String? {
+        guard token.count > 2, token.hasPrefix("-"), !token.hasPrefix("--") else { return nil }
+        let short = String(token.prefix(2))
+        return shortValueFlags.contains(short) ? short : nil
+    }
+
     static func parse(_ raw: String) -> ParsedRun? {
         let tokens = tokenize(raw)
         guard !tokens.isEmpty else { return nil }
         var index = 0
-        if tokens[index] == "docker" { index += 1 }
-        if index < tokens.count, tokens[index] == "container" { index += 1 }
-        if index < tokens.count, tokens[index] == "run" { index += 1 }
+        if tokens[index] == "$" { index += 1 }
+        if index < tokens.count, tokens[index] == "sudo" { index += 1 }
+        if index < tokens.count, isDockerBinary(tokens[index]) {
+            index += 1
+            if index < tokens.count, tokens[index] == "container" { index += 1 }
+            if index < tokens.count, tokens[index] == "run" { index += 1 }
+        } else if index + 1 < tokens.count, tokens[index] == "container", tokens[index + 1] == "run" {
+            index += 2
+        }
+        guard index < tokens.count else { return nil }
         var result = ParsedRun()
         var commandTokens: [String] = []
-        var skipNext = false
 
         func addOption(_ option: RunOption, _ value: String, secondary: String = "", flag: Bool = false) {
             let item = AdvItem(option: option, value: value, secondary: secondary, flag: flag)
@@ -321,11 +356,6 @@ enum DockerRunParser {
 
         while index < tokens.count {
             let token = tokens[index]
-            if skipNext {
-                skipNext = false
-                index += 1
-                continue
-            }
             if !result.image.isEmpty || token == "--" {
                 if token == "--" {
                     index += 1
@@ -350,9 +380,22 @@ enum DockerRunParser {
             }
             var flag = token
             var inlineValue: String?
-            if flag.hasPrefix("--"), let eq = flag.firstIndex(of: "=") {
-                inlineValue = String(flag[flag.index(after: eq)...])
-                flag = String(flag[..<eq])
+            if flag.hasPrefix("--") {
+                if let eq = flag.firstIndex(of: "=") {
+                    inlineValue = String(flag[flag.index(after: eq)...])
+                    flag = String(flag[..<eq])
+                }
+            } else if flag.hasPrefix("-"), flag.count > 2 {
+                if let short = shortValueFlag(flag) {
+                    flag = short
+                    inlineValue = String(token.dropFirst(2))
+                } else if !flag.hasPrefix("--") {
+                    // Слипшиеся короткие флаги: -itd, -dit, -dq и т. п.
+                    let cluster = flag.dropFirst()
+                    if cluster.contains("t") || cluster.contains("i") { result.tty = true }
+                    index += 1
+                    continue
+                }
             }
             func nextValue() -> String? {
                 if let inlineValue { return inlineValue }
@@ -372,7 +415,11 @@ enum DockerRunParser {
                         proto = "tcp"
                     }
                     let parts = body.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-                    if parts.count == 2 {
+                    if parts.count == 3 {
+                        // 127.0.0.1:8080:80 — привязку к IP форма не хранит,
+                        // но сам порт телефона и порт приложения сохраняем.
+                        result.ports.append((parts[1], parts[2], proto))
+                    } else if parts.count == 2 {
                         result.ports.append((parts[0], parts[1], proto))
                     } else if parts.count == 1 {
                         result.ports.append(("", parts[0], proto))
@@ -490,18 +537,49 @@ enum DockerRunParser {
                 addOption(.initProcess, "", flag: true)
             case "--expose":
                 if let value = nextValue() { addOption(.expose, value) }
+            case "--network", "--net", "--env-file", "--mount", "--tmpfs",
+                 "--platform", "--pull", "--security-opt", "--sysctl",
+                 "--group-add", "--link", "--ip", "--ip6", "--mac-address",
+                 "--ipc", "--pid", "--uts", "--userns", "--cgroupns",
+                 "--runtime", "--cidfile", "--label-file", "--device-cgroup-rule",
+                 "--gpus", "--isolation", "--volume-driver", "--volumes-from",
+                 "-a", "--attach", "--domainname", "--annotation",
+                 "--cgroup-parent", "--memory-reservation", "--memory-swappiness",
+                 "--kernel-memory", "--blkio-weight", "--blkio-weight-device",
+                 "--cpu-period", "--cpu-quota", "--cpu-rt-period", "--cpu-rt-runtime",
+                 "--cpuset-cpus", "--cpuset-mems", "--device-read-bps",
+                 "--device-read-iops", "--device-write-bps", "--device-write-iops",
+                 "--detach-keys", "--health-start-interval", "--oom-score-adj",
+                 "--link-local-ip", "--network-alias", "--storage-opt":
+                _ = nextValue()
+            case "--publish-all", "-P", "--quiet", "-q",
+                 "--oom-kill-disable", "--disable-content-trust", "--sig-proxy":
+                break
             default:
-                if flag.hasPrefix("-") && flag.count <= 3 && !flag.hasPrefix("--") {
+                if flag.hasPrefix("-") && !flag.hasPrefix("--") && flag.count <= 3 {
                     if flag.contains("t") { result.tty = true }
-                } else if !flag.hasPrefix("--") {
-                    skipNext = true
                 }
             }
             index += 1
         }
         guard !result.image.isEmpty else { return nil }
-        result.command = commandTokens.joined(separator: " ")
+        result.command = commandTokens.map(quoteCommandToken).joined(separator: " ")
         return result
+    }
+
+    /// Токены команды после образа собираем обратно в строку, сохраняя
+    /// кавычки для аргументов с пробелами (`nginx -g "daemon off;"`).
+    private static func quoteCommandToken(_ token: String) -> String {
+        guard !token.isEmpty else { return "\"\"" }
+        let needsQuotes = token.contains { ch in
+            ch.isWhitespace || ch == "\"" || ch == "'" || ch == "\\" || ch == ";"
+                || ch == "&" || ch == "|" || ch == "$" || ch == "(" || ch == ")" || ch == "*"
+        }
+        guard needsQuotes else { return token }
+        let escaped = token
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "\"\(escaped)\""
     }
 
     private static func normalizeRestart(_ raw: String) -> String {
@@ -518,24 +596,45 @@ enum DockerRunParser {
         var tokens: [String] = []
         var current = ""
         var quote: Character?
-        var escape = false
-        for ch in raw {
-            if escape {
-                current.append(ch)
-                escape = false
-                continue
-            }
+        let chars = Array(raw)
+        var i = 0
+        while i < chars.count {
+            let ch = chars[i]
+            // Продолжение строки `\` + перевод строки — не часть аргумента.
             if ch == "\\" && quote != "'" {
-                escape = true
+                if i + 1 < chars.count {
+                    let next = chars[i + 1]
+                    if next == "\n" {
+                        i += 2
+                        continue
+                    }
+                    if next == "\r" {
+                        i += (i + 2 < chars.count && chars[i + 2] == "\n") ? 3 : 2
+                        continue
+                    }
+                    if next == " " || next == "\t" || next == "\"" || next == "'" || next == "\\" {
+                        current.append(next)
+                        i += 2
+                        continue
+                    }
+                }
+                // Обратный слеш в пути (C:\data) не съедаем.
+                current.append(ch)
+                i += 1
                 continue
             }
             if let q = quote {
-                if ch == q { quote = nil } else { current.append(ch) }
+                if ch == q {
+                    quote = nil
+                } else {
+                    current.append(ch)
+                }
+                i += 1
                 continue
             }
             if ch == "'" || ch == "\"" {
                 quote = ch
-            } else if ch.isWhitespace {
+            } else if ch == "\r" || ch == "\n" || ch.isWhitespace {
                 if !current.isEmpty {
                     tokens.append(current)
                     current = ""
@@ -543,6 +642,7 @@ enum DockerRunParser {
             } else {
                 current.append(ch)
             }
+            i += 1
         }
         if !current.isEmpty { tokens.append(current) }
         return tokens
