@@ -827,19 +827,3 @@
 "Скачиваю образ %@…" = "Downloading image %@…";
 "слоёв разложено: %lld из %lld" = "layers unpacked: %lld of %lld";
 
-"Поддержать автора" = "Support the Author";
-"Загружаю варианты…" = "Loading options…";
-"Спасибо, что поддерживаете Stead." = "Thank you for supporting Stead.";
-"Цена указана в валюте вашего региона." = "The price is shown in your region's currency.";
-"Поддержать" = "Support";
-"Ожидает подтверждения" = "Awaiting confirmation";
-"Закрыть" = "Close";
-"Спасибо за поддержку!" = "Thank you for your support!";
-"Готово" = "Done";
-"Повторить" = "Try Again";
-"Варианты поддержки пока недоступны. Попробуйте позже." = "Support options are not available yet. Please try again later.";
-"В App Store доступны не все варианты поддержки. Попробуйте позже." = "Not all support options are available in the App Store. Please try again later.";
-"Этот вариант поддержки сейчас недоступен. Обновите список и попробуйте ещё раз." = "This support option is currently unavailable. Refresh the list and try again.";
-"Покупки в приложении недоступны на этом устройстве." = "In-app purchases are unavailable on this device.";
-"Не удалось подтвердить покупку. Попробуйте ещё раз." = "Could not verify the purchase. Please try again.";
-"Не удалось завершить покупку. Попробуйте ещё раз." = "Could not complete the purchase. Please try again.";
