@@ -946,7 +946,7 @@ struct ContainerFormScreen: View {
                 items.append(AdvItem(option: .privileged, value: "", flag: true))
             }
             for (key, value) in draft.labels.sorted(by: { $0.key < $1.key })
-            where key != AppCatalog.humanNameLabel {
+            where !AppCatalog.isSystemLabel(key) {
                 items.append(AdvItem(option: .labels, value: "\(key)=\(value)"))
             }
             if let shm = draft.shmSizeBytes {
@@ -1250,6 +1250,11 @@ struct ContainerFormScreen: View {
                         localError = "метка должна быть в виде KEY=value"
                         return nil
                     }
+                    // Системные метки Stead (`stead.name`, `stead.scheme`,
+                    // служебные `stead.*`) не показываются в общем списке и
+                    // не редактируются через него: их значения задают поля
+                    // формы и сохраняют модель.
+                    if AppCatalog.isSystemLabel(key) { continue }
                     labels[key] = value
                 }
             case .shm:
@@ -1504,6 +1509,11 @@ struct ContainerFormScreen: View {
             var updated = original
             updated.imageReference = trimmedImage
             var labels = settings.labels
+            // Скрытые в форме системные метки Stead сохраняем из модели,
+            // чтобы открытие/сохранение настроек их не потеряло.
+            for (key, value) in original.labels where AppCatalog.isSystemLabel(key) {
+                labels[key] = value
+            }
             let cleanHuman = humanName.trimmingCharacters(in: .whitespacesAndNewlines)
             if cleanHuman.isEmpty {
                 labels.removeValue(forKey: AppCatalog.humanNameLabel)

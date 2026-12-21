@@ -29,6 +29,14 @@ enum AppCatalog {
     static let humanNameLabel = "stead.name"
     static let webSchemeLabel = "stead.scheme"
 
+    /// Метки, которыми управляет Stead (`stead.name`, `stead.scheme` и
+    /// служебные `stead.*` гостевого агента). В расширенных настройках их не
+    /// показываем: значения хранятся в `LocalContainer.labels` и задаются
+    /// своими полями формы (имя приложения, протокол), а не общим списком.
+    static func isSystemLabel(_ key: String) -> Bool {
+        key == humanNameLabel || key == webSchemeLabel || key.hasPrefix("stead.")
+    }
+
     static func webScheme(labels: [String: String]) -> AppWebScheme {
         guard let raw = labels[webSchemeLabel]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
               let value = AppWebScheme(rawValue: raw) else { return .http }
