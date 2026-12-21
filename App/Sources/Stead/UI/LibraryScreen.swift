@@ -720,6 +720,9 @@ struct LibraryScreen: View {
 
     /// Идёт ли сейчас скачивание образа и какая ссылка скачивается.
     private var activeDownloadReference: String? {
+        if let reference = controller.imageDownloadReference, !reference.isEmpty {
+            return reference
+        }
         let stage = controller.operationStage
         let prefix = "скачиваю "
         if stage.hasPrefix(prefix) {
@@ -742,19 +745,33 @@ struct LibraryScreen: View {
         return controller.operationBusy && !isSearchMode
     }
 
-    /// Название реестра для сообщения о скачивании: явный хост из ссылки,
+    /// Человеческое название реестра по каноническому хосту.
+    private func displayRegistry(_ host: String) -> String {
+        let lower = host.lowercased()
+        if lower == RegistryPriority.dockerHubHost.lowercased()
+            || lower == "docker.io"
+            || lower == "index.docker.io"
+            || lower == "registry.hub.docker.com" {
+            return "Docker Hub"
+        }
+        return host
+    }
+
+    /// Название реестра для сообщения о скачивании: реальный хост, который
+    /// нашёл движок (`imageDownloadRegistryHost`), иначе явный хост из ссылки,
     /// иначе Docker Hub.
     private func registryLabel(for reference: String) -> String {
+        if controller.imageDownloadReference == nil || controller.imageDownloadReference == reference,
+           let known = controller.imageDownloadRegistryHost?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !known.isEmpty {
+            return displayRegistry(known)
+        }
         let clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
         let first = clean.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
             .first.map(String.init) ?? ""
         let hasHost = first.contains(".") || first.contains(":") || first == "localhost"
         guard hasHost else { return "Docker Hub" }
-        let host = first.lowercased()
-        if host == RegistryPriority.dockerHubHost.lowercased() || host == "index.docker.io" {
-            return "Docker Hub"
-        }
-        return first
+        return displayRegistry(first)
     }
 
     private func downloadTitle(for reference: String) -> String {
