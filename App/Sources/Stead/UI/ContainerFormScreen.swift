@@ -26,6 +26,7 @@ struct ContainerFormScreen: View {
     @State private var extraPorts: [ExtraPortEntry] = []
     @State private var environment = ""
     @State private var command = ""
+    @State private var arguments = ""
     @State private var isApplyingDockerRun = false
     @State private var lanAccess = true
     @State private var autoStart = false
@@ -488,6 +489,13 @@ struct ContainerFormScreen: View {
                             applyDockerRunFromField(command, showError: true)
                         }
                 }
+                ListDivider()
+                fieldRow(key: "Аргументы", help: "arguments") {
+                    TextField("дополняют команду образа", text: $arguments)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .steadField()
+                }
             }
             .steadCard()
 
@@ -949,9 +957,15 @@ struct ContainerFormScreen: View {
             }
             environment = lines.joined(separator: "\n")
         }
-        // Команда контейнера — ровно то, что идёт после образа (может быть
-        // пустой): сама строка `docker run …` в поле «Команда» не остаётся.
-        command = run.command
+        // Токены после образа: если начинаются с флага, это аргументы
+        // (например Portainer: --host tcp://stead-api:2375), иначе команда.
+        let afterImage = run.command.trimmingCharacters(in: .whitespacesAndNewlines)
+        if afterImage.hasPrefix("-") {
+            arguments = afterImage
+            command = ""
+        } else {
+            command = run.command
+        }
         for option in run.options {
             addParsedOption(option)
         }
@@ -1091,7 +1105,8 @@ struct ContainerFormScreen: View {
             self.scheme = AppCatalog.webScheme(labels: draft.labels)
             self.humanName = draft.labels[AppCatalog.humanNameLabel] ?? ""
             self.environment = draft.environment.joined(separator: "\n")
-            self.command = Self.joinTokens(draft.command + draft.arguments)
+            self.command = Self.joinTokens(draft.command)
+            self.arguments = Self.joinTokens(draft.arguments)
             self.lanAccess = draft.lanAccess
             self.autoStart = draft.autoStart
             var items: [AdvItem] = []
@@ -1697,11 +1712,12 @@ struct ContainerFormScreen: View {
             do {
                 let line = command.trimmingCharacters(in: .whitespacesAndNewlines)
                 updated.command = line.isEmpty ? [] : try ContainerCommandLine.parse(line)
+                let argsLine = arguments.trimmingCharacters(in: .whitespacesAndNewlines)
+                updated.arguments = argsLine.isEmpty ? [] : try ContainerCommandLine.parse(argsLine)
             } catch {
                 localError = String(describing: error)
                 return
             }
-            updated.arguments = []
             updated.lanAccess = lanAccess
             updated.autoStart = autoStart
             updated.restartPolicy.mode = settings.restartMode
@@ -1786,6 +1802,7 @@ struct ContainerFormScreen: View {
             containerPort: containerPort,
             hostPort: hostPort,
             command: command,
+            arguments: arguments,
             environment: environment,
             shmSizeMB: settings.shmSizeBytes.map { String($0 / 1_048_576) } ?? "",
             mounts: settings.mounts,
@@ -1830,6 +1847,7 @@ struct ContainerFormScreen: View {
                     containerPort: createArgs.containerPort,
                     hostPort: createArgs.hostPort,
                     command: createArgs.command,
+                    arguments: createArgs.arguments,
                     environment: createArgs.environment,
                     shmSizeMB: createArgs.shmSizeMB,
                     mounts: createArgs.mounts,
@@ -1874,6 +1892,7 @@ struct ContainerFormScreen: View {
             containerPort: createArgs.containerPort,
             hostPort: createArgs.hostPort,
             command: createArgs.command,
+            arguments: createArgs.arguments,
             environment: createArgs.environment,
             shmSizeMB: createArgs.shmSizeMB,
             mounts: createArgs.mounts,
@@ -1999,6 +2018,7 @@ struct HelpBadge: View {
         case "port": return "Порт"
         case "env": return "Переменные окружения"
         case "command": return "Команда"
+        case "arguments": return "Аргументы"
         case "restart": return "Политика перезапуска"
         case "data": return "Данные"
         case "lan": return "Доступ с других устройств"
@@ -2048,6 +2068,8 @@ struct HelpBadge: View {
             return "Переменные окружения передаются приложению при запуске в виде KEY=value, по одной в строке."
         case "command":
             return "Команда заменяет CMD образа. Если поле пустое, приложение запускает команду по умолчанию из образа."
+        case "arguments":
+            return "Аргументы дополняют ENTRYPOINT или команду образа, например --host tcp://stead-api:2375. Если поле пустое, аргументы не передаются."
         case "restart":
             return "Политика перезапуска: «При сбое» — только после ошибки; «Всегда» и «Пока не остановлено» — после любого завершения, пока приложение не остановлено вручную."
         case "data":
