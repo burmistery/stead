@@ -114,10 +114,21 @@ public enum GuestImageProgressPolicy {
         )
     }
 
+    /// Согласование слова «слой» с числом: 1 слой, 2 слоя, 5 слоёв, 22 слоя.
+    public static func layersWord(_ count: Int) -> String {
+        let mod100 = count % 100
+        if (11...14).contains(mod100) { return "слоёв" }
+        switch count % 10 {
+        case 1: return "слой"
+        case 2...4: return "слоя"
+        default: return "слоёв"
+        }
+    }
+
     /// Строка для журнала в начале распаковки (один раз на образ).
     public static func unpackStartLog(reference: String, display: GuestImageProgressDisplay) -> String {
         if display.unpackTotal > 0 {
-            return "образ \(reference): слои скачаны, распаковываю \(display.unpackTotal) слоёв"
+            return "образ \(reference): слои скачаны, распаковываю \(display.unpackTotal) \(layersWord(display.unpackTotal))"
         }
         return "образ \(reference): слои скачаны, распаковываю"
     }

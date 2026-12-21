@@ -68,6 +68,14 @@ final class GuestImageProgressTests: XCTestCase {
         )
     }
 
+    func testLayersWordAgreesWithNumber() {
+        XCTAssertEqual(GuestImageProgressPolicy.layersWord(1), "слой")
+        XCTAssertEqual(GuestImageProgressPolicy.layersWord(3), "слоя")
+        XCTAssertEqual(GuestImageProgressPolicy.layersWord(5), "слоёв")
+        XCTAssertEqual(GuestImageProgressPolicy.layersWord(11), "слоёв")
+        XCTAssertEqual(GuestImageProgressPolicy.layersWord(22), "слоя")
+    }
+
     func testUnpackStartLogReportsLayerTotal() {
         let value = DockerPullProgress(statusText: "распаковываю слои: 0 из 22, прошло 0:00")
         let display = GuestImageProgressPolicy.display(value, reference: "home-assistant/home-assistant:stable")
@@ -76,7 +84,7 @@ final class GuestImageProgressTests: XCTestCase {
                 reference: "home-assistant/home-assistant:stable",
                 display: display
             ),
-            "образ home-assistant/home-assistant:stable: слои скачаны, распаковываю 22 слоёв"
+            "образ home-assistant/home-assistant:stable: слои скачаны, распаковываю 22 слоя"
         )
     }
 }
