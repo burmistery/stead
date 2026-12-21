@@ -32,4 +32,16 @@ public enum AdoptedContainerDefaults {
         guard !command.isEmpty else { return [] }
         return command == imageCommand ? [] : command
     }
+
+    /// Оставить только метки, которые не пришли из образа: Docker inspect
+    /// отдаёт склеенный набор меток образа и контейнера, а в форме
+    /// расширенных настроек должны быть только заданные пользователем.
+    public static func labels(
+        _ labels: [String: String],
+        imageLabels: [String: String]
+    ) -> [String: String] {
+        labels.filter { key, value in
+            imageLabels[key] != value
+        }
+    }
 }

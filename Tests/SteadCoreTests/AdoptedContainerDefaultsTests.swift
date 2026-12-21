@@ -62,6 +62,24 @@ final class AdoptedContainerDefaultsTests: XCTestCase {
         XCTAssertEqual(filtered, ["PATH=/custom/bin", "TZ=Europe/Moscow"])
     }
 
+    func testAdoptKeepsOnlyUserLabels() {
+        let imageLabels = [
+            "org.opencontainers.image.title": "nginx",
+            "org.opencontainers.image.version": "1.29.3",
+        ]
+        let containerLabels = imageLabels.merging([
+            "stead.scheme": "https",
+            "com.example.team": "ops",
+        ]) { _, new in new }
+
+        let filtered = AdoptedContainerDefaults.labels(
+            containerLabels,
+            imageLabels: imageLabels
+        )
+
+        XCTAssertEqual(filtered, ["stead.scheme": "https", "com.example.team": "ops"])
+    }
+
     func testCommandFromImageOrEmptyStaysEmpty() {
         XCTAssertEqual(
             AdoptedContainerDefaults.command([], imageCommand: imageCommand),

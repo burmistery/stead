@@ -6779,9 +6779,14 @@ final class EngineController: ObservableObject {
                         imageCommand: imageConfig.config.cmd
                     )
                 }
+                if let labels = info.config?.labels {
+                    local.labels = AdoptedContainerDefaults.labels(
+                        labels,
+                        imageLabels: imageConfig.config.labels
+                    )
+                }
             }
             if let user = info.config?.user { local.user = user }
-            if let labels = info.config?.labels { local.labels = labels }
             if let memory = info.hostConfig?.memory, memory > 0 {
                 local.memoryLimitMB = Int(memory / 1_048_576)
             }
