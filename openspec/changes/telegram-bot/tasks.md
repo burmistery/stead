@@ -1,0 +1,20 @@
+# Задачи: Telegram-бот @stead_app и строка «Поддержка»
+
+## Требования и макет
+- [x] Требование зафиксировано в `docs/design/ui-requirements.md` §1.88 (владелец: `@stead_app`, `@burmistery`, строка «Поддержка»)
+- [ ] `designer`: строка «Поддержка» в `s-settings` (paperplane) и описание в `ui-concept.md`/`META.settings`
+
+## UI (frontend)
+- [x] Строка «Поддержка» в `SettingsScreen`, открывает `https://t.me/stead_app` внешним приложением
+- [x] Строка в `App/Localization/en.lproj` («Support»)
+
+## Бот (dev)
+- [ ] Сервис бота (Python 3 stdlib, long polling): меню, заявки владельцу, конфиг поддержки, тесты
+- [ ] Инструкция запуска (systemd/env-файл с токеном) и `support.json`-пример без реальных реквизитов
+
+## Владелец
+- [ ] Хостинг/VPS с доступом в Telegram (на машине разработки api.telegram.org недоступен)
+- [ ] Токен перевыпущен в BotFather и положен в `/etc/stead-bot/env` (в переписку/репозиторий не присылать)
+- [ ] Написать боту `/start` с аккаунта `@burmistery` (чтобы бот знал chat_id для заявок)
+- [ ] Реквизиты поддержки (СБП/карта/Boosty) в серверный `support.json`
+- [ ] Провайдер оплат (рекомендован ЮKassa) и самозанятость/налоги — решение владельца

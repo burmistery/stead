@@ -827,3 +827,5 @@
 "Скачиваю образ %@…" = "Downloading image %@…";
 "слоёв разложено: %lld из %lld" = "layers unpacked: %lld of %lld";
 
+
+"Поддержка" = "Support";

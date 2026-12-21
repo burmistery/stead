@@ -24,6 +24,7 @@ struct SettingsScreen: View {
                     registriesCard
                     storageCard
                     appearanceCard
+                    supportCard
                     aboutCard
                 }
                 .padding(.horizontal, SteadMetrics.screenPadding)
@@ -254,6 +255,20 @@ struct SettingsScreen: View {
             : loc("Своих реестров: %lld", controller.registryAccounts.count)
     }
 
+
+    private var supportCard: some View {
+        Button {
+            guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
+            if let url = URL(string: "https://t.me/stead_app") {
+                UIApplication.shared.open(url)
+            }
+        } label: {
+            TiledRow(glyph: .paperplane, tint: .blue, title: "Поддержка", subtitle: "", chevron: true) { EmptyView() }
+                .steadCard()
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 18)
+    }
 
     private var aboutCard: some View {
         Button {
