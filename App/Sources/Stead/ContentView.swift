@@ -87,38 +87,125 @@ struct SteadBackground: View {
 struct MainTabs: View {
     @Binding var tab: SteadTab
     @State private var resetTokens: [SteadTab: Int] = [:]
+    @State private var tabBarHidden = false
 
     var body: some View {
-        TabView(selection: $tab) {
-            AppsScreen(tab: $tab, resetToken: resetTokens[.apps] ?? 0)
-                .tabItem {
-                    Label(SteadTab.apps.title, systemImage: SteadTab.apps.glyph.systemName)
-                }
-                .tag(SteadTab.apps)
+        ZStack(alignment: .bottom) {
+            // Родной свайп между страницами (UIPageViewController под капотом):
+            // перетаскивание пальца по экрану не нажимает кнопки под пальцем.
+            TabView(selection: $tab) {
+                AppsScreen(tab: $tab, resetToken: resetTokens[.apps] ?? 0)
+                    .tag(SteadTab.apps)
+                LibraryScreen(tab: $tab, resetToken: resetTokens[.library] ?? 0)
+                    .tag(SteadTab.library)
+                StorageTabScreen(isActive: tab == .storage, resetToken: resetTokens[.storage] ?? 0)
+                    .tag(SteadTab.storage)
+                SettingsScreen(resetToken: resetTokens[.settings] ?? 0)
+                    .tag(SteadTab.settings)
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea(.container, edges: .bottom)
+            .onPreferenceChange(TabBarHiddenKey.self) { tabBarHidden = $0 }
 
-            LibraryScreen(tab: $tab, resetToken: resetTokens[.library] ?? 0)
-                .tabItem {
-                    Label(SteadTab.library.title, systemImage: SteadTab.library.glyph.systemName)
-                }
-                .tag(SteadTab.library)
-
-            StorageTabScreen(isActive: tab == .storage, resetToken: resetTokens[.storage] ?? 0)
-                .tabItem {
-                    Label(SteadTab.storage.title, systemImage: SteadTab.storage.glyph.systemName)
-                }
-                .tag(SteadTab.storage)
-
-            SettingsScreen(resetToken: resetTokens[.settings] ?? 0)
-                .tabItem {
-                    Label(SteadTab.settings.title, systemImage: SteadTab.settings.glyph.systemName)
-                }
-                .tag(SteadTab.settings)
+            if !tabBarHidden {
+                SteadTabBar(tab: $tab, onSelect: select)
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 20)
+                    .transition(.opacity)
+            }
         }
         // При уходе с вкладки её стек сбрасывается сразу, пока она скрыта:
         // при возврате открывается корневой экран, без мелькания вложенного.
         .onChange(of: tab) { old, new in
             guard old != new else { return }
             resetTokens[old, default: 0] &+= 1
+        }
+    }
+
+    private func select(_ item: SteadTab) {
+        if tab == item {
+            // Повторное нажатие активной вкладки возвращает её к корню.
+            resetTokens[item, default: 0] &+= 1
+        } else {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                tab = item
+            }
+        }
+        Haptics.tap()
+    }
+}
+
+/// Экран вкладки (например терминал) может скрыть плавающую панель вкладок.
+struct TabBarHiddenKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+/// Плавающий островок вкладок на нативном Liquid Glass (iOS 26 `.glassEffect`,
+/// на более старых версиях — прежняя стеклянная подложка).
+struct SteadTabBar: View {
+    @Binding var tab: SteadTab
+    let onSelect: (SteadTab) -> Void
+
+    private let tabs: [SteadTab] = SteadTab.allCases
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(tabs, id: \.self) { item in
+                Button {
+                    onSelect(item)
+                } label: {
+                    ZStack {
+                        if tab == item {
+                            Capsule(style: .continuous)
+                                .fill(
+                                    Color.dynamic(
+                                        dark: Color.white.opacity(0.16),
+                                        light: Color.white.opacity(0.80)
+                                    )
+                                )
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(
+                                            Color.dynamic(
+                                                dark: Color.white.opacity(0.42),
+                                                light: Color.black.opacity(0.12)
+                                            ),
+                                            lineWidth: 0.9
+                                        )
+                                )
+                                .padding(2)
+                        }
+                        Image(systemName: item.glyph.systemName)
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(tab == item ? SteadColors.label : SteadColors.label2)
+                            .scaleEffect(tab == item ? 1.03 : 1.0)
+                            .animation(.easeOut(duration: 0.18), value: tab)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.title)
+                .accessibilityAddTraits(tab == item ? .isSelected : [])
+            }
+        }
+        .padding(8)
+        .frame(height: 62)
+        .modifier(NativeGlassIsland())
+    }
+}
+
+private struct NativeGlassIsland: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: Capsule(style: .continuous))
+        } else {
+            content.glassPill(radius: 31)
         }
     }
 }

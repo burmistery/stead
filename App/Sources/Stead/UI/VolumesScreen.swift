@@ -69,7 +69,7 @@ struct VolumeEditorScreen: View {
         }
         // Плавающая панель вкладок перекрывает низ экрана: заканчиваем поле
         // редактора выше неё, чтобы последние строки файла не уходили под кнопки.
-        .padding(.bottom, 16)
+        .padding(.bottom, 96)
         .background(SteadColors.bg)
         .navigationTitle((path as NSString).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)

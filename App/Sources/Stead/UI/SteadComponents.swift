@@ -510,7 +510,7 @@ struct ToastView: View {
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-            .padding(.bottom, 16)
+            .padding(.bottom, 90)
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

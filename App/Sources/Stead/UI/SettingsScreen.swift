@@ -27,7 +27,7 @@ struct SettingsScreen: View {
                     aboutCard
                 }
                 .padding(.horizontal, SteadMetrics.screenPadding)
-                .padding(.bottom, 24)
+                .padding(.bottom, 130)
             }
             .scrollIndicators(.hidden)
             .safeAreaPadding(.top, 8)

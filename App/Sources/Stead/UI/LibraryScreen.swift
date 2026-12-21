@@ -434,7 +434,7 @@ struct LibraryScreen: View {
                 if selectingImages {
                     imageSelectionBar
                         .padding(.horizontal, 16)
-                        .padding(.bottom, 12)
+                        .padding(.bottom, 96)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -1344,7 +1344,7 @@ struct ImageDetailScreen: View {
             )
             .padding(.horizontal, SteadMetrics.screenPadding)
             .padding(.top, 12)
-            .padding(.bottom, 24)
+            .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
         .steadScreenBackground()

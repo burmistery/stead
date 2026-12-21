@@ -152,7 +152,7 @@ struct VolumesScreen: View {
                 }
             }
             .padding(.horizontal, SteadMetrics.screenPadding)
-            .padding(.bottom, 24)
+            .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
@@ -966,7 +966,7 @@ struct VolumeFilesScreen: View {
             .padding(.vertical, 9)
             .glassPill(radius: 22)
             .padding(.horizontal, 16)
-            .padding(.bottom, 16)
+            .padding(.bottom, 96)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if let pendingTransfer, !isSearchActive {
             HStack(spacing: 8) {
@@ -992,7 +992,7 @@ struct VolumeFilesScreen: View {
             .padding(.vertical, 9)
             .glassPill(radius: 22)
             .padding(.horizontal, 16)
-            .padding(.bottom, 16)
+            .padding(.bottom, 96)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }

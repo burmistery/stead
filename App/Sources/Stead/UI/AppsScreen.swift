@@ -637,7 +637,7 @@ struct AppsScreen: View {
                     }
                 }
                 .padding(.horizontal, SteadMetrics.screenPadding)
-                .padding(.bottom, selection == nil ? 24 : 104)
+                .padding(.bottom, selection == nil ? 112 : 272)
                 .animation(
                     .spring(response: 0.45, dampingFraction: 0.84),
                     value: runningCells.map(\.id)
@@ -1342,7 +1342,7 @@ struct AppsScreen: View {
         .padding(.vertical, 10)
         .glassPill(radius: 22)
         .padding(.horizontal, 20)
-        .padding(.bottom, 12)
+        .padding(.bottom, 96)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
