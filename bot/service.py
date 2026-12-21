@@ -32,8 +32,14 @@ from .logic import (
     OWNER_WELCOME_TEMPLATE,
     SUPPORT_NOT_CONFIGURED_TEXT,
     SUPPORT_SEND_ERROR_TEXT,
+    STARS_CURRENCY,
+    STARS_PAYLOAD_PREFIX,
+    STARS_SEND_ERROR_TEXT,
+    STARS_THANKS_TEMPLATE,
+    STARS_UNAVAILABLE_TEXT,
     TEXT_ONLY_TEXT,
     UNKNOWN_TEXT,
+    PROCESSED_PAYMENTS_LIMIT,
     StateError,
     SupportConfig,
     SupportConfigError,
@@ -45,8 +51,10 @@ from .logic import (
     normalize_username,
     parse_command,
     parse_support_config,
+    parse_support_stars_payload,
     resolve_qr_path,
     split_message,
+    support_inline_keyboard,
 )
 from .logic import MENU_BUTTONS  # noqa: F401  (реэкспорт для тестов/интеграции)
 
@@ -302,6 +310,55 @@ class TelegramAPI:
             payload["reply_markup"] = reply_markup
         return self._call("sendMessage", payload)
 
+    def answer_callback_query(
+        self,
+        callback_query_id: str,
+        text: str | None = None,
+        show_alert: bool = False,
+    ) -> Any:
+        payload: dict[str, Any] = {"callback_query_id": callback_query_id}
+        if text:
+            payload["text"] = text
+            payload["show_alert"] = show_alert
+        return self._call("answerCallbackQuery", payload)
+
+    def answer_pre_checkout_query(
+        self,
+        pre_checkout_query_id: str,
+        ok: bool,
+        error_message: str | None = None,
+    ) -> Any:
+        payload: dict[str, Any] = {
+            "pre_checkout_query_id": pre_checkout_query_id,
+            "ok": ok,
+        }
+        if error_message:
+            payload["error_message"] = error_message
+        return self._call("answerPreCheckoutQuery", payload)
+
+    def send_invoice(
+        self,
+        chat_id: int,
+        title: str,
+        description: str,
+        payload: str,
+        currency: str,
+        prices: list[dict[str, Any]],
+        provider_token: str = "",
+    ) -> Any:
+        return self._call(
+            "sendInvoice",
+            {
+                "chat_id": chat_id,
+                "title": title,
+                "description": description,
+                "payload": payload,
+                "provider_token": provider_token,
+                "currency": currency,
+                "prices": prices,
+            },
+        )
+
     def send_photo(
         self,
         chat_id: int,
@@ -398,11 +455,13 @@ class BotService:
                 continue
             qr_paths.append((method.name, path))
         attached_names = {name for name, _ in qr_paths}
+        inline_keyboard = support_inline_keyboard(support)
+        reply_markup = inline_keyboard if inline_keyboard is not None else menu_keyboard()
         try:
             self._send_text(
                 chat_id,
                 format_support_message(support, qr_attached_names=attached_names),
-                reply_markup=menu_keyboard(),
+                reply_markup=reply_markup,
             )
         except TelegramError as error:
             logger.warning("Не удалось отправить способы поддержки: %s", error)
@@ -416,6 +475,143 @@ class BotService:
                 self.api.send_photo(chat_id, path, caption=f"QR-код: {name}")
             except TelegramError as error:
                 logger.warning("Не удалось отправить QR-код «%s»: %s", name, error)
+
+    def _answer_callback(
+        self,
+        callback_id: str,
+        text: str | None = None,
+        show_alert: bool = False,
+    ) -> None:
+        try:
+            self.api.answer_callback_query(callback_id, text=text, show_alert=show_alert)
+        except TelegramError as error:
+            logger.warning("Не удалось ответить на нажатие кнопки: %s", error)
+
+    def _handle_callback_query(self, callback: Mapping[str, Any]) -> None:
+        callback_id = callback.get("id")
+        if not isinstance(callback_id, str) or not callback_id:
+            return
+        sender = callback.get("from")
+        if isinstance(sender, dict) and sender.get("is_bot"):
+            return
+        amount = parse_support_stars_payload(callback.get("data"))
+        if amount is None:
+            # Кнопка от старого сообщения или чужой payload — просто закрываем
+            # ожидание нажатия, ничего не отправляя и не падая.
+            self._answer_callback(callback_id)
+            return
+        support = self._load_support()
+        if (
+            support is None
+            or support.stars is None
+            or not support.stars.enabled
+            or amount not in support.stars.amounts
+        ):
+            self._answer_callback(callback_id, text=STARS_UNAVAILABLE_TEXT)
+            return
+        message = callback.get("message")
+        chat = message.get("chat") if isinstance(message, dict) else None
+        chat_id = chat.get("id") if isinstance(chat, dict) else None
+        if isinstance(chat_id, bool) or not isinstance(chat_id, int):
+            self._answer_callback(callback_id, text=STARS_UNAVAILABLE_TEXT)
+            return
+        payload = f"{STARS_PAYLOAD_PREFIX}{amount}"
+        try:
+            self.api.send_invoice(
+                chat_id,
+                title=support.stars.title,
+                description=support.stars.description,
+                payload=payload,
+                currency=STARS_CURRENCY,
+                prices=[{"label": support.stars.title, "amount": amount}],
+                provider_token="",
+            )
+        except TelegramError as error:
+            logger.warning("Не удалось отправить счёт Stars: %s", error)
+            self._answer_callback(callback_id, text=STARS_SEND_ERROR_TEXT)
+            return
+        self._answer_callback(callback_id)
+
+    def _handle_pre_checkout_query(self, query: Mapping[str, Any]) -> None:
+        query_id = query.get("id")
+        if not isinstance(query_id, str) or not query_id:
+            return
+        amount = parse_support_stars_payload(query.get("invoice_payload"))
+        total = query.get("total_amount")
+        currency = query.get("currency")
+        valid = (
+            currency == STARS_CURRENCY
+            and amount is not None
+            and isinstance(total, int)
+            and not isinstance(total, bool)
+            and total == amount
+        )
+        if valid:
+            support = self._load_support()
+            valid = bool(
+                support is not None
+                and support.stars is not None
+                and support.stars.enabled
+                and amount in support.stars.amounts
+            )
+        try:
+            self.api.answer_pre_checkout_query(
+                query_id,
+                ok=valid,
+                error_message=None if valid else STARS_UNAVAILABLE_TEXT,
+            )
+        except TelegramError as error:
+            logger.warning("Не удалось ответить на pre_checkout_query: %s", error)
+
+    def _handle_successful_payment(
+        self, message: Mapping[str, Any], payment: Mapping[str, Any]
+    ) -> None:
+        payload = payment.get("invoice_payload")
+        amount = parse_support_stars_payload(payload)
+        total = payment.get("total_amount")
+        currency = payment.get("currency")
+        charge_id = payment.get("telegram_payment_charge_id")
+        if (
+            amount is None
+            or currency != STARS_CURRENCY
+            or isinstance(total, bool)
+            or not isinstance(total, int)
+            or total != amount
+            or not isinstance(charge_id, str)
+            or not charge_id
+        ):
+            logger.warning(
+                "Неизвестный платёж Stars проигнорирован: payload=%r, currency=%r, amount=%r",
+                payload,
+                currency,
+                total,
+            )
+            return
+        if charge_id in self.state.processed_payments:
+            logger.info("Повторное уведомление об оплате Stars %s проигнорировано", charge_id)
+            return
+        try:
+            self.state.enqueue_stars_payment(
+                message,
+                amount=amount,
+                charge_id=charge_id,
+                payload=str(payload),
+            )
+        except ValueError as error:
+            logger.warning("Не удалось сохранить уведомление об оплате Stars: %s", error)
+            return
+        self.state.processed_payments.append(charge_id)
+        if len(self.state.processed_payments) > PROCESSED_PAYMENTS_LIMIT:
+            self.state.processed_payments = self.state.processed_payments[-PROCESSED_PAYMENTS_LIMIT:]
+        self._save_state()
+        chat = message.get("chat") or {}
+        chat_id = chat.get("id") if isinstance(chat, dict) else None
+        if isinstance(chat_id, int) and not isinstance(chat_id, bool):
+            try:
+                self._send_menu(chat_id, STARS_THANKS_TEMPLATE.format(amount=amount))
+            except TelegramError as error:
+                logger.warning("Не удалось поблагодарить за оплату Stars: %s", error)
+        self.flush_queue()
 
     def flush_queue(self) -> int:
         """Досылает очередь заявок владельцу; при сбое оставляет запись в очереди."""
@@ -436,6 +632,14 @@ class BotService:
         return sent
 
     def handle_update(self, update: Mapping[str, Any]) -> None:
+        callback = update.get("callback_query")
+        if isinstance(callback, dict):
+            self._handle_callback_query(callback)
+            return
+        pre_checkout = update.get("pre_checkout_query")
+        if isinstance(pre_checkout, dict):
+            self._handle_pre_checkout_query(pre_checkout)
+            return
         message = update.get("message")
         if not isinstance(message, dict):
             return
@@ -452,6 +656,10 @@ class BotService:
         text = str(message.get("text") or "").strip()
         sender_raw = message.get("from")
         sender: dict[str, Any] = sender_raw if isinstance(sender_raw, dict) else {}
+        payment = message.get("successful_payment")
+        if isinstance(payment, dict):
+            self._handle_successful_payment(message, payment)
+            return
         is_owner = is_owner_start(
             {"text": text, "from": sender}, self.config.owner_username
         ) or (
@@ -560,6 +768,13 @@ def check_config(config: BotConfig) -> int:
     )
     if support.payments and support.payments.enabled:
         print("Внимание: payments.enabled=true, но автоматический приём платежей не подключён")
+    if support.stars is None:
+        print("Telegram Stars: не настроены (секции stars нет)")
+    elif support.stars.enabled:
+        amounts = ", ".join(str(value) for value in support.stars.amounts)
+        print(f"Telegram Stars: включены, суммы: {amounts}, заголовок: {support.stars.title}")
+    else:
+        print("Telegram Stars: выключены")
     return 0
 
 

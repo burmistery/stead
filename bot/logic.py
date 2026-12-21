@@ -31,6 +31,7 @@ MENU_BUTTONS: tuple[str, ...] = (
 KIND_BUG = "bug"
 KIND_IMPROVEMENT = "improvement"
 KIND_LETTER = "letter"
+KIND_STARS = "stars"
 
 MENU_TO_KIND: dict[str, str] = {
     MENU_BUG: KIND_BUG,
@@ -42,6 +43,7 @@ KIND_TITLES: dict[str, str] = {
     KIND_BUG: MENU_BUG,
     KIND_IMPROVEMENT: MENU_IMPROVEMENT,
     KIND_LETTER: MENU_LETTER,
+    KIND_STARS: "Поддержка звёздами",
 }
 
 KIND_PROMPTS: dict[str, str] = {
@@ -92,6 +94,17 @@ SUPPORT_NOT_CONFIGURED_TEXT = (
 SUPPORT_SEND_ERROR_TEXT = (
     "Не удалось отправить способы поддержки. Попробуйте ещё раз позже."
 )
+STARS_CURRENCY = "XTR"
+STARS_PAYLOAD_PREFIX = "stead:stars:"
+MIN_STARS_AMOUNT = 1
+MAX_STARS_AMOUNT = 10000
+MAX_STARS_AMOUNTS = 12
+DEFAULT_STARS_AMOUNTS = (50, 100, 250, 500, 1000)
+DEFAULT_STARS_TITLE = "Поддержать Stead звёздами"
+DEFAULT_STARS_DESCRIPTION = "Спасибо за поддержку разработки Stead!"
+STARS_THANKS_TEMPLATE = "Спасибо за поддержку! Получено {amount} ⭐ (Telegram Stars)."
+STARS_UNAVAILABLE_TEXT = "Оплата звёздами сейчас недоступна."
+STARS_SEND_ERROR_TEXT = "Не удалось открыть оплату. Попробуйте ещё раз позже."
 
 
 def normalize_username(value: str | None) -> str | None:
@@ -209,6 +222,7 @@ class BotState:
     owner_chat_id: int | None = None
     awaiting: dict[str, str] = field(default_factory=dict)
     queue: list[Application] = field(default_factory=list)
+    processed_payments: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -216,6 +230,7 @@ class BotState:
             "owner_chat_id": self.owner_chat_id,
             "awaiting": dict(self.awaiting),
             "queue": [entry.to_dict() for entry in self.queue],
+            "processed_payments": list(self.processed_payments),
         }
 
     @classmethod
@@ -242,7 +257,17 @@ class BotState:
         if not isinstance(queue_raw, list):
             raise StateError("Некорректное поле queue в файле состояния")
         queue = [Application.from_dict(item) for item in queue_raw]
-        return cls(owner_chat_id=owner_chat_id, awaiting=awaiting, queue=queue)
+        processed_raw = data.get("processed_payments", [])
+        if not isinstance(processed_raw, list) or any(
+            not isinstance(item, str) or not item for item in processed_raw
+        ):
+            raise StateError("Некорректное поле processed_payments в файле состояния")
+        return cls(
+            owner_chat_id=owner_chat_id,
+            awaiting=awaiting,
+            queue=queue,
+            processed_payments=list(processed_raw[-PROCESSED_PAYMENTS_LIMIT:]),
+        )
 
     @classmethod
     def load(cls, path: str | os.PathLike[str]) -> "BotState":
@@ -331,6 +356,42 @@ class BotState:
         self.queue.append(entry)
         return entry
 
+    def enqueue_stars_payment(
+        self,
+        message: Mapping[str, Any],
+        amount: int,
+        charge_id: str,
+        payload: str,
+        now: datetime | None = None,
+        entry_id: str | None = None,
+    ) -> Application:
+        """Уведомление владельцу об оплате Stars (в ту же очередь, что заявки)."""
+        sender = message.get("from") or {}
+        chat = message.get("chat") or {}
+        chat_id = _as_int(chat.get("id")) if isinstance(chat, Mapping) else None
+        if chat_id is None:
+            raise ValueError("В сообщении нет chat.id")
+        user_id = _as_int(sender.get("id")) if isinstance(sender, Mapping) else None
+        username = normalize_username(sender.get("username")) if isinstance(sender, Mapping) else None
+        first_name = str(sender.get("first_name") or "").strip() if isinstance(sender, Mapping) else ""
+        last_name = str(sender.get("last_name") or "").strip() if isinstance(sender, Mapping) else ""
+        display_name = " ".join(part for part in (first_name, last_name) if part)
+        if not display_name:
+            display_name = "Без имени"
+        created = now or datetime.now(timezone.utc)
+        entry = Application(
+            id=entry_id or uuid.uuid4().hex,
+            kind=KIND_STARS,
+            chat_id=chat_id,
+            user_id=user_id,
+            username=username,
+            display_name=display_name,
+            text=f"Сумма Stars: {amount} ⭐\ncharge_id: {charge_id}\npayload: {payload}",
+            created_at=created.isoformat(timespec="seconds"),
+        )
+        self.queue.append(entry)
+        return entry
+
     def pop_queue_head(self) -> Application | None:
         if not self.queue:
             return None
@@ -338,6 +399,7 @@ class BotState:
 
 
 STATE_VERSION = 1
+PROCESSED_PAYMENTS_LIMIT = 200
 
 
 class StateError(Exception):
@@ -352,6 +414,13 @@ def format_owner_application(entry: Application) -> str:
         details.append(f"id {entry.user_id}")
     details.append(f"чат {entry.chat_id}")
     title = KIND_TITLES.get(entry.kind, entry.kind)
+    if entry.kind == KIND_STARS:
+        return (
+            f"Оплата Stars: {title}\n"
+            f"От: {sender} ({', '.join(details)})\n"
+            f"\n"
+            f"{entry.text}"
+        )
     return (
         f"Новая заявка: {title}\n"
         f"От: {sender} ({', '.join(details)})\n"
@@ -418,12 +487,23 @@ class SupportPayments:
 
 
 @dataclass
+class SupportStars:
+    """Необязательная оплата Telegram Stars (XTR)."""
+
+    enabled: bool = False
+    amounts: list[int] = field(default_factory=lambda: list(DEFAULT_STARS_AMOUNTS))
+    title: str = DEFAULT_STARS_TITLE
+    description: str = DEFAULT_STARS_DESCRIPTION
+
+
+@dataclass
 class SupportConfig:
     title: str
     intro: str
     methods: list[SupportMethod]
     footer: str = ""
     payments: SupportPayments | None = None
+    stars: SupportStars | None = None
 
 
 def _optional_string(data: Mapping[str, Any], key: str) -> str:
@@ -433,6 +513,42 @@ def _optional_string(data: Mapping[str, Any], key: str) -> str:
     if not isinstance(value, str):
         raise SupportConfigError(f"Поле «{key}» должно быть строкой")
     return value.strip()
+
+
+def _parse_stars(raw: Any) -> SupportStars:
+    if not isinstance(raw, dict):
+        raise SupportConfigError("Поле stars должно быть объектом")
+    enabled = raw.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise SupportConfigError("Поле stars.enabled должно быть true/false")
+    amounts_raw = raw.get("amounts")
+    if amounts_raw is None:
+        amounts = list(DEFAULT_STARS_AMOUNTS)
+    else:
+        if not isinstance(amounts_raw, list):
+            raise SupportConfigError("Поле stars.amounts должно быть списком целых чисел")
+        if not amounts_raw:
+            raise SupportConfigError("Поле stars.amounts не может быть пустым")
+        if len(amounts_raw) > MAX_STARS_AMOUNTS:
+            raise SupportConfigError(f"В stars.amounts не больше {MAX_STARS_AMOUNTS} сумм")
+        amounts = []
+        for value in amounts_raw:
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise SupportConfigError("Суммы stars.amounts должны быть целыми числами")
+            if value < MIN_STARS_AMOUNT or value > MAX_STARS_AMOUNT:
+                raise SupportConfigError(
+                    f"Сумма Stars должна быть от {MIN_STARS_AMOUNT} до {MAX_STARS_AMOUNT}"
+                )
+            if value in amounts:
+                raise SupportConfigError(f"Сумма Stars {value} указана дважды")
+            amounts.append(value)
+    title = _optional_string(raw, "title") or DEFAULT_STARS_TITLE
+    description = _optional_string(raw, "description") or DEFAULT_STARS_DESCRIPTION
+    if len(title) > 32:
+        raise SupportConfigError("Поле stars.title должно быть не длиннее 32 символов")
+    if len(description) > 255:
+        raise SupportConfigError("Поле stars.description должно быть не длиннее 255 символов")
+    return SupportStars(enabled=enabled, amounts=amounts, title=title, description=description)
 
 
 def parse_support_config(data: Any) -> SupportConfig:
@@ -486,12 +602,16 @@ def parse_support_config(data: Any) -> SupportConfig:
             provider_token_env=_optional_string(payments_raw, "provider_token_env"),
             note=_optional_string(payments_raw, "note"),
         )
+    stars: SupportStars | None = None
+    if "stars" in data and data.get("stars") is not None:
+        stars = _parse_stars(data.get("stars"))
     return SupportConfig(
         title=title,
         intro=intro,
         methods=methods,
         footer=footer,
         payments=payments,
+        stars=stars,
     )
 
 
@@ -503,6 +623,46 @@ def resolve_qr_path(base_dir: str | os.PathLike[str], qr_file: str) -> Path | No
         return full if full.is_file() else None
     except OSError:
         return None
+
+
+def support_stars_payload(amount: int) -> str:
+    if isinstance(amount, bool) or not isinstance(amount, int):
+        raise ValueError("Сумма Stars должна быть целым числом")
+    if amount < MIN_STARS_AMOUNT or amount > MAX_STARS_AMOUNT:
+        raise ValueError(f"Сумма Stars должна быть от {MIN_STARS_AMOUNT} до {MAX_STARS_AMOUNT}")
+    return f"{STARS_PAYLOAD_PREFIX}{amount}"
+
+
+def parse_support_stars_payload(payload: Any) -> int | None:
+    if not isinstance(payload, str) or not payload.startswith(STARS_PAYLOAD_PREFIX):
+        return None
+    tail = payload[len(STARS_PAYLOAD_PREFIX):]
+    if not tail.isdigit():
+        return None
+    amount = int(tail)
+    if amount < MIN_STARS_AMOUNT or amount > MAX_STARS_AMOUNT:
+        return None
+    if str(amount) != tail:
+        return None
+    return amount
+
+
+def support_inline_keyboard(config: SupportConfig) -> dict[str, Any] | None:
+    """Inline-кнопки: «Открыть <способ>» для url и суммы Stars."""
+    rows: list[list[dict[str, Any]]] = []
+    for method in config.methods:
+        if method.url:
+            rows.append([{"text": f"Открыть {method.name}", "url": method.url}])
+    if config.stars and config.stars.enabled:
+        buttons = [
+            {"text": f"{amount} ⭐", "callback_data": support_stars_payload(amount)}
+            for amount in config.stars.amounts
+        ]
+        for index in range(0, len(buttons), 3):
+            rows.append(buttons[index:index + 3])
+    if not rows:
+        return None
+    return {"inline_keyboard": rows}
 
 
 def format_support_message(
@@ -523,6 +683,8 @@ def format_support_message(
             lines.append("QR-код: отдельным сообщением ниже.")
         if method.note:
             lines.append(method.note)
+    if config.stars and config.stars.enabled:
+        lines.extend(["", "Поддержать звёздами Telegram: выберите сумму кнопкой ниже."])
     if config.footer:
         lines.extend(["", config.footer])
     return "\n".join(lines)

@@ -16,6 +16,7 @@ from bot.service import (
     BotConfig,
     BotConfigError,
     BotService,
+    TelegramAPI,
     TelegramError,
     check_config,
 )
@@ -30,6 +31,9 @@ class FakeAPI:
     def __init__(self):
         self.messages = []
         self.photos = []
+        self.invoices = []
+        self.callback_answers = []
+        self.pre_checkout_answers = []
         self.fail_chat = None
 
     def send_message(self, chat_id, text, reply_markup=None):
@@ -43,6 +47,36 @@ class FakeAPI:
             raise TelegramError("sendPhoto", "сеть недоступна")
         self.photos.append({"chat_id": chat_id, "path": photo_path, "caption": caption})
         return {"message_id": len(self.photos)}
+
+    def send_invoice(self, chat_id, title, description, payload, currency, prices, provider_token=""):
+        if self.fail_chat == chat_id:
+            raise TelegramError("sendInvoice", "сеть недоступна")
+        self.invoices.append({
+            "chat_id": chat_id,
+            "title": title,
+            "description": description,
+            "payload": payload,
+            "currency": currency,
+            "prices": prices,
+            "provider_token": provider_token,
+        })
+        return {"message_id": len(self.invoices)}
+
+    def answer_callback_query(self, callback_query_id, text=None, show_alert=False):
+        self.callback_answers.append({
+            "id": callback_query_id,
+            "text": text,
+            "show_alert": show_alert,
+        })
+        return True
+
+    def answer_pre_checkout_query(self, pre_checkout_query_id, ok, error_message=None):
+        self.pre_checkout_answers.append({
+            "id": pre_checkout_query_id,
+            "ok": ok,
+            "error_message": error_message,
+        })
+        return True
 
     def text_for(self, chat_id):
         return [item["text"] for item in self.messages if item["chat_id"] == chat_id]
@@ -205,6 +239,195 @@ class ServiceTests(unittest.TestCase):
         self.assertIn("не настроены", self.api.text_for(10)[-1])
         self.assertEqual(self.api.photos, [])
 
+    def _write_stars_support(self, stars=True):
+        data = {
+            "title": "Поддержать автора",
+            "intro": "Спасибо!",
+            "methods": [
+                {"name": "СБП", "details": "Перевод по номеру", "qr_file": "qr-sbp.png"},
+                {"name": "Boosty", "url": "https://boosty.to/example"},
+            ],
+            "footer": "Спасибо за поддержку!",
+        }
+        if stars is not False:
+            data["stars"] = {
+                "enabled": True,
+                "amounts": [50, 100],
+                "title": "Поддержать Stead",
+                "description": "Спасибо за поддержку!",
+            }
+        self.support_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    def test_support_stars_buttons_and_url_buttons(self):
+        self._write_stars_support()
+        self.service.handle_update(message(10, 10, "user1", MENU_SUPPORT))
+        reply = self.api.messages[-1]
+        self.assertIn("Перевод по номеру", reply["text"])
+        keyboard = reply["reply_markup"]["inline_keyboard"]
+        buttons = [button for row in keyboard for button in row]
+        urls = [button for button in buttons if "url" in button]
+        stars = [button for button in buttons if "callback_data" in button]
+        self.assertEqual(len(urls), 1)
+        self.assertEqual(urls[0]["url"], "https://boosty.to/example")
+        self.assertIn("Открыть", urls[0]["text"])
+        self.assertEqual([button["text"] for button in stars], ["50 ⭐", "100 ⭐"])
+        self.assertEqual([button["callback_data"] for button in stars],
+                         ["stead:stars:50", "stead:stars:100"])
+        self.assertIn("звёздами Telegram", reply["text"])
+
+    def test_support_old_config_without_stars_keeps_behavior(self):
+        self.support_path.write_text(
+            json.dumps({"methods": [{"name": "СБП", "details": "Перевод по номеру"}]},
+                       ensure_ascii=False),
+            encoding="utf-8",
+        )
+        self.service.handle_update(message(10, 10, "user1", MENU_SUPPORT))
+        reply = self.api.messages[-1]
+        self.assertIn("Перевод по номеру", reply["text"])
+        self.assertNotIn("⭐", reply["text"])
+        self.assertEqual(reply["reply_markup"], menu_keyboard())
+        self.assertNotIn("звёздами", reply["text"])
+
+    def test_stars_callback_creates_invoice_and_precheckout_answers(self):
+        self._write_stars_support()
+        callback = {
+            "callback_query": {
+                "id": "cb1",
+                "from": {"id": 10, "username": "user1"},
+                "data": "stead:stars:100",
+                "message": {"chat": {"id": 10}},
+            }
+        }
+        self.service.handle_update(callback)
+        self.assertEqual(len(self.api.invoices), 1)
+        invoice = self.api.invoices[0]
+        self.assertEqual(invoice["chat_id"], 10)
+        self.assertEqual(invoice["currency"], "XTR")
+        self.assertEqual(invoice["provider_token"], "")
+        self.assertEqual(invoice["payload"], "stead:stars:100")
+        self.assertEqual(invoice["prices"], [{"label": "Поддержать Stead", "amount": 100}])
+        self.assertEqual(invoice["title"], "Поддержать Stead")
+        self.assertEqual(invoice["description"], "Спасибо за поддержку!")
+        self.assertEqual(self.api.callback_answers[-1], {"id": "cb1", "text": None, "show_alert": False})
+
+        valid = {
+            "pre_checkout_query": {
+                "id": "pc1",
+                "from": {"id": 10},
+                "currency": "XTR",
+                "total_amount": 100,
+                "invoice_payload": "stead:stars:100",
+            }
+        }
+        self.service.handle_update(valid)
+        self.assertEqual(self.api.pre_checkout_answers[-1], {"id": "pc1", "ok": True, "error_message": None})
+
+        for bad in (
+            {"currency": "USD", "total_amount": 100, "invoice_payload": "stead:stars:100"},
+            {"currency": "XTR", "total_amount": 50, "invoice_payload": "stead:stars:100"},
+            {"currency": "XTR", "total_amount": 100, "invoice_payload": "stead:stars:250"},
+            {"currency": "XTR", "total_amount": 100, "invoice_payload": "unknown"},
+        ):
+            query = {"pre_checkout_query": {"id": "pcf", "from": {"id": 10}, **bad}}
+            self.service.handle_update(query)
+            answer = self.api.pre_checkout_answers[-1]
+            self.assertEqual(answer["id"], "pcf")
+            self.assertFalse(answer["ok"])
+            self.assertTrue(answer["error_message"])
+
+    def test_stars_callback_stale_and_unknown_do_not_break(self):
+        self._write_stars_support()
+        stale = {
+            "callback_query": {
+                "id": "cb2",
+                "from": {"id": 10},
+                "data": "stead:stars:250",
+                "message": {"chat": {"id": 10}},
+            }
+        }
+        self.service.handle_update(stale)
+        self.assertEqual(self.api.invoices, [])
+        self.assertTrue(self.api.callback_answers[-1]["text"])
+        unknown = {
+            "callback_query": {
+                "id": "cb3",
+                "from": {"id": 10},
+                "data": "unknown",
+                "message": {"chat": {"id": 10}},
+            }
+        }
+        self.service.handle_update(unknown)
+        self.assertEqual(self.api.invoices, [])
+        self.assertIsNone(self.api.callback_answers[-1]["text"])
+
+    def test_successful_payment_notifies_owner_and_ignores_duplicates(self):
+        config = BotConfig(
+            token="test-token-not-real",
+            owner_username="burmistery",
+            owner_chat_id=999,
+            support_path=self.support_path,
+            state_path=self.state_path,
+            poll_timeout=1,
+            api_base="http://127.0.0.1:9",
+        )
+        service = BotService(self.api, config, BotState())
+        def payment_update(charge_id="ch_1", payload="stead:stars:100", total=100, currency="XTR"):
+            return {
+                "message": {
+                    "chat": {"id": 10},
+                    "from": {"id": 10, "first_name": "Иван", "username": "user1"},
+                    "successful_payment": {
+                        "currency": currency,
+                        "total_amount": total,
+                        "invoice_payload": payload,
+                        "telegram_payment_charge_id": charge_id,
+                    },
+                }
+            }
+        service.handle_update(payment_update())
+        owner_texts = self.api.text_for(999)
+        self.assertEqual(len(owner_texts), 1)
+        notice = owner_texts[0]
+        self.assertIn("Оплата Stars", notice)
+        self.assertIn("@user1", notice)
+        self.assertIn("id 10", notice)
+        self.assertIn("Сумма Stars: 100", notice)
+        self.assertIn("charge_id: ch_1", notice)
+        self.assertIn("100", self.api.text_for(10)[-1])
+        self.assertEqual(service.state.queue, [])
+        self.assertIn("ch_1", service.state.processed_payments)
+        persisted = json.loads(self.state_path.read_text(encoding="utf-8"))
+        self.assertIn("ch_1", persisted["processed_payments"])
+
+        before_messages = len(self.api.messages)
+        service.handle_update(payment_update())
+        self.assertEqual(len(self.api.messages), before_messages)
+        service.handle_update(payment_update(charge_id="ch_2", payload="unknown"))
+        service.handle_update(payment_update(charge_id="ch_3", total=50))
+        service.handle_update(payment_update(charge_id="ch_4", currency="USD"))
+        self.assertEqual(len(self.api.messages), before_messages)
+        self.assertEqual(service.state.queue, [])
+
+    def test_successful_payment_queued_when_owner_unknown(self):
+        update = {
+            "message": {
+                "chat": {"id": 10},
+                "from": {"id": 10, "username": "user1"},
+                "successful_payment": {
+                    "currency": "XTR",
+                    "total_amount": 50,
+                    "invoice_payload": "stead:stars:50",
+                    "telegram_payment_charge_id": "ch_queue",
+                },
+            }
+        }
+        self.service.handle_update(update)
+        self.assertEqual(len(self.service.state.queue), 1)
+        self.assertEqual(self.service.state.queue[0].kind, "stars")
+        self.assertIn("50", self.api.text_for(10)[-1])
+        self.service.handle_update(message(999, 999, "burmistery", "/start"))
+        self.assertTrue(any("ch_queue" in text for text in self.api.text_for(999)))
+
     def test_unknown_text_and_commands_show_menu_hint(self):
         self.service.handle_update(message(10, 10, "user1", "просто текст"))
         self.assertIn("Выберите действие", self.api.text_for(10)[-1])
@@ -238,6 +461,65 @@ class ServiceTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
+    def test_telegram_api_stars_payloads(self):
+        api = TelegramAPI("dummy-token", api_base="http://127.0.0.1:9")
+        calls = []
+        def fake_call(method, payload=None, files=None, timeout=None):
+            calls.append((method, payload))
+            return {"ok": True}
+        api._call = fake_call
+        api.send_invoice(10, "Title", "Desc", "stead:stars:50", "XTR",
+                         [{"label": "Title", "amount": 50}], provider_token="")
+        api.answer_pre_checkout_query("pc1", True)
+        api.answer_pre_checkout_query("pc2", False, "недоступно")
+        api.answer_callback_query("cb1")
+        api.answer_callback_query("cb2", text="текст", show_alert=True)
+        self.assertEqual([method for method, _ in calls],
+                         ["sendInvoice", "answerPreCheckoutQuery", "answerPreCheckoutQuery",
+                          "answerCallbackQuery", "answerCallbackQuery"])
+        invoice = calls[0][1]
+        self.assertEqual(invoice["currency"], "XTR")
+        self.assertEqual(invoice["provider_token"], "")
+        self.assertEqual(invoice["prices"], [{"label": "Title", "amount": 50}])
+        self.assertEqual(calls[1][1], {"pre_checkout_query_id": "pc1", "ok": True})
+        self.assertEqual(calls[2][1]["error_message"], "недоступно")
+        self.assertEqual(calls[3][1], {"callback_query_id": "cb1"})
+        self.assertEqual(calls[4][1]["show_alert"], True)
+
+    def test_check_config_validates_stars(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            support = root / "support.json"
+            support.write_text(json.dumps({
+                "methods": [{"name": "СБП", "details": "номер"}],
+                "stars": {"enabled": True, "amounts": [50, 100]},
+            }, ensure_ascii=False), encoding="utf-8")
+            config = BotConfig.from_env({
+                "STEAD_BOT_TOKEN": "dummy-token-for-test",
+                "STEAD_BOT_SUPPORT_FILE": str(support),
+                "STEAD_BOT_STATE_FILE": str(root / "state.json"),
+            })
+            import io
+            from contextlib import redirect_stdout, redirect_stderr
+            out = io.StringIO()
+            err = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = check_config(config)
+            self.assertEqual(code, 0)
+            self.assertIn("Telegram Stars: включены", out.getvalue())
+            self.assertIn("50, 100", out.getvalue())
+            self.assertNotIn("dummy-token-for-test", out.getvalue() + err.getvalue())
+
+            support.write_text(json.dumps({
+                "methods": [{"name": "СБП", "details": "номер"}],
+                "stars": {"enabled": True, "amounts": [0]},
+            }, ensure_ascii=False), encoding="utf-8")
+            out = io.StringIO()
+            err = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = check_config(config)
+            self.assertEqual(code, 1)
+            self.assertIn("Сумма Stars", err.getvalue())
     def test_config_from_env_and_defaults(self):
         config = BotConfig.from_env(
             {
