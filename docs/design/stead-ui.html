@@ -376,14 +376,8 @@ body.firstrun .fld-power:disabled{opacity:.42;cursor:not-allowed}
 .emptyblock .btn{width:100%;max-width:300px;margin:10px auto 0}
 .codechip{display:inline-flex;align-items:center;font-family:var(--mono);font-size:11.5px;color:var(--label2);background:rgba(255,255,255,.06);padding:6px 10px;border-radius:8px;margin:0 0 20px}
 
-/* ---------- swipe demo ---------- */
-.swipe{position:relative;overflow:hidden;border-radius:18px}
-.swipe .rowbg{position:absolute;inset:0;display:flex;justify-content:flex-end;align-items:stretch}
-.swipe .act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:78px;font-size:10.5px;font-weight:600;color:#fff;border:0;padding:0}
-.swipe .act svg{width:19px;height:19px}
 .act.blue2{background:#0a84ff}
 .act.red2{background:#ff453a}
-.swipe .row{position:relative;transform:translateX(-156px);background:var(--bg2);border-radius:18px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.05)}
 
 /* ---------- tabbar ---------- */
 .tabbar{position:absolute;left:26px;right:26px;bottom:20px;height:62px;border-radius:31px;display:flex;align-items:center;justify-content:space-around;padding:0 8px;overflow:visible;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.055) 46%,rgba(120,180,255,.08));backdrop-filter:blur(22px) saturate(1.9) brightness(1.14) contrast(1.06);-webkit-backdrop-filter:blur(22px) saturate(1.9) brightness(1.14) contrast(1.06);box-shadow:inset 0 1px 1px rgba(255,255,255,.55),inset 0 0 0 .75px rgba(255,255,255,.2),inset 0 -1px 0 rgba(255,255,255,.08),0 10px 22px -14px rgba(0,0,0,.7),0 4px 10px -7px rgba(0,0,0,.5);z-index:20}
@@ -1145,12 +1139,6 @@ body.light .port-plus{background:rgba(0,0,0,.06);color:#111}
 .input.adv-num{width:64px;max-width:64px;text-align:right;font-size:12.5px;flex:none;padding-left:8px;padding-right:8px}
 .input.adv-input{width:168px;max-width:168px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;text-align:right;flex:none;min-width:0}
 body.light .adv-select{background:rgba(0,0,0,.06);color:#111}
-.swipe-row{position:relative;overflow:hidden;border-radius:16px;touch-action:pan-y}
-.swipe-row.dragging .row{transition:none}
-.swipe-row .row{position:relative;z-index:1;transition:transform .22s cubic-bezier(.32,.72,0,1);margin:0}
-.swipe-row.swiped .row{transform:translateX(-96px)}
-.swipe-del{position:absolute;right:0;top:0;bottom:0;width:96px;border:0;background:var(--red);color:#fff;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;z-index:0}
-.swipe-row .img-create{flex:none}
 .img-row .grow{min-width:0}
 .share-hint{font-size:11.5px;color:var(--label2);margin-top:-6px}
 body.light #multiBar{background:rgba(255,255,255,.96);color:#111;box-shadow:0 18px 40px rgba(0,0,0,.25),inset 0 0 0 .5px rgba(0,0,0,.08)}
@@ -1177,7 +1165,7 @@ body.light .ai-card{background:rgba(0,0,0,.05)}
 
 #createAdvRows:empty,#advSettingsList:empty{display:none}
 #createAdvRows .row,#advSettingsList .row,#createDataRows .row,#editDataRows .row{background:var(--bg2);touch-action:pan-y}
-#createAdvRows .swipe-row+#createAdvRows .swipe-row,#advSettingsList .swipe-row+#advSettingsList .swipe-row,#createDataRows .swipe-row+#createDataRows .swipe-row,#editDataRows .swipe-row+#editDataRows .swipe-row{margin-top:8px}
+#createAdvRows .adv-row+.adv-row,#advSettingsList .adv-row+.adv-row,#createDataRows .adv-row+.adv-row,#editDataRows .adv-row+.adv-row,#createExtraPorts .adv-row+.adv-row,#editExtraPorts .adv-row+.adv-row{margin-top:8px}
 #createDataRows,#editDataRows{overflow-x:hidden;margin-top:8px}
 #createDataRows .row .input,#editDataRows .row .input{width:100%;max-width:none;text-align:left;font-family:var(--mono);font-size:12px;flex:1 1 auto;min-width:0;padding:9px 12px}
 body.light #createDataRows .row,body.light #editDataRows .row{background:rgba(255,255,255,.72)}
@@ -2298,7 +2286,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <span style="width:36px"></span>
               </div>
 
-              <div class="secl">Основа</div>
+              <div class="secl">Приложение</div>
               <div class="list">
                 <div class="row plain"><span class="k">Образ</span><input class="input mono" id="createImage" value="nginx:1.27" placeholder="registry.example.com/имя/образ:тег" autocomplete="off" style="max-width:215px;font-size:12.5px"></div>
                 <div class="row plain"><span class="k">Имя</span><input class="input" id="createName" value="" placeholder="Имя приложения"></div>
@@ -2316,8 +2304,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="dlmeta"><span>скачано 18 МБ · размер неизвестен</span><span>скачиваю слои · 1.2 МБ/с</span></div>
               </div>
 
-              <div class="secl">Доступ</div>
-              <div class="list">
+                            <div class="list">
                 <div class="row plain">
                   <span class="k">Порт</span>
                   <span class="v" style="display:flex;align-items:center"><input class="input tiny" id="createPort" value="" placeholder="порт"><span class="sepd">→</span><input class="input tiny" id="createPortTarget" value="" placeholder="цель"><button class="port-plus" id="createPortAdd" type="button" data-port-add="create" title="Добавить порт" aria-label="Добавить порт"><svg class="ic"><use href="#i-plus"/></svg></button></span>
@@ -2349,7 +2336,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
 
               <div class="secl">Данные</div>
               <div class="adv-list" id="createDataRows">
-                <div class="swipe-row"><button class="swipe-del" data-vol-del="1">Удалить</button><div class="row plain adv-row" data-vol-row><input class="input adv-input" value="сайт-данные:/usr/share/nginx/html" placeholder="том:/путь[:ro]" autocomplete="off"></div></div>
+                <div class="row plain adv-row" data-vol-row><input class="input adv-input" value="сайт-данные:/usr/share/nginx/html" placeholder="том:/путь[:ro]" autocomplete="off"></div>
               </div>
               <div class="list" style="margin-top:8px">
                 <div class="row plain tap" data-vol-add="create"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Добавить папку…</span></div>
@@ -2554,7 +2541,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 </div>
               </div>
 
-              <div class="secl">Основное</div>
+              <div class="secl">Приложение</div>
               <div class="list">
                 <div class="row plain"><span class="k">Имя <button class="qhelp" data-help="name">?</button></span><input class="input" id="editName" value="" placeholder="Имя приложения"></div>
                 <div class="row plain"><span class="k">Образ</span><input class="input mono" id="editImage" value="nginx:1.27" placeholder="registry.example.com/имя/образ:тег" autocomplete="off" style="max-width:215px;font-size:12.5px"></div>
@@ -2587,7 +2574,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
 
               <div class="secl">Данные</div>
               <div class="adv-list" id="editDataRows">
-                <div class="swipe-row"><button class="swipe-del" data-vol-del="1">Удалить</button><div class="row plain adv-row" data-vol-row><input class="input adv-input" value="web-data:/usr/share/nginx/html" placeholder="том:/путь[:ro]" autocomplete="off"></div></div>
+                <div class="row plain adv-row" data-vol-row><input class="input adv-input" value="web-data:/usr/share/nginx/html" placeholder="том:/путь[:ro]" autocomplete="off"></div>
               </div>
               <div class="list" style="margin-top:8px">
                 <div class="row plain tap" data-vol-add="edit"><span style="color:var(--blue);font-size:14.5px;font-weight:500">Добавить папку…</span></div>
@@ -3964,7 +3951,7 @@ CMD ["python3", "app.py"]</textarea>
     empty: ["4", "Приложения · пусто", "Первое, что видит человек. Два пути крупными кнопками: установить готовое из библиотеки или добавить то, чем поделились (QR, буфер, вручную)."],
     detail: ["5", "Приложение · обзор", "Пример — «Веб-сервер»: что это, работает ли, что можно сделать. Строка «Доступ» — выпадающий список из двух вариантов: «Всем в локальной сети» / «Только с этого устройства» (не переход в редактирование); адрес http(s)://192.168.1.10:8081 или http(s)://127.0.0.1:8081 по выбранному протоколу и доступ, подпись «доступно с других устройств» / «только с этого устройства»; тап по адресу и «Показать QR-код для подключения» показывают QR с этим же адресом. Адреса везде с локальным IP 192.168.1.10. Главная кнопка — «Открыть в браузере» (встроенный браузер), ниже три компактные горизонтальные кнопки (иконка + текст в одну строку): «Остановить», «Изменить», «Поделиться». «Поделиться» всегда активна и открывает меню только с QR-пунктами: «Показать QR-код настроек», а для приложения «Показать QR-код адреса»; в QR-листе есть кнопка «Поделиться» (системный лист iOS), даже если доступ выключен. Строка «Группа» — только для чтения (состав меняется перетаскиванием). Строка «Образ» показывает полное имя с тегом (например nginx:latest) и открывает карточку образа как в Библиотеке, но без пары кнопок «Создать приложение» и «Удалить». В нижнем блоке над «Удалить приложение» — строка «Очистить данные приложения» (#clearDataRow, data-act=clear-app-data) с подписью «Настройки сохранятся» и оранжевой иконкой очистки; видна всегда, независимо от состояния ядра. Нажатие открывает диалог #clearDataModal «Очистить данные приложения?» с текстом «Данные приложения будут удалены, приложение остановится. Настройки сохранятся.» и кнопками «Отмена»/«Очистить» (destructive). Во время очистки строка показывает «Очищаю данные…», спиннер и полосу прогресса, неактивна; по завершении — тост «Данные очищены», приложение остановлено. Ошибка — баннер #detailClearError с текстом ошибки. Пока образ скачивается, статус-строка «Веб-сервер» показывает «Скачивается…» с оранжевым индикатором, даже если запуск стоит в очереди (не «Запускается…»); демо-чип «Скачивается…». Если приложение завершилось само с ненулевым кодом выхода, в списке/обзоре держится красная точка, пока пользователь не запустит приложение заново или не откроет настройки/обзор; открытие обзора/настроек гасит красную точку в списке, а баннер «Приложение вылетело» с кодом выхода остаётся до следующего запуска."],
     browser: ["", "Safari · предпросмотр", "Кнопка ↗ открывает сайт приложения во встроенном предпросмотре Safari (SFSafariViewController), а не в полном браузере: сверху «Готово» и адресная капсула с замком, страница на весь экран, снизу назад / вперёд / «Поделиться» / «Открыть в Safari»."],
-    edit: ["6", "Приложение · изменить", "Основная форма: поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт (два поля «порт → цель», справа кнопка «+»; дополнительные строки порта под основной с теми же двумя полями без подписи, удаление свайпом влево; в поле «цель» можно вписать «53/udp»), выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого устройства», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS), строка «Автозапуск» с переключателем `.switch` (по умолчанию выключен, `?` «Запускать приложение автоматически при открытии Stead»; в `s-create` строки нет); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», **Переменные и команда**: переменные окружения, поле «Команда» и под ним поле «Аргументы» (такой же однострочный input, placeholder «дополняют команду образа», help-подсказка «Аргументы»: «Аргументы дополняют ENTRYPOINT или команду образа, например --host tcp://stead-api:2375. Если поле пустое, аргументы не передаются.»; пример — Portainer CE: порт 9000:9000, «Аргументы» `--host tcp://stead-api:2375`); внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка «Сохранить» закреплена внизу экрана поверх прокручиваемого содержимого (панель вкладок на форме скрыта), внизу формы — только она. В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и кнопка «Добавить параметр» → лист «Параметр» (29 параметров, прокручиваемый список без групп; тап по строке добавляет параметр и закрывает лист, сверху «Закрыть»: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением свайпом влево и кнопкой «Вставить из команды запуска». Журнал остаётся отдельной строкой в расширенных настройках. В шапке-карточке при активном скачивании образа — статус «Скачивается…» с оранжевым индикатором (вместо «Работает …»), даже если запуск в очереди."],
+    edit: ["6", "Приложение · изменить", "Основная форма — нативный сгруппированный список (карточки-секции «Приложение», «Данные», «Переменные и команда», «Расширенные настройки»; адрес подключения — подпись под секцией «Приложение»): поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт (два поля «порт → цель», справа кнопка «+»; дополнительные строки порта под основной с теми же двумя полями без подписи, удаление штатным свайпом iOS (системный List, красная «Удалить», полный свайп удаляет строку); в поле «цель» можно вписать «53/udp»), выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого устройства», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS), строка «Автозапуск» с переключателем `.switch` (по умолчанию выключен, `?` «Запускать приложение автоматически при открытии Stead»; в `s-create` строки нет); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, **Данные** — редактируемые строки томов `том:/путь[:ro]` с удалением штатным свайпом iOS (системный List) и «Добавить папку…», **Переменные и команда**: переменные окружения, поле «Команда» и под ним поле «Аргументы» (такой же однострочный input, placeholder «дополняют команду образа», help-подсказка «Аргументы»: «Аргументы дополняют ENTRYPOINT или команду образа, например --host tcp://stead-api:2375. Если поле пустое, аргументы не передаются.»; пример — Portainer CE: порт 9000:9000, «Аргументы» `--host tcp://stead-api:2375`); внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка «Сохранить» закреплена внизу экрана поверх прокручиваемого содержимого (панель вкладок на форме скрыта), внизу формы — только она. В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и кнопка «Добавить параметр» → лист «Параметр» (29 параметров, прокручиваемый список без групп; тап по строке добавляет параметр и закрывает лист, сверху «Закрыть»: Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose)) с добавлением строк, удалением штатным свайпом iOS (системный List, полный свайп удаляет строку) и кнопкой «Вставить из команды запуска». Журнал остаётся отдельной строкой в расширенных настройках. В шапке-карточке при активном скачивании образа — статус «Скачивается…» с оранжевым индикатором (вместо «Работает …»), даже если запуск в очереди."],
     'param-picker': ["", "Параметр", "Лист выбора параметра расширенных настроек: заголовок «Параметр», сверху «Закрыть», прокручиваемый список оставшихся параметров без групп; тап по строке добавляет параметр в форму и закрывает лист; уже добавленные одноразовые параметры скрыты, повторяемые остаются."],
     logs: ["7", "Журнал приложения", "Чистое тёмное окно-лист: моноширинные строки без цветных категорий и бейджей; ошибки красным, предупреждения жёлтым, успешный старт зелёным. В панели навигации — выбор сеанса (иконка часов; последний или любой сохранённый сеанс, старые доступны и у остановленного приложения), «Готово» и «Поделиться» с меню «Текстом» / «ZIP» (системный лист iOS) вместо копирования. Под выбранный сеанс вверху — подпись («Сеанс: сегодня 14:02 · текущий»), ниже — его строки; пусто при включённом ядре — «Приложение ещё не запущено: журнал появится после запуска.», при выключенном — «Приложение ещё не запущено: журнал появится после включения ядра.». Открывается из обзора приложения строкой «Журнал»."],
     terminal: ["8", "Приложение · терминал", "Настоящий /bin/sh под капотом, но с подсказками частых команд для новичков. Таб-бар скрыт, ряда быстрых команд нет. В шапке — заголовок «Терминал» и «Очистить». Клавиатурная панель как в Termius: esc, tab, ctrl, alt, стрелки, ⌫, | / - ~; при активном ctrl/alt появляется строка букв A–Z. Поле ввода с «$» и кнопкой отправки."],
@@ -3976,7 +3963,7 @@ CMD ["python3", "app.py"]</textarea>
     offline: ["15", "Библиотека · нет сети", "Офлайн ничего не ломает: установленные приложения работают, Docker Hub честно говорит, что недоступен, и предлагает «Повторить». Добавление по QR или из буфера продолжает работать."],
     install: ["16", "Установка · форма", "Одна кнопка и два вопроса, на которые уже даны разумные ответы: имя и порт. «Открыть после установки» включено."],
     installp: ["17", "Установка · прогресс", "Вместо бесконечной крутилки — линейный прогресс-бар по доле, «скачано 512 МБ из 1,2 ГБ · 42%» и статус фазы «скачиваю слои · 1.2 МБ/с · осталось ~3 с», кнопка «Отменить» (скрывает баннер и показывает тост «Загрузка отменена»)."],
-    create: ["18", "Новое приложение", "Форма создания: основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт (два поля «порт → цель» и кнопка «+»; дополнительные строки порта под основной с теми же полями без подписи, удаление свайпом влево; в «цель» можно вписать «53/udp»), выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого устройства», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS) рядом с доступом; под блоком доступа — «Адрес для подключения: http(s)://192.168.1.10:<порт>» при «Всем в локальной сети» и http(s)://127.0.0.1:<порт> при «Только с этого устройства», **Данные** — редактируемые строки томов `том:/путь[:ro]` со свайп-удалением и «Добавить папку…», **Переменные и команда**: переменные окружения, поле «Команда» и под ним поле «Аргументы» (такой же однострочный input, placeholder «дополняют команду образа», help-подсказка «Аргументы»: «Аргументы дополняют ENTRYPOINT или команду образа, например --host tcp://stead-api:2375. Если поле пустое, аргументы не передаются.»; пример — Portainer CE: порт 9000:9000, «Аргументы» `--host tcp://stead-api:2375`). Переключателя запуска после создания нет. Кнопки «Создать» и «Запустить» закреплены внизу экрана поверх прокручиваемого содержимого (не в конце формы), панель вкладок на форме скрыта; рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт приложение и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из Docker Hub). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить». Поле «Команда» и «Аргументы»: ввод/вставка `docker run …` раскладывает строку по полям (образ, --name → имя, -p/--publish → основной порт и дополнительные строки порта, -e/--env → переменные, -v/--volume и прочие параметры → расширенные настройки); токены после образа, начинающиеся с `-`, попадают в «Аргументы», остальные — в «Команду»; строка docker run в полях не остаётся."],
+    create: ["18", "Новое приложение", "Форма создания — нативный сгруппированный список (карточки-секции «Приложение», «Данные», «Переменные и команда», «Расширенные настройки»; адрес подключения — подпись под секцией «Приложение»): основа, образ, имя (пустое, плейсхолдер «Имя приложения»), порт (два поля «порт → цель» и кнопка «+»; дополнительные строки порта под основной с теми же полями без подписи, удаление штатным свайпом iOS (системный List, красная «Удалить», полный свайп удаляет строку); в «цель» можно вписать «53/udp»), выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого устройства», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS) рядом с доступом; под блоком доступа — «Адрес для подключения: http(s)://192.168.1.10:<порт>» при «Всем в локальной сети» и http(s)://127.0.0.1:<порт> при «Только с этого устройства», **Данные** — редактируемые строки томов `том:/путь[:ro]` с удалением штатным свайпом iOS (системный List) и «Добавить папку…», **Переменные и команда**: переменные окружения, поле «Команда» и под ним поле «Аргументы» (такой же однострочный input, placeholder «дополняют команду образа», help-подсказка «Аргументы»: «Аргументы дополняют ENTRYPOINT или команду образа, например --host tcp://stead-api:2375. Если поле пустое, аргументы не передаются.»; пример — Portainer CE: порт 9000:9000, «Аргументы» `--host tcp://stead-api:2375`). Переключателя запуска после создания нет. Кнопки «Создать» и «Запустить» закреплены внизу экрана поверх прокручиваемого содержимого (не в конце формы), панель вкладок на форме скрыта; рядом две кнопки: «Создать» (secondary) и «Запустить» (primary синяя); «Создать» создаёт приложение и не запускает его, «Запустить» создаёт и сразу запускает. Автоматического открытия браузера нет. При открытии из образа подставляется только «Образ»; поля «Имя» и «Порт» пустые — пользователь задаёт их сам (никаких автоимён и автопортов из Docker Hub). Для неизвестного образа имя = имя образа, порты и переменные не подставляются. При скачивании образа — баннер загрузки с «Отменить». Поле «Команда» и «Аргументы»: ввод/вставка `docker run …` раскладывает строку по полям (образ, --name → имя, -p/--publish → основной порт и дополнительные строки порта, -e/--env → переменные, -v/--volume и прочие параметры → расширенные настройки); токены после образа, начинающиеся с `-`, попадают в «Аргументы», остальные — в «Команду»; строка docker run в полях не остаётся."],
     sharemenu: ["19", "Поделиться · маленькое меню", "Всплывает рядом с кнопкой «Поделиться»: заголовок «Домашнее облако · рецепт» и только QR-пункты — «Показать QR-код настроек» (лист QR с QR рецепта), а для приложения — «Показать QR-код адреса» (лист QR с QR адреса http(s)://…). Прямых пунктов «Поделиться текстом» и «Скопировать» в меню нет; в QR-листе — кнопка «Поделиться», открывающая системный лист iOS с рецептом или адресом."],
     qr: ["20", "QR-код", "Большой QR-код на светлой карточке. Два варианта одного листа: «QR-код настроек» (заголовок «QR-код настроек», карточка «Домашнее облако», QR рецепта, подпись «Получатель наведёт камеру: „+“ → „Сканировать QR“») и «QR-код адреса» (заголовок «QR-код адреса», карточка приложения например «Веб-сервер», QR адреса http(s)://192.168.1.10:<порт> или 127.0.0.1, подпись-адрес и «Откройте камерой или введите адрес в браузере»). При выключенном доступе с других устройств вместо QR — «Доступ только с этого устройства» и кнопка «Разрешить доступ с других устройств»."],
     share: ["21", "Меню «Поделиться»", "Кнопка «Поделиться» всегда активна (даже если доступ с других устройств выключен) и открывает компактное меню только с QR-пунктами: «Показать QR-код настроек», а для приложения ещё «Показать QR-код адреса». В QR-листе есть кнопка «Поделиться»: для настроек она открывает системный лист iOS со строкой рецепта (только текст, без файла и образа), для адреса — системный лист с текстом адреса http(s)://192.168.1.10:<порт> или 127.0.0.1 по выбранному протоколу; копирование доступно в системном листе iOS. Для приложения без доступа в рецепте подпись «только на этом устройстве»; QR в этом случае предлагает разрешить доступ. Образом не делимся, данные и пароли не передаются."],
@@ -5879,7 +5866,7 @@ CMD ["python3", "app.py"]</textarea>
         var v = (valOverride != null && valOverride !== '') ? valOverride : f.val;
         cls += ' tap';
         body = head + '<span class="v">' + v + '</span>';
-        return '<div class="swipe-row"><button class="swipe-del" data-adv-del="1">Удалить</button><div class="' + cls + '" data-adv-param="' + key + '" data-cycle="' + f.cycle.join('|') + '">' + body + '</div></div>';
+        return '<div class="' + cls + '" data-adv-param="' + key + '" data-cycle="' + f.cycle.join('|') + '">' + body + '</div>';
       }
       if (f.control === 'num'){
         var nv = (valOverride != null && valOverride !== '') ? valOverride : f.val;
@@ -5903,16 +5890,16 @@ CMD ["python3", "app.py"]</textarea>
             '<label class="adv-mini"><span>попытки</span><input class="input adv-num" value="3" inputmode="numeric"></label>' +
             '<label class="adv-mini"><span>старт, с</span><input class="input adv-num" value="0" inputmode="numeric"></label>' +
           '</div>';
-        return '<div class="swipe-row"><button class="swipe-del" data-adv-del="1">Удалить</button><div class="' + cls + ' adv-row-health" data-adv-param="' + key + '">' + body + '</div></div>';
+        return '<div class="' + cls + ' adv-row-health" data-adv-param="' + key + '">' + body + '</div>';
       }
-      return '<div class="swipe-row"><button class="swipe-del" data-adv-del="1">Удалить</button><div class="' + cls + '" data-adv-param="' + key + '">' + body + '</div></div>';
+      return '<div class="' + cls + '" data-adv-param="' + key + '">' + body + '</div>';
     }
     function extraPortsEl(mode){ return document.getElementById(mode === 'create' ? 'createExtraPorts' : 'editExtraPorts'); }
     function addExtraPort(mode, host, target, focus){
       var list = extraPortsEl(mode);
       if (!list) return null;
       var tmp = document.createElement('div');
-      tmp.innerHTML = '<div class="swipe-row"><button class="swipe-del" data-port-del="1">Удалить</button><div class="row plain adv-row port-extra-row" data-port-row><span class="v" style="display:flex;align-items:center"><input class="input tiny port-host" placeholder="порт" value="' + escAttr(host || '') + '"><span class="sepd">→</span><input class="input tiny port-target" placeholder="цель" value="' + escAttr(target || '') + '"></span></div></div>';
+      tmp.innerHTML = '<div class="row plain adv-row port-extra-row" data-port-row><span class="v" style="display:flex;align-items:center"><input class="input tiny port-host" placeholder="порт" value="' + escAttr(host || '') + '"><span class="sepd">→</span><input class="input tiny port-target" placeholder="цель" value="' + escAttr(target || '') + '"></span></div>';
       var wrap = tmp.firstElementChild;
       list.appendChild(wrap);
       if (focus){ var inp = wrap.querySelector('input'); if (inp) setTimeout(function(){ inp.focus(); }, 40); }
@@ -5932,29 +5919,16 @@ CMD ["python3", "app.py"]</textarea>
       if (state.screen === 'param-picker') back();
     };
     window.__steadCloseParamPicker = function(){ if (state.screen === 'param-picker') back(); };
-    // удаление строк параметров свайпом влево (или правой кнопкой/долгим нажатием)
-    function advDeleteWrap(wrap){
-      var list = wrap && wrap.parentElement;
-      if (!list) return;
-      var isData = list.id === 'createDataRows' || list.id === 'editDataRows';
-      var isExtraPort = list.id === 'createExtraPorts' || list.id === 'editExtraPorts';
-      list.removeChild(wrap);
-      if (isExtraPort){ showToast('Порт удалён'); return; }
-      if (isData){ showToast('Том удалён'); return; }
-      var mode = list.id === 'createAdvRows' ? 'create' : 'edit';
-      refreshAdvOptions(mode);
-      showToast('Параметр удалён');
-    }
     function dataVolList(mode){ return document.getElementById(mode === 'create' ? 'createDataRows' : 'editDataRows'); }
     function addDataVolume(mode, value, focus){
       var list = dataVolList(mode);
       if (!list) return null;
       var tmp = document.createElement('div');
-      tmp.innerHTML = '<div class="swipe-row"><button class="swipe-del" data-vol-del="1">Удалить</button><div class="row plain adv-row" data-vol-row><input class="input adv-input" value="' + escAttr(value || '') + '" placeholder="том:/путь[:ro]" autocomplete="off"></div></div>';
-      var wrap = tmp.firstElementChild;
-      list.appendChild(wrap);
-      if (focus){ var inp = wrap.querySelector('input'); if (inp) setTimeout(function(){ inp.focus(); }, 40); }
-      return wrap;
+      tmp.innerHTML = '<div class="row plain adv-row" data-vol-row><input class="input adv-input" value="' + escAttr(value || '') + '" placeholder="том:/путь[:ro]" autocomplete="off"></div>';
+      var row = tmp.firstElementChild;
+      list.appendChild(row);
+      if (focus){ var inp = row.querySelector('input'); if (inp) setTimeout(function(){ inp.focus(); }, 40); }
+      return row;
     }
     document.querySelectorAll('[data-vol-add]').forEach(function(btn){
       btn.addEventListener('click', function(){
@@ -5963,102 +5937,6 @@ CMD ["python3", "app.py"]</textarea>
         showToast('Добавлена строка тома');
       });
     });
-    var swipeMovedAt = 0;
-    ['createAdvRows','advSettingsList','createDataRows','editDataRows','createExtraPorts','editExtraPorts'].forEach(function(id){
-      var container = document.getElementById(id);
-      if (!container) return;
-      var swipe = null;
-      container.addEventListener('pointerdown', function(e){
-        if (e.button && e.button !== 0) return;
-        if (e.target.closest && e.target.closest('button,select,textarea')) return;
-        var r = e.target.closest && e.target.closest('.adv-row');
-        if (!r) return;
-        var wrap = r.closest('.swipe-row');
-        if (!wrap) return;
-        var base = wrap.classList.contains('swiped') ? -96 : 0;
-        swipe = {x:e.clientX, y:e.clientY, wrap:wrap, base:base, lock:false, moved:false, tx:base};
-      });
-      container.addEventListener('pointermove', function(e){
-        if (!swipe || !swipe.wrap) return;
-        var dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
-        if (!swipe.lock){
-          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-          if (Math.abs(dy) > Math.abs(dx) * 1.15){ swipe = null; return; }
-          if (Math.abs(dx) > Math.abs(dy) * 1.15){
-            swipe.lock = true;
-            swipe.wrap.classList.add('dragging');
-            try { container.setPointerCapture(e.pointerId); } catch(_e){}
-          } else return;
-        }
-        if (e.cancelable) e.preventDefault();
-        swipe.moved = true;
-        var tx = swipe.base + dx;
-        if (tx > 0) tx = 0;
-        if (tx < -160) tx = -160;
-        swipe.tx = tx;
-        var row = swipe.wrap.querySelector('.row');
-        if (row) row.style.transform = 'translateX(' + tx + 'px)';
-      });
-      function finishSwipe(e){
-        if (!swipe) return;
-        var sw = swipe; swipe = null;
-        var wrap = sw.wrap;
-        if (!wrap) return;
-        wrap.classList.remove('dragging');
-        var row = wrap.querySelector('.row');
-        if (row) row.style.transform = '';
-        if (!sw.lock) return;
-        swipeMovedAt = Date.now();
-        try { container.releasePointerCapture(e.pointerId); } catch(_e){}
-        if (sw.tx <= -140){ advDeleteWrap(wrap); return; }
-        if (sw.tx <= -48) wrap.classList.add('swiped');
-        else wrap.classList.remove('swiped');
-        container.querySelectorAll('.swipe-row.swiped').forEach(function(w){ if (w !== wrap) w.classList.remove('swiped'); });
-      }
-      container.addEventListener('pointerup', finishSwipe);
-      container.addEventListener('pointercancel', function(){
-        if (!swipe) return;
-        var wrap = swipe.wrap;
-        var row = wrap && wrap.querySelector('.row');
-        if (wrap) wrap.classList.remove('dragging');
-        if (row) row.style.transform = '';
-        swipe = null;
-      });
-      container.addEventListener('contextmenu', function(e){
-        var r = e.target.closest && e.target.closest('.adv-row');
-        if (!r) return;
-        e.preventDefault();
-        var w = r.closest('.swipe-row');
-        container.querySelectorAll('.swipe-row.swiped').forEach(function(x){ if (x !== w) x.classList.remove('swiped'); });
-        if (w) w.classList.toggle('swiped');
-      });
-      container.addEventListener('click', function(e){
-        if (Date.now() - swipeMovedAt < 300) return;
-        var del = e.target.closest && e.target.closest('[data-adv-del],[data-vol-del],[data-port-del]');
-        if (del){
-          advDeleteWrap(del.closest('.swipe-row'));
-          return;
-        }
-        var r = e.target.closest && e.target.closest('.adv-row');
-        if (r){
-          var w = r.closest('.swipe-row');
-          if (w && w.classList.contains('swiped')){
-            w.classList.remove('swiped');
-            e.stopPropagation();
-          }
-        }
-      });
-    });
-    // демо-строки для проверки свайпа (удаляются свайпом влево)
-    if (document.getElementById('createAdvRows')){
-      addAdvParam('create', 'restart', 'on-failure:3');
-      addAdvParam('create', 'memory', '512');
-    }
-    if (document.getElementById('advSettingsList')){
-      addAdvParam('edit', 'restart', 'on-failure:3');
-      addAdvParam('edit', 'memory', '512');
-    }
-    if (document.getElementById('editExtraPorts')) addExtraPort('edit', '8082', '80', false);
     // «Вставить из команды запуска» — лист вставки команды и разбор параметров
     var pasteRunMode = 'create';
     var pasteRunModal = document.getElementById('pasteRunModal');
