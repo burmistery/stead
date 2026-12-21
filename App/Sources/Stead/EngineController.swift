@@ -2170,11 +2170,35 @@ final class EngineController: ObservableObject {
         let oldDockerID = original.dockerID
         let dockerReady = status.isReady && handle.current != nil
         let wasRunning = original.state == .running || row.isRunning
+        // В группе приложения либо все работают, либо все остановлены:
+        // добавленное приложение принимает состояние группы (для пустой
+        // группы — своё). Перенос без группы состояние не меняет.
+        let desiredRunning: Bool
+        if let target {
+            let otherIDs = Set(localContainers.filter { $0.groupID == target && $0.id != localID }.map(\.id))
+            if otherIDs.isEmpty {
+                desiredRunning = wasRunning
+            } else {
+                desiredRunning = containerRows.contains { memberRow in
+                    guard let memberID = memberRow.localID, otherIDs.contains(memberID) else { return false }
+                    return memberRow.isRunning || isStartingContainer(memberRow)
+                }
+            }
+        } else {
+            desiredRunning = wasRunning
+        }
         let networkDeferred = !dockerReady || busy || operationBusy || dockerSyncing
             || imageDownloadTask != nil || !downloadingImageReferences.isEmpty
         var updated = original
         updated.groupID = target
         updated.error = nil
+        // Целевое состояние сохраняем сразу: так UI и повторные drop в той же
+        // пачке видят группу уже в новом едином состоянии.
+        if !desiredRunning {
+            updated.state = .exited
+        } else if !wasRunning {
+            updated.state = .pending
+        }
         if networkDeferred, let oldDockerID {
             // Сеть сейчас не трогаем (ВМ выключена/запускается/идёт образ):
             // запоминаем группу локально, старый контейнер удалим в фоне при
@@ -2190,7 +2214,7 @@ final class EngineController: ObservableObject {
                 return message
             }
             enqueuePendingDelete(containerID: oldDockerID, removeVolumes: false)
-            if wasRunning, dockerReady {
+            if desiredRunning, dockerReady {
                 setPendingStart(localID, rowID: row.id)
             }
             loadLocalState()
@@ -2217,7 +2241,7 @@ final class EngineController: ObservableObject {
                 oldDockerID: oldDockerID,
                 oldGroup: original.groupID,
                 targetGroup: target,
-                wasRunning: wasRunning
+                wasRunning: desiredRunning
             )
         } else if let target, dockerReady {
             createGroupNetworkInBackground(target)
@@ -2439,10 +2463,31 @@ final class EngineController: ObservableObject {
                 fast.networkMode = nil
                 fast.dockerID = oldDockerID
                 fast.error = nil
-                if info.state?.running == true {
+                let isRunningNow = info.state?.running == true
+                if isRunningNow {
                     fast.state = .running
                 } else if initial.state == .running || wasRunning {
                     fast.state = .exited
+                }
+                // Единое состояние группы: добавленное в работающую группу
+                // приложение запускается, в остановленную — останавливается.
+                var stateChanged = false
+                if wasRunning && !isRunningNow {
+                    do {
+                        try await client.startContainer(id: oldDockerID)
+                        fast.state = .running
+                        stateChanged = true
+                    } catch {
+                        log.debug("сети", "приложение \(displayName) не запустилось после переноса в группу: \(error)")
+                    }
+                } else if !wasRunning && isRunningNow {
+                    do {
+                        try await client.stopContainer(id: oldDockerID, timeoutSeconds: 5)
+                        fast.state = .exited
+                        stateChanged = true
+                    } catch {
+                        log.debug("сети", "приложение \(displayName) не остановилось после переноса в группу: \(error)")
+                    }
                 }
                 if info.mounts != nil {
                     fast.mounts = ContainerVolumeMounts.preservingUnlistedAnonymousVolumes(
@@ -2465,6 +2510,9 @@ final class EngineController: ObservableObject {
                         "контейнер \(displayName) перенесён в группу \(targetGroup ?? "без группы") без пересоздания (сеть \(targetNetwork))"
                     )
                     self.refreshLog()
+                    if stateChanged {
+                        self.syncWithDocker(reason: "состояние группы после переноса", onlyContainerID: localID)
+                    }
                     if let removal = thenRemoveGroup {
                         self.removeGroupNetworkInBackground(removal.name, networkName: removal.network)
                     }

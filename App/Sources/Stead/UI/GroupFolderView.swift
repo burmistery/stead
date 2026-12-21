@@ -49,14 +49,10 @@ struct GroupFolderView: View {
         }
     }
 
-    private var running: [AppItem] {
-        members.filter { $0.isRunning }
-            .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
-    }
-
-    private var stopped: [AppItem] {
-        members.filter { !$0.isRunning }
-            .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+    /// Все участники одной сеткой, без деления на «Работают»/«Остановлены»:
+    /// в группе они всегда в одном состоянии (работают вместе или остановлены).
+    private var sortedMembers: [AppItem] {
+        members.sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
     }
 
     private var runningCount: Int { members.filter { $0.isRunning }.count }
@@ -107,21 +103,7 @@ struct GroupFolderView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 28)
                 } else {
-                    if !running.isEmpty {
-                        SectionLabel(text: "Работают")
-                        grid(running)
-                    }
-                    if !running.isEmpty && !stopped.isEmpty {
-                        Rectangle()
-                            .fill(SteadColors.label3.opacity(0.35))
-                            .frame(height: 1)
-                            .padding(.top, 22)
-                            .padding(.bottom, 2)
-                    }
-                    if !stopped.isEmpty {
-                        SectionLabel(text: "Остановлены", second: !running.isEmpty)
-                        grid(stopped)
-                    }
+                    grid(sortedMembers)
                 }
                 if let selection {
                     groupSelectionBar(selection)

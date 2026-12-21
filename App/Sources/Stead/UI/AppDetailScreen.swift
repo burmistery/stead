@@ -53,6 +53,37 @@ struct AppDetailScreen: View {
         // Остановка доступна и во время запуска (отмена запуска): бэкенд
         // поддерживает отмену старта, UI не должен блокировать кнопку.
         guard !isStoppingNow(item) else { return }
+        // Группа — единое целое: питание любого её приложения запускает или
+        // останавливает всю группу, смешанных состояний внутри группы нет.
+        if let groupID = item.local?.groupID, !groupID.isEmpty {
+            let group = controller.containerGroups.first(where: { $0.name == groupID })
+                ?? LocalGroup(name: groupID)
+            let memberIDs = controller.containerRows.compactMap { row -> String? in
+                guard let local = row.localID.flatMap({ id in controller.localContainers.first(where: { $0.id == id }) }),
+                      local.groupID == groupID else { return nil }
+                return row.id
+            }
+            if item.isRunning || isStarting(item) {
+                guard controller.canStopContainer(item.row) else { return }
+                stopping = true
+                Haptics.tap()
+                RecentErrorStopStore.shared.markManualStop(memberIDs)
+                Task { @MainActor in
+                    let error = await controller.stopGroup(group)
+                    stopping = false
+                    if let error, !error.isEmpty { showToast(error) }
+                }
+            } else {
+                guard controller.uiCanStartContainer(item.row) else { return }
+                Haptics.tap()
+                RecentErrorStopStore.shared.markManualStart(memberIDs)
+                Task { @MainActor in
+                    let error = await controller.startGroup(group)
+                    if let error, !error.isEmpty { showToast(error) }
+                }
+            }
+            return
+        }
         if item.isRunning || isStarting(item) {
             guard controller.canStopContainer(item.row) else { return }
             stopping = true
