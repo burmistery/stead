@@ -88,6 +88,7 @@ struct MainTabs: View {
     @Binding var tab: SteadTab
     @State private var resetTokens: [SteadTab: Int] = [:]
     @State private var tabBarHidden = false
+    @State private var resetTask: Task<Void, Never>?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -114,12 +115,19 @@ struct MainTabs: View {
                     .transition(.opacity)
             }
         }
-        // При уходе с вкладки её стек сбрасывается сразу, пока она скрыта:
-        // при возврате открывается корневой экран, без мелькания вложенного.
+        // Сброс стека ушедшей вкладки — после завершения перехода и только
+        // если пользователь не вернулся: иначе посреди анимации свайпа
+        // старый экран успевал перестроиться и переход дёргался.
         .onChange(of: tab) { old, new in
             guard old != new else { return }
-            resetTokens[old, default: 0] &+= 1
+            resetTask?.cancel()
+            resetTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard !Task.isCancelled, tab == new else { return }
+                resetTokens[old, default: 0] &+= 1
+            }
         }
+        .onDisappear { resetTask?.cancel() }
     }
 
     private func select(_ item: SteadTab) {
@@ -127,7 +135,15 @@ struct MainTabs: View {
             // Повторное нажатие активной вкладки возвращает её к корню.
             resetTokens[item, default: 0] &+= 1
         } else {
-            withAnimation(.easeInOut(duration: 0.25)) {
+            let tabs = SteadTab.allCases
+            let from = tabs.firstIndex(of: tab) ?? 0
+            let to = tabs.firstIndex(of: item) ?? 0
+            if abs(from - to) == 1 {
+                // Соседняя вкладка — короткий слайд на одну страницу.
+                withAnimation(.easeInOut(duration: 0.22)) { tab = item }
+            } else {
+                // Через несколько вкладок — сразу на нужную, без пробега
+                // по промежуточным страницам.
                 tab = item
             }
         }
@@ -148,65 +164,124 @@ struct TabBarHiddenKey: PreferenceKey {
 struct SteadTabBar: View {
     @Binding var tab: SteadTab
     let onSelect: (SteadTab) -> Void
+    /// Текущее положение пальца при горизонтальном перетаскивании капли.
+    /// `@GestureState` сбрасывается сам, если жест отменён системой, поэтому
+    /// панель не залипает в перетаскивании.
+    @GestureState private var dragX: CGFloat?
 
     private let tabs: [SteadTab] = SteadTab.allCases
+    private let barHeight: CGFloat = 62
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(tabs, id: \.self) { item in
-                Button {
-                    onSelect(item)
-                } label: {
-                    ZStack {
-                        if tab == item {
-                            Capsule(style: .continuous)
-                                .fill(
-                                    Color.dynamic(
-                                        dark: Color.white.opacity(0.16),
-                                        light: Color.white.opacity(0.80)
-                                    )
-                                )
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .strokeBorder(
-                                            Color.dynamic(
-                                                dark: Color.white.opacity(0.42),
-                                                light: Color.black.opacity(0.12)
-                                            ),
-                                            lineWidth: 0.9
-                                        )
-                                )
-                                .padding(2)
-                        }
-                        Image(systemName: item.glyph.systemName)
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(tab == item ? SteadColors.label : SteadColors.label2)
-                            .scaleEffect(tab == item ? 1.03 : 1.0)
-                            .animation(.easeOut(duration: 0.18), value: tab)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.title)
-                .accessibilityAddTraits(tab == item ? .isSelected : [])
-            }
-        }
-        .padding(8)
-        .frame(height: 62)
-        .modifier(NativeGlassIsland())
-    }
-}
+        GeometryReader { geometry in
+            let width = max(geometry.size.width, 1)
+            let itemWidth = width / CGFloat(max(tabs.count, 1))
+            let selectedIndex = tabs.firstIndex(of: tab) ?? 0
+            let activeIndex = dragX.map { index(atX: $0, itemWidth: itemWidth) } ?? selectedIndex
+            let idleCenter = (CGFloat(selectedIndex) + 0.5) * itemWidth
+            let rawCenter = dragX ?? idleCenter
+            let minCenter = itemWidth / 2
+            let maxCenter = max(minCenter, width - itemWidth / 2)
+            let center = min(max(rawCenter, minCenter), maxCenter)
+            let dragDistance = dragX == nil ? 0 : abs(rawCenter - idleCenter)
+            let stretch = 1 + min(0.26, (dragDistance / max(itemWidth, 1)) * 0.38)
+            let bulge = dragX == nil ? 1.0 : 0.92
 
-private struct NativeGlassIsland: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: Capsule(style: .continuous))
-        } else {
-            content.glassPill(radius: 31)
+            ZStack(alignment: .leading) {
+                // Капля выбора: тянется за пальцем при перетаскивании и
+                // пружинисто догоняет вкладку при отпускании.
+                Capsule(style: .continuous)
+                    .fill(
+                        Color.dynamic(
+                            dark: Color.white.opacity(0.16),
+                            light: Color.white.opacity(0.80)
+                        )
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(
+                                Color.dynamic(
+                                    dark: Color.white.opacity(0.42),
+                                    light: Color.black.opacity(0.12)
+                                ),
+                                lineWidth: 0.9
+                            )
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(dragX == nil ? 0.14 : 0.22),
+                                        Color.clear
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                    )
+                    .frame(width: max(0, itemWidth - 8) * stretch, height: 46 * bulge)
+                    .shadow(color: Color.black.opacity(0.16), radius: dragX == nil ? 8 : 14, y: 4)
+                    .position(x: center, y: barHeight / 2)
+                    .animation(
+                        dragX == nil ? .spring(response: 0.36, dampingFraction: 0.92) : nil,
+                        value: "\(activeIndex)-\(dragX == nil)"
+                    )
+                    .allowsHitTesting(false)
+
+                HStack(spacing: 0) {
+                    ForEach(Array(tabs.enumerated()), id: \.element) { index, item in
+                        Button {
+                            guard dragX == nil else { return }
+                            // Всегда присваиваем вкладку (даже активную), чтобы
+                            // сработал сброс к корневому экрану.
+                            onSelect(item)
+                        } label: {
+                            Image(systemName: item.glyph.systemName)
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(index == activeIndex ? SteadColors.label : SteadColors.label2)
+                                .scaleEffect(index == activeIndex ? 1.03 : 1.0)
+                                .animation(.easeOut(duration: 0.18), value: activeIndex)
+                                .frame(width: itemWidth, height: barHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(item.title)
+                        .accessibilityAddTraits(index == selectedIndex ? .isSelected : [])
+                    }
+                }
+                .frame(width: width, height: barHeight)
+            }
+            .frame(width: width, height: barHeight)
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12, coordinateSpace: .local)
+                    .updating($dragX) { value, state, _ in
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        guard abs(dx) > abs(dy) * 1.2, abs(dx) > 6 else { return }
+                        state = value.location.x
+                    }
+                    .onEnded { value in
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        guard abs(dx) > abs(dy) * 1.2, abs(dx) > 16 else { return }
+                        let index = index(atX: value.location.x, itemWidth: itemWidth)
+                        let target = tabs[index]
+                        guard target != tab else { return }
+                        onSelect(target)
+                    }
+            )
         }
+        .frame(height: barHeight)
+        .padding(.horizontal, 6)
+        .glassPill(radius: 31)
+    }
+
+    private func index(atX x: CGFloat, itemWidth: CGFloat) -> Int {
+        guard itemWidth > 0 else { return 0 }
+        let raw = Int(floor(max(0, x) / itemWidth))
+        return min(max(raw, 0), max(tabs.count - 1, 0))
     }
 }
 
