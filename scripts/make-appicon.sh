@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Сборка иконок приложения Stead из SVG.
 #
-# Единственная иконка v1 — scripts/appicon.svg (копия
-# docs/design/app-icons/final/icon-a-cosmos-gold.svg). Пишет непрозрачные PNG
+# Основная иконка v1 — scripts/appicon.png (растровая, копия
+# docs/design/app-icons/final/icon-space-sunfish.png); если PNG нет —
+# используется scripts/appicon.svg. Пишет непрозрачные PNG
 # (8-bit RGB, без альфы — iOS скругляет углы сам) в App/Resources:
 #   AppIcon60x60@2x.png, AppIcon60x60@3x.png,
 #   AppIcon76x76@2x.png, AppIcon83.5x83.5@2x.png
@@ -10,6 +11,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SVG="$ROOT/scripts/appicon.svg"
+PNG="$ROOT/scripts/appicon.png"
 RES="${STEAD_APPICON_OUT:-$ROOT/App/Resources}"
 TMP="$(mktemp -d -t stead-appicon-XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -44,8 +46,12 @@ resize_to() {
 
 emit_icon() {
     local prefix="$1" svg="$2" bg="$3"
-    [ -f "$svg" ] || { echo "нет SVG для иконки: $svg" >&2; exit 1; }
-    render_svg "$svg" "$bg" "$TMP/master.png"
+    if [ -f "$PNG" ]; then
+        cp "$PNG" "$TMP/master.png"
+    else
+        [ -f "$svg" ] || { echo "нет PNG или SVG для иконки: $PNG / $svg" >&2; exit 1; }
+        render_svg "$svg" "$bg" "$TMP/master.png"
+    fi
     resize_to 120 "$RES/${prefix}60x60@2x.png"
     resize_to 180 "$RES/${prefix}60x60@3x.png"
     resize_to 152 "$RES/${prefix}76x76@2x.png"

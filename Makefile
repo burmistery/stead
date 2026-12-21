@@ -55,7 +55,7 @@ FINGERPRINT = $(shell cd "$(ROOT)" && { \
 	printf 'version:%s\n' "$$(tr -d '[:space:]' < "$(ROOT)/VERSION" 2>/dev/null || true)"; \
 	sha256sum Package.swift App/Package.swift App/xtool.yml config/stead.json \
 		scripts/gen_config.py scripts/gen-config.sh \
-		scripts/appicon.svg scripts/make-appicon.sh \
+		scripts/appicon.svg scripts/appicon.png scripts/make-appicon.sh \
 		scripts/gen-build-info.sh scripts/prepare-guest.sh scripts/fetch-engine.sh \
 		guest/build.sh 2>/dev/null || true; \
 	find App/Sources App/Support App/Localization Sources/SteadCore \
