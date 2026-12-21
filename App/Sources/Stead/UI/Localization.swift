@@ -4,7 +4,19 @@ import Foundation
 /// (Настройки → Stead → Язык). Для русского языка ключ совпадает с текстом,
 /// поэтому непереведённая строка остаётся русской.
 func loc(_ key: String) -> String {
-    NSLocalizedString(key, comment: "")
+    NSLocalizedString(userFacingImageLookupText(key), comment: "")
+}
+
+/// Ошибка скачивания образа не должна утверждать, что он в закрытом реестре:
+/// по ответу реестра это часто неотличимо от «образа нет». Владелец (21.12):
+/// показываем просто «Не удалось найти образ».
+private func userFacingImageLookupText(_ text: String) -> String {
+    if text.contains("закрытом реестре")
+        || text.contains("нужны учётные данные")
+        || text.contains("нет в реестре") {
+        return "Не удалось найти образ"
+    }
+    return text
 }
 
 /// Перевод строки-формата с подстановкой аргументов.

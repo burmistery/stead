@@ -820,3 +820,4 @@
 "Скачиваю образ %@ из %@…" = "Downloading image %@ from %@…";
 "Отменяю скачивание…" = "Cancelling download…";
 "Приложение ещё не запущено: журнал появится после запуска." = "The app is not running yet: the log will appear after the app starts.";
+"Не удалось найти образ" = "Could not find the image";

@@ -11,6 +11,7 @@ struct RegistriesScreen: View {
     @State private var pendingDelete: RegistryAccount?
     @State private var reorderError: String?
     @State private var order: [String] = []
+    @State private var editMode: EditMode = .inactive
 
     private struct RegistryRow: Identifiable {
         let host: String
@@ -50,7 +51,6 @@ struct RegistriesScreen: View {
             Section {
                 ForEach(rows) { row in
                     registryRow(row)
-                        .listRowBackground(SteadColors.card)
                 }
                 .onMove(perform: moveRows)
             } header: {
@@ -72,12 +72,13 @@ struct RegistriesScreen: View {
         .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
         .steadScreenBackground()
-        .environment(\.editMode, .constant(.active))
+        .environment(\.editMode, $editMode)
         .padding(.bottom, 16)
         .navigationTitle("Реестры и входы")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                EditButton()
                 Button {
                     path.append(.registry(nil))
                 } label: {
@@ -120,19 +121,13 @@ struct RegistriesScreen: View {
     @ViewBuilder
     private func registryRow(_ row: RegistryRow) -> some View {
         if let account = row.account {
-            Button {
-                path.append(.registry(account.displayHost))
-            } label: {
-                TiledRow(
-                    glyph: .cloud,
-                    tint: row.isDockerHub ? .blue : .indigo,
-                    title: account.displayHost,
+            NavigationLink(value: AppRoute.registry(account.displayHost)) {
+                registryLabel(
+                    host: account.displayHost,
                     subtitle: subtitle(for: account),
-                    chevron: true
-                ) { EmptyView() }
+                    tint: row.isDockerHub ? .blue : .indigo
+                )
             }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .contextMenu {
                 Button(role: .destructive) {
                     pendingDelete = account
@@ -143,20 +138,30 @@ struct RegistriesScreen: View {
         } else if row.isDockerHub {
             dockerHubSignedOutRow(host: row.host)
         } else {
-            Button {
-                path.append(.registry(row.host))
-            } label: {
-                TiledRow(
-                    glyph: .cloud,
-                    tint: .indigo,
-                    title: row.host,
+            NavigationLink(value: AppRoute.registry(row.host)) {
+                registryLabel(
+                    host: row.host,
                     subtitle: "Без входа",
-                    chevron: true
-                ) { EmptyView() }
+                    tint: .indigo
+                )
             }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func registryLabel(host: String, subtitle: String, tint: GlyphTint) -> some View {
+        HStack(spacing: 12) {
+            GlyphTile(glyph: .cloud, tint: tint, size: .sm)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(host)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(SteadColors.label)
+                Text(subtitle)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(SteadColors.label2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
     }
 
     private func moveRows(from source: IndexSet, to destination: Int) {
