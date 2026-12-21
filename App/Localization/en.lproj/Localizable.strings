@@ -806,3 +806,11 @@
 "Показать QR-код адреса" = "Show address QR code";
 "Поделиться настройками" = "Share settings";
 "Поделиться адресом" = "Share address";
+
+"Токен" = "Token";
+"Укажите токен" = "Enter a token";
+"Показать токен" = "Show token";
+"Скрыть токен" = "Hide token";
+
+"Укажите адрес реестра, например registry.example.com или 10.0.0.5:5000" = "Enter the registry address, e.g. registry.example.com or 10.0.0.5:5000";
+"Токен доступа к реестру с правом чтения образов: обычный пароль может не подойти. Для публичных образов вход необязателен. Токен хранится в связке ключей и больше не показывается." = "An access token for the registry with permission to read images: a regular password may not work. Public images don't require signing in. The token is stored in the keychain and never shown again.";

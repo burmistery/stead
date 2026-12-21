@@ -4000,6 +4000,19 @@ final class EngineController: ObservableObject {
         registryAccounts = accounts
     }
 
+    /// Текст ошибки входа для экрана: единый и без привязки к конкретному
+    /// реестру (провайдеру). Конкретные причины (лимит, недоступность,
+    /// неожиданный ответ) показываем как есть, а любую ошибку учётных данных —
+    /// общим текстом про логин, токен и его права.
+    private func registryVerificationMessage(for error: RegistryVerificationError) -> String {
+        switch error {
+        case .rateLimited, .unreachable, .unexpectedStatus:
+            return error.description
+        default:
+            return "Неверный логин или токен, либо у токена недостаточно прав"
+        }
+    }
+
     /// Проверить вход запросом `GET /v2/` с Basic и сохранить в Keychain.
     /// Возвращает `nil` при успехе или понятный текст ошибки для экрана.
     /// Токен не пишется в журнал и не возвращается в UI.
@@ -4012,7 +4025,7 @@ final class EngineController: ObservableObject {
     ) async -> String? {
         let serverText = server.trimmingCharacters(in: .whitespacesAndNewlines)
         guard RegistryCredentials.isValidServer(serverText) else {
-            return "Укажите адрес реестра, например ghcr.io или 10.0.0.5:5000"
+            return "Укажите адрес реестра, например registry.example.com или 10.0.0.5:5000"
         }
         let loginText = login.trimmingCharacters(in: .whitespacesAndNewlines)
         var tokenText = token.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -4056,7 +4069,7 @@ final class EngineController: ObservableObject {
             tokenText = storedCredential.token
             reusedStoredToken = true
         }
-        guard !tokenText.isEmpty else { return "Укажите токен или пароль" }
+        guard !tokenText.isEmpty else { return "Укажите токен" }
         let credentials = RegistryCredentials(
             server: serverText,
             login: loginText,
@@ -4073,7 +4086,7 @@ final class EngineController: ObservableObject {
                 ).verify(credentials)
             } catch let error as RegistryVerificationError {
                 log.warn("реестры", "проверка входа в \(credentials.host) не прошла: \(error.description)")
-                return error.description
+                return registryVerificationMessage(for: error)
             } catch {
                 return "не удалось проверить вход: \(error.localizedDescription)"
             }

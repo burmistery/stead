@@ -221,7 +221,7 @@ struct RegistryFormScreen: View {
                 VStack(spacing: 0) {
                     if !isDockerHubTarget {
                         fieldRow(key: "Адрес") {
-                            TextField("ghcr.io · 10.0.0.5:5000", text: $server)
+                            TextField("registry.example.com · 10.0.0.5:5000", text: $server)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                                 .keyboardType(.URL)
@@ -239,7 +239,7 @@ struct RegistryFormScreen: View {
                             .disabled(busy)
                     }
                     ListDivider()
-                    fieldRow(key: "Токен или пароль", help: "registry-token") {
+                    fieldRow(key: "Токен", help: "registry-token") {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 6) {
                                 let placeholder = hasStoredToken
@@ -268,7 +268,7 @@ struct RegistryFormScreen: View {
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel(showToken ? "Скрыть пароль" : "Показать пароль")
+                                .accessibilityLabel(showToken ? "Скрыть токен" : "Показать токен")
                             }
                             .padding(.horizontal, 13)
                             .padding(.vertical, 11)
