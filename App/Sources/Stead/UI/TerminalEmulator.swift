@@ -207,6 +207,12 @@ final class TerminalEmulator: ObservableObject {
         switch ch {
         case "\u{1B}":
             parseState = .escape
+        case "\r\n":
+            // Swift считает пару CRLF одним Character (графемой), поэтому
+            // отдельные ветки "\r" и "\n" её не ловят: без этого перевода
+            // строки не было вовсе, и новый вывод печатался в той же строке.
+            cursorCol = 0
+            lineFeed()
         case "\r":
             cursorCol = 0
             pendingWrap = false

@@ -518,7 +518,7 @@ struct AppDetailScreen: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(.easeInOut(duration: 0.15)) { toast = text }
+        withAnimation(.easeInOut(duration: 0.15)) { toast = loc(text) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
             withAnimation(.easeInOut(duration: 0.25)) { toast = nil }
         }
@@ -664,7 +664,7 @@ struct AppDetailScreen: View {
 
     private func errorBanner(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(text)
+            Text(loc(text))
                 .font(SteadFont.caption)
                 .foregroundStyle(SteadColors.red)
                 .textSelection(.enabled)

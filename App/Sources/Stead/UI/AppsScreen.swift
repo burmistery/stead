@@ -833,7 +833,7 @@ struct AppsScreen: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(.easeInOut(duration: 0.15)) { toast = text }
+        withAnimation(.easeInOut(duration: 0.15)) { toast = loc(text) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
             withAnimation(.easeInOut(duration: 0.25)) { toast = nil }
         }
