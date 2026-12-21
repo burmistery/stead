@@ -114,7 +114,6 @@ struct ContainerFormScreen: View {
                     }
                     .padding(.top, 12)
                 }
-                submitButton
                 if isEdit {
                     DeleteAppRow(enabled: editRow != nil) {
                         confirmDelete = true
@@ -123,12 +122,19 @@ struct ContainerFormScreen: View {
                 }
             }
             .padding(.horizontal, SteadMetrics.screenPadding)
-            .padding(.bottom, 128)
+            .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .steadScreenBackground()
         .navigationTitle(isEdit ? loc("Изменить приложение") : loc("Новое приложение"))
         .navigationBarTitleDisplayMode(.inline)
+        // Действия формы всегда доступны поверх прокрутки: панель закреплена
+        // внизу, а плавающий таб-бар на форме скрыт (как на экране терминала).
+        .toolbar(.hidden, for: .tabBar)
+        .preference(key: TabBarHiddenKey.self, value: true)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            actionBar
+        }
         // Авторазбор: команду `docker run …`, вставленную или введённую с
         // завершённым токеном в поле «Команда», раскладываем по полям формы и
         // очищаем само поле (там остаётся только команда контейнера после
@@ -837,35 +843,42 @@ struct ContainerFormScreen: View {
     }
 
     @ViewBuilder
-    private var submitButton: some View {
-        if isEdit {
-            Button {
-                submit(start: false)
-            } label: {
-                Text(loc("Сохранить"))
-            }
-            .buttonStyle(PrimaryButtonStyle(tint: submitEnabled ? SteadColors.blue : SteadColors.bg4))
-            .disabled(!submitEnabled)
-            .padding(.top, 18)
-        } else {
-            HStack(spacing: 10) {
-                Button {
-                    submit(start: false)
-                } label: {
-                    Text(loc("Создать"))
+    private var actionBar: some View {
+        VStack(spacing: 0) {
+            ListDivider()
+            Group {
+                if isEdit {
+                    Button {
+                        submit(start: false)
+                    } label: {
+                        Text(loc("Сохранить"))
+                    }
+                    .buttonStyle(PrimaryButtonStyle(tint: submitEnabled ? SteadColors.blue : SteadColors.bg4))
+                    .disabled(!submitEnabled)
+                } else {
+                    HStack(spacing: 10) {
+                        Button {
+                            submit(start: false)
+                        } label: {
+                            Text(loc("Создать"))
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(!submitEnabled)
+                        Button {
+                            submit(start: true)
+                        } label: {
+                            Text(loc("Запустить"))
+                        }
+                        .buttonStyle(PrimaryButtonStyle(tint: submitEnabled ? SteadColors.blue : SteadColors.bg4))
+                        .disabled(!submitEnabled || controller.isPreparingFirstRun)
+                    }
                 }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(!submitEnabled)
-                Button {
-                    submit(start: true)
-                } label: {
-                    Text(loc("Запустить"))
-                }
-                .buttonStyle(PrimaryButtonStyle(tint: submitEnabled ? SteadColors.blue : SteadColors.bg4))
-                .disabled(!submitEnabled || controller.isPreparingFirstRun)
             }
-            .padding(.top, 18)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 10)
         }
+        .background(SteadColors.bg.ignoresSafeArea(edges: .bottom))
     }
 
     private var submitEnabled: Bool {

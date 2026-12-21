@@ -275,6 +275,7 @@ struct MainTabs: View {
                 if swipeAxis == nil {
                     if abs(dx) > abs(dy) * 1.15 {
                         swipeAxis = .horizontal
+                        dragLock.suppressTaps(for: 0.3)
                         setPaging(true)
                     } else if abs(dy) > abs(dx) * 1.15 {
                         swipeAxis = .vertical
@@ -295,6 +296,9 @@ struct MainTabs: View {
             .onEnded { value in
                 let axis = swipeAxis
                 swipeAxis = nil
+                if axis == .horizontal {
+                    dragLock.suppressTaps(for: 0.25)
+                }
                 setPaging(false)
                 guard canSwipePages else {
                     dragTranslation = 0
@@ -484,6 +488,18 @@ final class PageSwipeDragLock: ObservableObject {
     /// Идёт горизонтальный свайп между вкладками (включая диагональный,
     /// когда ось уже выбрана горизонтальной).
     @Published var isPaging = false
+    /// Короткое окно после свайпа вкладки, когда нажатия на плитки/кнопки
+    /// под пальцем считаются продолжением свайпа и не открывают экран.
+    private var suppressTapsUntil: Date = .distantPast
+
+    var tapsSuppressed: Bool {
+        if isPaging { return true }
+        return Date() < suppressTapsUntil
+    }
+
+    func suppressTaps(for seconds: TimeInterval = 0.25) {
+        suppressTapsUntil = Date().addingTimeInterval(seconds)
+    }
 }
 
 /// Вкладка сообщает, показан ли её корневой экран (а не push-подраздел):

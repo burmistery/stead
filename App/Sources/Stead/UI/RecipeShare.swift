@@ -38,6 +38,7 @@ struct QRShareSheet: View {
     let title: String
     let text: String
     var containerRow: ContainerRow? = nil
+    var shareButtonTitle: String = "Поделиться настройками"
 
     private var local: LocalContainer? {
         guard let row = containerRow, let id = row.localID else { return nil }
@@ -88,7 +89,7 @@ struct QRShareSheet: View {
                         .frame(maxWidth: .infinity)
                         .steadCard()
                     ShareLink(item: text) {
-                        Label("Отправить текст…", systemImage: Glyph.share.systemName)
+                        Label(loc(shareButtonTitle), systemImage: Glyph.share.systemName)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SecondaryButtonStyle())

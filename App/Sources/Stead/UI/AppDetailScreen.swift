@@ -17,11 +17,23 @@ struct AppDetailScreen: View {
     @State private var confirmDelete = false
     @State private var confirmClearData = false
     @State private var clearingData = false
-    @State private var showQR = false
+    @State private var qrTarget: QRSheetTarget?
     @State private var toast: String?
     /// Остановка идёт прямо сейчас: кнопки показывают прогресс и неактивны,
     /// пока контейнер не остановится (или не истечёт таймаут).
     @State private var stopping = false
+
+    private enum QRSheetTarget: Identifiable {
+        case recipe
+        case address
+
+        var id: String {
+            switch self {
+            case .recipe: return "recipe"
+            case .address: return "address"
+            }
+        }
+    }
 
     private var item: AppItem? {
         guard let row = controller.containerRows.first(where: { $0.id == itemID }) else { return nil }
@@ -98,8 +110,18 @@ struct AppDetailScreen: View {
         .sheet(item: $browser) { target in
             SafariSheet(url: target.url).ignoresSafeArea()
         }
-        .sheet(isPresented: $showQR) {
-            QRShareSheet(title: item.displayName, text: recipe, containerRow: item.row)
+        .sheet(item: $qrTarget) { target in
+            switch target {
+            case .recipe:
+                QRShareSheet(title: item.displayName, text: recipe, containerRow: item.row)
+            case .address:
+                QRShareSheet(
+                    title: item.displayName,
+                    text: addressText(item) ?? "",
+                    containerRow: item.row,
+                    shareButtonTitle: "Поделиться адресом"
+                )
+            }
         }
         .overlay(alignment: .bottom) {
             if let toast {
@@ -173,29 +195,22 @@ struct AppDetailScreen: View {
                     .disabled(item.row.localID == nil && item.row.dockerID == nil)
                     Menu {
                         Button {
-                            UIPasteboard.general.string = recipe
-                            showToast("Рецепт скопирован")
+                            qrTarget = .recipe
                         } label: {
-                            Label("Скопировать текст", systemImage: "doc.on.doc")
-                        }
-                        Button {
-                            showQR = true
-                        } label: {
-                            Label("Показать QR-код", systemImage: Glyph.qr.systemName)
+                            Label("Показать QR-код настроек", systemImage: Glyph.qr.systemName)
                         }
                         ShareLink(item: recipe) {
-                            Label("Отправить текст…", systemImage: Glyph.share.systemName)
+                            Label("Поделиться настройками", systemImage: Glyph.share.systemName)
                         }
                         if let address = addressText(item) {
                             Divider()
                             Button {
-                                UIPasteboard.general.string = address
-                                showToast("Адрес скопирован")
+                                qrTarget = .address
                             } label: {
-                                Label("Скопировать адрес", systemImage: "link")
+                                Label("Показать QR-код адреса", systemImage: Glyph.qr.systemName)
                             }
                             ShareLink(item: address) {
-                                Label("Отправить адрес…", systemImage: Glyph.share.systemName)
+                                Label("Поделиться адресом", systemImage: Glyph.share.systemName)
                             }
                         }
                     } label: {
@@ -389,29 +404,22 @@ struct AppDetailScreen: View {
 
                 Menu {
                     Button {
-                        UIPasteboard.general.string = recipe
-                        showToast("Рецепт скопирован")
+                        qrTarget = .recipe
                     } label: {
-                        Label("Скопировать текст", systemImage: "doc.on.doc")
-                    }
-                    Button {
-                        showQR = true
-                    } label: {
-                        Label("Показать QR-код", systemImage: Glyph.qr.systemName)
+                        Label("Показать QR-код настроек", systemImage: Glyph.qr.systemName)
                     }
                     ShareLink(item: recipe) {
-                        Label("Отправить текст…", systemImage: Glyph.share.systemName)
+                        Label("Поделиться настройками", systemImage: Glyph.share.systemName)
                     }
                     if let address = addressText(item) {
                         Divider()
                         Button {
-                            UIPasteboard.general.string = address
-                            showToast("Адрес скопирован")
+                            qrTarget = .address
                         } label: {
-                            Label("Скопировать адрес", systemImage: "link")
+                            Label("Показать QR-код адреса", systemImage: Glyph.qr.systemName)
                         }
                         ShareLink(item: address) {
-                            Label("Отправить адрес…", systemImage: Glyph.share.systemName)
+                            Label("Поделиться адресом", systemImage: Glyph.share.systemName)
                         }
                     }
                 } label: {

@@ -105,6 +105,24 @@ struct LibraryScreen: View {
         query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    /// Текст запроса без тега и дайджеста: Docker Hub не находит `traefik:latest`
+    /// по имени, поэтому ищем репозиторий `traefik`, а тег применим в карточке.
+    private var searchTerm: String {
+        var text = trimmedQuery
+        if let at = text.firstIndex(of: "@") {
+            text = String(text[..<at])
+        }
+        if let colon = text.lastIndex(of: ":"),
+           colon > (text.lastIndex(of: "/") ?? text.startIndex) {
+            text = String(text[..<colon])
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var searchNeedle: String {
+        searchTerm.lowercased()
+    }
+
     private var isSearchMode: Bool {
         searchFocused || !needle.isEmpty
     }
@@ -162,7 +180,7 @@ struct LibraryScreen: View {
     private var localPartialMatches: [CatalogRepository] {
         guard !needle.isEmpty else { return [] }
         return allCachedRepositories.filter { repo in
-            repo.reference.lowercased().contains(needle)
+            repo.reference.lowercased().contains(searchNeedle)
         }
     }
 
@@ -178,7 +196,7 @@ struct LibraryScreen: View {
             var chunk = list
             if withLocal { chunk += localPartialMatches }
             let ordered = sortedRepositories(chunk).filter {
-                isDockerImage($0) && $0.reference.lowercased().contains(needle)
+                isDockerImage($0) && $0.reference.lowercased().contains(searchNeedle)
             }
             for repo in ordered {
                 if seen.insert(ImageNameMatch.normalize(repo.reference)).inserted {
@@ -248,7 +266,7 @@ struct LibraryScreen: View {
     /// Скачанные образы, подходящие под поиск (без учёта галки).
     private var installedMatches: [ImageRow] {
         let matched = installed.filter {
-            needle.isEmpty || $0.reference.lowercased().contains(needle)
+            searchNeedle.isEmpty || $0.reference.lowercased().contains(searchNeedle)
         }
         switch sort {
         case .name:
@@ -271,7 +289,7 @@ struct LibraryScreen: View {
 
     /// Результаты поиска уже относятся к введённому запросу (не старые и не в процессе).
     private var searchResultsMatchQuery: Bool {
-        !controller.catalogSearchLoading && trimmedQuery == controller.catalogSearchQuery
+        !controller.catalogSearchLoading && searchTerm == controller.catalogSearchQuery
     }
 
     /// Ошибка поиска только для текущего введённого запроса.
@@ -291,7 +309,7 @@ struct LibraryScreen: View {
 
     /// Поиск по непустому запросу, и результаты уже относятся к этому запросу.
     private var isSearchPaging: Bool {
-        !showInstalled && !needle.isEmpty && trimmedQuery == controller.catalogSearchQuery
+        !showInstalled && !needle.isEmpty && searchTerm == controller.catalogSearchQuery
     }
 
     /// Обычный список категории (не поиск, не пустой фокус в поиске).
@@ -500,7 +518,7 @@ struct LibraryScreen: View {
                 guard !needle.isEmpty, !showInstalled else { return }
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 guard !Task.isCancelled else { return }
-                await controller.searchCatalog(query: query)
+                await controller.searchCatalog(query: searchTerm)
                 // Одна автоматическая повторная попытка при сетевом сбое,
                 // чтобы короткий обрыв не выглядел как «ничего не найдено».
                 if controller.catalogSearchError != nil,
@@ -508,7 +526,7 @@ struct LibraryScreen: View {
                    !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 600_000_000)
                     guard !Task.isCancelled else { return }
-                    await controller.searchCatalog(query: query, refresh: true)
+                    await controller.searchCatalog(query: searchTerm, refresh: true)
                 }
             }
             .task {
@@ -949,7 +967,7 @@ struct LibraryScreen: View {
                 Spacer(minLength: 0)
             }
             Button(loc("Повторить")) {
-                Task { await controller.searchCatalog(query: query, refresh: true) }
+                Task { await controller.searchCatalog(query: searchTerm, refresh: true) }
             }
             .buttonStyle(SoftSmallButtonStyle())
         }
@@ -989,7 +1007,7 @@ struct LibraryScreen: View {
             Button("Повторить") {
                 Task {
                     if !needle.isEmpty, !showInstalled {
-                        await controller.searchCatalog(query: query, refresh: true)
+                        await controller.searchCatalog(query: searchTerm, refresh: true)
                     } else if !categoryID.isEmpty {
                         await controller.loadCatalog(categoryID: categoryID, refresh: true)
                     }

@@ -802,3 +802,7 @@
 "Код выхода %lld — приложение завершилось само. Подробности в журнале." = "Exit code %lld — the app stopped on its own. See the log for details.";
 "Токен уже сохранён — оставьте поле пустым, чтобы не менять." = "The token is already saved — leave the field empty to keep it.";
 "Укажите логин — или удалите вход кнопкой «Удалить»" = "Enter a login — or remove the sign-in with Delete";
+"Показать QR-код настроек" = "Show settings QR code";
+"Показать QR-код адреса" = "Show address QR code";
+"Поделиться настройками" = "Share settings";
+"Поделиться адресом" = "Share address";

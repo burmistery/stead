@@ -392,7 +392,7 @@ struct GroupFolderView: View {
             }
             .contentShape(Rectangle())
             .contextMenu { memberMenu(item) }
-            .draggable(item.id)
+            .draggable(AppDragPayload(id: item.id, text: RecipeText.make(for: item)))
         }
     }
 

@@ -490,6 +490,8 @@ struct AppsScreen: View {
     }
 
     private func openDetail(_ item: AppItem) {
+        // Свайп по плитке для смены вкладки не должен открывать приложение.
+        guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
         markOpened(item.id)
         path.append(.detail(item.id))
     }
@@ -989,15 +991,15 @@ struct AppsScreen: View {
             .matchedGeometryEffect(id: "app-\(item.id)", in: gridNS)
             .contentShape(Rectangle())
             .contextMenu { appMenu(item) }
-            .draggable(item.id) {
+            .draggable(AppDragPayload(id: item.id, text: RecipeText.make(for: item))) {
                 let width = gridWidth > 0 ? gridWidth : 361
                 let count = max(1, Int((width + 10) / (113 + 10)))
                 let tile = max(60, (width - CGFloat(count - 1) * 10) / CGFloat(count))
                 AppDragPreview(item: item, side: tile)
                     .environmentObject(controller)
             }
-            .dropDestination(for: String.self) { ids, _ in
-                handleDrop(ids, onto: .app(item))
+            .dropDestination(for: AppDragPayload.self) { payloads, _ in
+                handleDrop(payloads.map(\.id), onto: .app(item))
             } isTargeted: { targeted in
                 if targeted {
                     dropTarget = "app-\(item.id)"
@@ -1047,6 +1049,7 @@ struct AppsScreen: View {
                     group: group,
                     members: members,
                     onOpen: {
+                        guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
                         groupOverlayHeight = 0
                         openGroupName = group.name
                     },
@@ -1055,6 +1058,7 @@ struct AppsScreen: View {
                     isBusy: togglingGroups.contains(group.name)
                 )
                 Button {
+                    guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
                     groupOverlayHeight = 0
                     openGroupName = group.name
                 } label: {
@@ -1069,8 +1073,8 @@ struct AppsScreen: View {
             }
             .matchedGeometryEffect(id: "group-\(group.name)", in: gridNS)
             .contextMenu { groupMenu(group, members: members) }
-            .dropDestination(for: String.self) { ids, _ in
-                handleDrop(ids, onto: .group(group))
+            .dropDestination(for: AppDragPayload.self) { payloads, _ in
+                handleDrop(payloads.map(\.id), onto: .group(group))
             } isTargeted: { targeted in
                 if targeted {
                     dropTarget = "group-\(group.name)"
@@ -1592,8 +1596,8 @@ struct AppsScreen: View {
                     .onTapGesture {
                         withAnimation(.easeOut(duration: 0.18)) { openGroupName = nil }
                     }
-                    .dropDestination(for: String.self) { ids, _ in
-                        _ = removeFromOpenGroup(ids, group: name)
+                    .dropDestination(for: AppDragPayload.self) { payloads, _ in
+                        _ = removeFromOpenGroup(payloads.map(\.id), group: name)
                         return true
                     } isTargeted: { targeted in
                         withAnimation(.easeOut(duration: 0.12)) { removingFromGroup = targeted }
@@ -1676,6 +1680,8 @@ struct AppsScreen: View {
     // MARK: - Действия
 
     private func toggle(_ item: AppItem) {
+        // Свайп по плитке для смены вкладки не должен нажимать питание.
+        guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
         // Пока идёт остановка, повторные нажатия не нужны. Запускающееся
         // приложение можно остановить (отменить запуск) — гейт движка это
         // разрешает для любого этапа запуска.
@@ -1713,6 +1719,7 @@ struct AppsScreen: View {
     }
 
     private func toggleGroup(_ group: LocalGroup, members: [AppItem]) {
+        guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
         guard !togglingGroups.contains(group.name), !controller.isPreparingFirstRun else { return }
         togglingGroups.insert(group.name)
         Haptics.tap()
@@ -1752,6 +1759,7 @@ struct AppsScreen: View {
     }
 
     private func openBrowser(_ item: AppItem) {
+        guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
         guard controller.containerReadiness(for: item.row).isReady else { return }
         let localOnly = !controller.containerLanAccess(for: item.row)
         guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
