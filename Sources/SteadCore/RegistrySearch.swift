@@ -94,14 +94,18 @@ public enum RegistrySearch {
                 failures.append(RegistryLookupError(host: candidate.host, error: wrapped))
             }
         }
-        if let signIn = failures.first(where: { $0.error.needsRegistrySignIn }) {
-            throw signIn
-        }
+        // «Образ найден, но нет linux/arm64» информативнее чужого 401 из
+        // соседнего реестра: иначе закрытый/несуществующий в ghcr путь
+        // маскирует найденный на Docker Hub amd64-only образ и UI просит
+        // войти в реестр вместо «нет версии для устройства».
         if let platform = failures.first(where: {
             if case .unsupportedPlatform = $0.error { return true }
             return false
         }) {
             throw platform
+        }
+        if let signIn = failures.first(where: { $0.error.needsRegistrySignIn }) {
+            throw signIn
         }
         if let last = failures.last,
            let lastGeneric = failures.first(where: { !$0.isNotFound && $0.host != last.host }) {

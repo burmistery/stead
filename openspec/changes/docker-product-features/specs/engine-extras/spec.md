@@ -47,3 +47,23 @@
 #### Scenario: Офлайн-каталог
 - **WHEN** сеть недоступна при открытии «Библиотеки»
 - **THEN** категории и закэшированные метаданные доступны без ошибки.
+
+### Requirement: Каталог и поиск под linux/arm64
+Карточки каталога и поиска Docker Hub с непустым `architectures` без `arm64`
+или `operating_systems` без `linux` MUST скрываться; поиск MUST идти через
+`search.data` с `architecture=arm64`, `type=image` и кэш
+`catalog-cache-v4.json`; при поиске образа `unsupportedPlatform` MUST иметь
+приоритет над `unauthorized` другого реестра.
+
+#### Scenario: amd64-only скрыт в каталоге и поиске
+- **WHEN** Docker Hub вернул `mattipaksula/http-doom` с `architectures: [amd64]`
+- **THEN** его нет в категории и выдаче поиска `q=http-doom`, а образы с
+  `arm64` (включая `httpd`, `kasmweb/doom`, `dhi/http-echo`) остаются.
+
+#### Scenario: Старые данные без architectures
+- **WHEN** у карточки нет поля `architectures` или оно пустое
+- **THEN** карточка не скрывается.
+
+#### Scenario: Ошибка платформы важнее чужого 401
+- **WHEN** Docker Hub вернул образ без linux/arm64, а второй реестр — 401
+- **THEN** итог — `unsupportedPlatform` без предложения войти в реестр.

@@ -392,16 +392,17 @@ final class DockerHubCatalogTests: XCTestCase {
     }
 
     func testParseSearchResponse() throws {
-        let json = """
-        {"count":5,"results":[
-          {"repo_name":"nginx","short_description":"Official build of Nginx","pull_count":1000,"star_count":50,"is_official":true,"is_automated":false},
-          {"repo_name":"sbx/foo","short_description":"Docker Sandbox","pull_count":9999999,"star_count":5,"is_official":false},
-          {"repo_name":"compose","short_description":"Compose","pull_count":9000000,"star_count":1,"is_official":false},
-          {"repo_name":"bitnami/redis","short_description":"Redis","pull_count":500,"star_count":10,"is_official":false,"is_automated":true},
-          {"repo_name":"sandbox","short_description":"Sandbox type","pull_count":9000000,"star_count":1,"is_official":false}
-        ]}
-        """
-        let repos = try DockerHubCatalog.parseSearchResponse(Data(json.utf8))
+        let fixture = CatalogSearchFixture.searchData(total: 5, results: [
+            CatalogSearchFixture.item(
+                slug: "nginx", description: "Official build of Nginx",
+                pull: "1K+", stars: 50, badge: "official"
+            ),
+            CatalogSearchFixture.item(slug: "sbx/foo", description: "Docker Sandbox", pull: "9999999"),
+            CatalogSearchFixture.item(slug: "compose", description: "Compose", pull: "9000000"),
+            CatalogSearchFixture.item(slug: "bitnami/redis", description: "Redis", pull: "500", stars: 10),
+            CatalogSearchFixture.item(slug: "sandbox", description: "Sandbox type", pull: "9000000"),
+        ])
+        let repos = try DockerHubCatalog.parseSearchResponse(fixture)
         XCTAssertEqual(repos.count, 2)
         XCTAssertEqual(repos.map(\.reference), ["nginx", "bitnami/redis"])
         XCTAssertTrue(repos[0].isOfficial)
@@ -457,6 +458,104 @@ final class DockerHubCatalogTests: XCTestCase {
         ))
     }
 
+    func testCategoryDataHidesImagesWithoutLinuxArm64() throws {
+        let fixture = CatalogSearchFixture.turboData(
+            routeKey: "routes/_layout.categories.$category",
+            data: [
+                "searchResults": [
+                    "total": 6,
+                    "results": [
+                        CatalogSearchFixture.item(
+                            slug: "nginx", pull: "1B+", badge: "official",
+                            architectures: ["amd64", "arm64"],
+                            operatingSystems: ["linux"]
+                        ),
+                        CatalogSearchFixture.item(
+                            slug: "mattipaksula/http-doom", pull: "10",
+                            architectures: ["amd64"],
+                            operatingSystems: ["linux"]
+                        ),
+                        CatalogSearchFixture.item(
+                            slug: "old/repo-no-arch", pull: "20",
+                            architectures: nil, operatingSystems: nil
+                        ),
+                        CatalogSearchFixture.item(
+                            slug: "win/only", pull: "30",
+                            architectures: ["arm64"],
+                            operatingSystems: ["windows"]
+                        ),
+                        CatalogSearchFixture.item(
+                            slug: "arm/only", pull: "40",
+                            architectures: ["arm64"],
+                            operatingSystems: ["linux", "windows"]
+                        ),
+                        CatalogSearchFixture.item(
+                            slug: "amd/only",
+                            architectures: ["amd64", "386"],
+                            operatingSystems: ["linux"]
+                        ),
+                    ],
+                ],
+            ]
+        )
+        let repos = try DockerHubCatalog.parseCategoryRepositoriesResponse(
+            slug: "web-servers", data: fixture
+        )
+        XCTAssertEqual(
+            repos.map(\.reference),
+            ["nginx", "old/repo-no-arch", "arm/only"],
+            "amd64-only и windows-only скрыты, старые данные без architectures не скрываются"
+        )
+        XCTAssertFalse(repos.contains { $0.reference.contains("http-doom") })
+    }
+
+    func testSearchDataFiltersNonArm64AndNonImages() throws {
+        let fixture = CatalogSearchFixture.searchData(
+            total: 6,
+            results: [
+                CatalogSearchFixture.item(
+                    slug: "httpd", pull: "1B+", badge: "official",
+                    architectures: ["arm64", "amd64"],
+                    operatingSystems: ["linux", "windows"]
+                ),
+                CatalogSearchFixture.item(
+                    slug: "kasmweb/doom", pull: "1M+",
+                    architectures: ["amd64", "arm64"],
+                    operatingSystems: ["linux"]
+                ),
+                CatalogSearchFixture.item(
+                    slug: "mattipaksula/http-doom", pull: "10",
+                    architectures: ["amd64"],
+                    operatingSystems: ["linux"]
+                ),
+                CatalogSearchFixture.item(
+                    slug: "dhi/http-echo", type: "dhi",
+                    architectures: ["arm64"], operatingSystems: ["linux"], publisher: "dhi"
+                ),
+                CatalogSearchFixture.item(
+                    slug: "namespace/not-an-image", type: "namespace",
+                    architectures: ["arm64"], operatingSystems: ["linux"]
+                ),
+                CatalogSearchFixture.item(
+                    slug: "old/repo-no-arch", pull: "5",
+                    architectures: nil, operatingSystems: nil
+                ),
+            ]
+        )
+        let page = try DockerHubCatalog.parseSearchPage(fixture, page: 1)
+        XCTAssertEqual(
+            page.repositories.map(\.reference),
+            ["httpd", "kasmweb/doom", "old/repo-no-arch", "dhi/http-echo"]
+        )
+        XCTAssertFalse(page.repositories.contains { $0.reference.contains("http-doom") })
+        XCTAssertTrue(page.repositories[0].isOfficial)
+        XCTAssertEqual(page.repositories[0].namespace, "library")
+        XCTAssertEqual(page.repositories[3].namespace, "dhi")
+        XCTAssertEqual(page.repositories[1].namespace, "kasmweb")
+        XCTAssertEqual(page.repositories[1].pullCount, 1_000_000)
+        XCTAssertEqual(page.repositories[2].reference, "old/repo-no-arch")
+    }
+
     func testCategoryPageURLAndPagingParser() throws {
         XCTAssertEqual(
             DockerHubCatalog.categoryDataURL(slug: "web-servers"),
@@ -470,8 +569,13 @@ final class DockerHubCatalogTests: XCTestCase {
             DockerHubCatalog.categoryDataURL(slug: "web-servers", page: 2),
             "https://hub.docker.com/categories/web-servers.data?page=2"
         )
-        XCTAssertTrue(
-            DockerHubCatalog.searchURL(query: "nginx", page: 2).contains("page=2")
+        XCTAssertEqual(
+            DockerHubCatalog.searchURL(query: "nginx"),
+            "https://hub.docker.com/search.data?q=nginx&architecture=arm64&type=image&page=1"
+        )
+        XCTAssertEqual(
+            DockerHubCatalog.searchURL(query: "nginx", page: 2),
+            "https://hub.docker.com/search.data?q=nginx&architecture=arm64&type=image&page=2"
         )
 
         let page2 = try DockerHubCatalog.parseCategoryRepositoriesPage(
@@ -497,32 +601,49 @@ final class DockerHubCatalogTests: XCTestCase {
     }
 
     func testSearchPageParserCountNextAndHasMore() throws {
-        let json = """
-        {"count":120,"next":"https://hub.docker.com/v2/search/repositories/?query=nginx&page=2","page_size":50,"results":[
-          {"repo_name":"nginx","short_description":"Official build of Nginx","pull_count":1000,"star_count":50,"is_official":true},
-          {"repo_name":"acme/app","short_description":"Custom","pull_count":5,"star_count":1,"is_official":false}
-        ]}
-        """
-        let page = try DockerHubCatalog.parseSearchPage(Data(json.utf8), page: 1)
+        let fixture = CatalogSearchFixture.searchData(
+            page: 1, pageSize: 30, total: 120,
+            results: [
+                CatalogSearchFixture.item(
+                    slug: "nginx", description: "Official build of Nginx",
+                    pull: "1000", stars: 50, badge: "official"
+                ),
+                CatalogSearchFixture.item(slug: "acme/app", description: "Custom", pull: "5", stars: 1),
+            ]
+        )
+        let page = try DockerHubCatalog.parseSearchPage(fixture, page: 1)
         XCTAssertEqual(page.page, 1)
-        XCTAssertEqual(page.pageSize, 50)
+        XCTAssertEqual(page.pageSize, 30)
         XCTAssertEqual(page.total, 120)
         XCTAssertEqual(page.repositories.map(\.reference), ["nginx", "acme/app"])
-        XCTAssertEqual(page.next, "https://hub.docker.com/v2/search/repositories/?query=nginx&page=2")
-        XCTAssertTrue(page.hasMore)
+        XCTAssertNil(page.next)
+        XCTAssertTrue(page.hasMore, "1 * 2 < 120 — есть следующая страница")
 
-        let lastJSON = """
-        {"count":120,"next":null,"page_size":50,"results":[
-          {"repo_name":"nginx","short_description":"Nginx","pull_count":1000,"star_count":50,"is_official":true}
-        ]}
-        """
-        let last = try DockerHubCatalog.parseSearchPage(Data(lastJSON.utf8), page: 3)
-        XCTAssertEqual(last.total, 120)
+        let lastFixture = CatalogSearchFixture.searchData(
+            page: 2, pageSize: 30, total: 2,
+            results: [
+                CatalogSearchFixture.item(
+                    slug: "nginx", description: "Nginx", pull: "1000",
+                    stars: 50, badge: "official"
+                ),
+            ]
+        )
+        let last = try DockerHubCatalog.parseSearchPage(lastFixture, page: 2)
+        XCTAssertEqual(last.total, 2)
         XCTAssertNil(last.next)
-        XCTAssertFalse(last.hasMore, "3 * 50 >= 120 и next отсутствует — страниц больше нет")
+        XCTAssertFalse(last.hasMore, "2 * 1 >= 2 — страниц больше нет")
 
-        let countOnly = try DockerHubCatalog.parseSearchPage(Data(lastJSON.utf8), page: 1)
-        XCTAssertTrue(countOnly.hasMore, "без next, но 1 * 50 < 120 — есть ещё")
+        let countOnlyFixture = CatalogSearchFixture.searchData(
+            total: 2,
+            results: [
+                CatalogSearchFixture.item(
+                    slug: "nginx", description: "Nginx", pull: "1000",
+                    stars: 50, badge: "official"
+                ),
+            ]
+        )
+        let countOnly = try DockerHubCatalog.parseSearchPage(countOnlyFixture, page: 1)
+        XCTAssertTrue(countOnly.hasMore, "без paging, но 1 * 1 < 2 — есть ещё")
     }
 
     func testCatalogPagingMergeAppendsOnlyNewReferences() {
@@ -657,16 +778,21 @@ final class DockerHubCatalogTests: XCTestCase {
     func testSearchSecondPageURLAndFirstPageCache() async throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("stead-catalog-search-p2-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: temp) }
-        let firstPayload = Data("""
-        {"count":120,"next":"https://hub.docker.com/v2/search/repositories/?query=nginx&page=2","page_size":50,"results":[
-          {"repo_name":"nginx","short_description":"Nginx","pull_count":1000,"star_count":50,"is_official":true}
-        ]}
-        """.utf8)
-        let secondPayload = Data("""
-        {"count":120,"next":"https://hub.docker.com/v2/search/repositories/?query=nginx&page=3","page_size":50,"results":[
-          {"repo_name":"acme/nginx","short_description":"Custom Nginx","pull_count":5,"star_count":1,"is_official":false}
-        ]}
-        """.utf8)
+        let firstPayload = CatalogSearchFixture.searchData(
+            query: "nginx", page: 1, pageSize: 30, total: 120,
+            results: [
+                CatalogSearchFixture.item(
+                    slug: "nginx", description: "Nginx", pull: "1000",
+                    stars: 50, badge: "official"
+                ),
+            ]
+        )
+        let secondPayload = CatalogSearchFixture.searchData(
+            query: "nginx", page: 2, pageSize: 30, total: 120,
+            results: [
+                CatalogSearchFixture.item(slug: "acme/nginx", description: "Custom Nginx", pull: "5", stars: 1),
+            ]
+        )
         let http = FakeHTTP(payload: firstPayload)
         http.responder = { url in
             url.contains("page=2") ? secondPayload : firstPayload
@@ -696,17 +822,22 @@ final class DockerHubCatalogTests: XCTestCase {
     func testSearchClientCacheStaleAndOffline() async throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("stead-catalog-search-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: temp) }
-        let payload = Data("""
-        {"count":2,"results":[
-          {"repo_name":"app","short_description":"Nginx","pull_count":1000,"star_count":50,"is_official":true},
-          {"repo_name":"acme/app","short_description":"Custom","pull_count":5,"star_count":1,"is_official":false}
-        ]}
-        """.utf8)
+        let payload = CatalogSearchFixture.searchData(
+            total: 2,
+            results: [
+                CatalogSearchFixture.item(
+                    slug: "app", description: "Nginx", pull: "1000",
+                    stars: 50, badge: "official", publisher: "library"
+                ),
+                CatalogSearchFixture.item(slug: "acme/app", description: "Custom", pull: "5", stars: 1),
+            ]
+        )
         let http = FakeHTTP(payload: payload)
         let client = DockerHubCatalogClient(cacheURL: DockerHubCatalog.cacheFileURL(root: temp), http: http)
         http.responder = { url in
-            XCTAssertTrue(url.contains("page_size=50"), url)
-            XCTAssertTrue(url.contains("query=app"), url)
+            XCTAssertTrue(url.contains("architecture=arm64"), url)
+            XCTAssertTrue(url.contains("type=image"), url)
+            XCTAssertTrue(url.contains("q=app"), url)
             return payload
         }
 
@@ -890,7 +1021,7 @@ final class DockerHubCatalogTests: XCTestCase {
         try encoder.encode(oldCache).write(to: oldURL)
 
         let cacheURL = DockerHubCatalog.cacheFileURL(root: temp)
-        XCTAssertEqual(cacheURL.lastPathComponent, "catalog-cache-v3.json")
+        XCTAssertEqual(cacheURL.lastPathComponent, "catalog-cache-v4.json")
         let payload = Data("""
         [{"name":"Web servers","slug":"web-servers"},{"name":"AI/ML","slug":"ai-ml"}]
         """.utf8)
@@ -898,6 +1029,10 @@ final class DockerHubCatalogTests: XCTestCase {
         let client = DockerHubCatalogClient(cacheURL: cacheURL, http: http)
         let oldRead = await client.readCache()
         XCTAssertNil(oldRead, "старый catalog-cache.json не должен читаться новым клиентом")
+        let v3URL = temp.appendingPathComponent("catalog-cache-v3.json")
+        try encoder.encode(oldCache).write(to: v3URL)
+        let v3Read = await client.readCache()
+        XCTAssertNil(v3Read, "кэш v3 с неотфильтрованными по arm64 данными не читается")
 
         let fresh = await client.loadCategories()
         XCTAssertFalse(fresh.fromCache)

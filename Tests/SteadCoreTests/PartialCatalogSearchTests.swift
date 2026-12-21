@@ -31,7 +31,7 @@ final class PartialCatalogSearchTests: XCTestCase {
     func testPartialSearchFindsItToolsInCacheAndRejectsTypos() async throws {
         let temp = makeTemp()
         defer { try? FileManager.default.removeItem(at: temp) }
-        let empty = Data(#"{"count":0,"results":[]}"#.utf8)
+        let empty = CatalogSearchFixture.searchData(total: 0, results: [])
         let http = FakeHTTP(payload: empty)
         let client = DockerHubCatalogClient(cacheURL: DockerHubCatalog.cacheFileURL(root: temp), http: http)
         let itTools = CatalogRepository(
@@ -97,17 +97,25 @@ final class PartialCatalogSearchTests: XCTestCase {
     func testPartialSearchKeepsHubOrderAndPageTwoIsHubOnly() async throws {
         let temp = makeTemp()
         defer { try? FileManager.default.removeItem(at: temp) }
-        let firstPayload = Data("""
-        {"count":2,"results":[
-          {"repo_name":"corentinth/it-tools","short_description":"Tools","pull_count":900,"star_count":10,"is_official":false},
-          {"repo_name":"acme/it-notes","short_description":"Notes","pull_count":5,"star_count":1,"is_official":false}
-        ]}
-        """.utf8)
-        let secondPayload = Data("""
-        {"count":120,"page_size":50,"results":[
-          {"repo_name":"acme/it-page2","short_description":"Second page","pull_count":1,"star_count":0,"is_official":false}
-        ]}
-        """.utf8)
+        let firstPayload = CatalogSearchFixture.searchData(
+            query: "it-", total: 2,
+            results: [
+                CatalogSearchFixture.item(
+                    slug: "corentinth/it-tools", description: "Tools", pull: "900", stars: 10
+                ),
+                CatalogSearchFixture.item(
+                    slug: "acme/it-notes", description: "Notes", pull: "5", stars: 1
+                ),
+            ]
+        )
+        let secondPayload = CatalogSearchFixture.searchData(
+            query: "it-", page: 2, pageSize: 30, total: 120,
+            results: [
+                CatalogSearchFixture.item(
+                    slug: "acme/it-page2", description: "Second page", pull: "1"
+                ),
+            ]
+        )
         let http = FakeHTTP(payload: firstPayload)
         http.responder = { url in
             url.contains("page=2") ? secondPayload : firstPayload
@@ -137,16 +145,21 @@ final class PartialCatalogSearchTests: XCTestCase {
     func testPartialSearchFallbackStripsTrailingPunctuationOnce() async throws {
         let temp = makeTemp()
         defer { try? FileManager.default.removeItem(at: temp) }
-        let empty = Data(#"{"count":0,"results":[]}"#.utf8)
-        let fallbackPayload = Data("""
-        {"count":2,"results":[
-          {"repo_name":"bitnami/redis","short_description":"Redis","pull_count":1000,"star_count":5,"is_official":false},
-          {"repo_name":"corentinth/it-tools","short_description":"Tools","pull_count":900,"star_count":10,"is_official":false}
-        ]}
-        """.utf8)
+        let empty = CatalogSearchFixture.searchData(total: 0, results: [])
+        let fallbackPayload = CatalogSearchFixture.searchData(
+            query: "it", total: 2,
+            results: [
+                CatalogSearchFixture.item(
+                    slug: "bitnami/redis", description: "Redis", pull: "1000", stars: 5
+                ),
+                CatalogSearchFixture.item(
+                    slug: "corentinth/it-tools", description: "Tools", pull: "900", stars: 10
+                ),
+            ]
+        )
         let http = FakeHTTP(payload: empty)
         http.responder = { url in
-            url.contains("query=it-") ? empty : fallbackPayload
+            url.contains("q=it-") ? empty : fallbackPayload
         }
         let client = DockerHubCatalogClient(cacheURL: DockerHubCatalog.cacheFileURL(root: temp), http: http)
 
@@ -177,17 +190,30 @@ final class PartialCatalogSearchTests: XCTestCase {
         XCTAssertNotNil(result.error)
     }
 
-    func testSearchMatchesOnlyReferenceAndFiltersHubDescriptionMatches() async throws {
+    func testSearchTrustsHubResultsAndMatchesLocalCacheOnlyByReference() async throws {
         let temp = makeTemp()
         defer { try? FileManager.default.removeItem(at: temp) }
-        let payload = Data("""
-        {"count":3,"results":[
-          {"repo_name":"acme/notes","short_description":"it-tools helper and dashboard","pull_count":500,"star_count":5,"is_official":false},
-          {"repo_name":"corentinth/it-tools","short_description":"Collection of handy online tools","pull_count":900,"star_count":10,"is_official":false},
-          {"repo_name":"acme/it-notes","short_description":"Notes","pull_count":5,"star_count":1,"is_official":false}
-        ]}
-        """.utf8)
+        let payload = CatalogSearchFixture.searchData(
+            query: "it-", total: 3,
+            results: [
+                CatalogSearchFixture.item(
+                    slug: "acme/notes", description: "it-tools helper and dashboard",
+                    pull: "500", stars: 5
+                ),
+                CatalogSearchFixture.item(
+                    slug: "corentinth/it-tools", description: "Collection of handy online tools",
+                    pull: "900", stars: 10
+                ),
+                CatalogSearchFixture.item(
+                    slug: "acme/it-notes", description: "Notes", pull: "5", stars: 1
+                ),
+            ]
+        )
+        let empty = CatalogSearchFixture.searchData(total: 0, results: [])
         let http = FakeHTTP(payload: payload)
+        http.responder = { url in
+            url.contains("q=it-") ? payload : empty
+        }
         let client = DockerHubCatalogClient(cacheURL: DockerHubCatalog.cacheFileURL(root: temp), http: http)
         let cache = CatalogCache(
             repositories: [
@@ -224,14 +250,14 @@ final class PartialCatalogSearchTests: XCTestCase {
         let result = await client.search(query: "it-")
         XCTAssertEqual(
             result.repositories.map(\.reference),
-            ["corentinth/it-tools", "acme/it-notes"],
-            "в выдаче только совпадения по reference; описание/теглайн и кэш описаний не дают карточек"
+            ["corentinth/it-tools", "acme/notes", "acme/it-notes"],
+            "выдача Hub берётся как есть (включая acme/notes по описанию), локальные совпадения только по reference"
         )
 
         let byDescription = await client.search(query: "helper")
         XCTAssertTrue(
             byDescription.repositories.isEmpty,
-            "Docker Hub вернул acme/notes по описанию, но reference его не содержит — карточка отброшена"
+            "локальные описания и старые поиски не дают совпадений: partialSearchMatches ищет только по reference"
         )
         let cachedDescription = await client.search(query: "descriptions")
         XCTAssertTrue(cachedDescription.repositories.isEmpty)

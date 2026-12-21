@@ -33,6 +33,10 @@
       задачи, дефолтная оболочка выбирает bash, вывод exec коалесцируется
       (8 КБ/12 мс), exec остановленного контейнера отвечает 409; Go-тесты
       и e2e на госте с ubuntu:24.04
+- [x] 3.6 Каталог/поиск Docker Hub только под linux/arm64: `search.data`
+      с `architecture=arm64&type=image`, фильтр `architectures`/`operating_systems`,
+      кэш `catalog-cache-v4.json`; ошибка `unsupportedPlatform` приоритетнее
+      `unauthorized` чужого реестра; тесты и проверка живых ответов Hub
 
 ## 4. Сборка Dockerfile
 - [x] 4.1 `guest/agent/build.go`: парсер Dockerfile и сборка подмножества,

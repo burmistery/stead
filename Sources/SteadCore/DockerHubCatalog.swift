@@ -349,9 +349,10 @@ public struct CatalogImageInfoResult: Equatable, Sendable {
 public enum DockerHubCatalog {
     public static let categoriesURL = "https://hub.docker.com/v2/categories/"
 
-    public static func searchURL(query: String, pageSize: Int = 50, page: Int = 1) -> String {
+    public static func searchURL(query: String, page: Int = 1) -> String {
         let encoded = queryValue(query)
-        return "https://hub.docker.com/v2/search/repositories/?query=\(encoded)&page_size=\(pageSize)&page=\(page)"
+        let cleanPage = max(1, page)
+        return "https://hub.docker.com/search.data?q=\(encoded)&architecture=arm64&type=image&page=\(cleanPage)"
     }
 
     /// Список образов категории. Публичные `/v2/categories/<slug>/` (405) и
@@ -463,7 +464,7 @@ public enum DockerHubCatalog {
     }
 
     public static func cacheFileURL(root: URL) -> URL {
-        root.appendingPathComponent("catalog-cache-v3.json")
+        root.appendingPathComponent("catalog-cache-v4.json")
     }
 
     // MARK: Фильтр не-образов Docker Hub
@@ -516,6 +517,37 @@ public enum DockerHubCatalog {
 
     static func filteredRepositories(_ repositories: [CatalogRepository]) -> [CatalogRepository] {
         repositories.filter { !isExcludedRepository(namespace: $0.namespace, name: $0.name) }
+    }
+
+    /// Имена платформ из поля Docker Hub (`architectures`/`operating_systems`):
+    /// массив объектов `{name, label}`. Пустой список — данных нет, не прячем.
+    static func platformNames(_ raw: Any?) -> [String] {
+        if let list = raw as? [[String: Any]] {
+            return list.compactMap {
+                ($0["name"] as? String)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .lowercased()
+            }.filter { !$0.isEmpty }
+        }
+        if let list = raw as? [String] {
+            return list.map {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            }.filter { !$0.isEmpty }
+        }
+        return []
+    }
+
+    /// Образ подходит устройству (linux/arm64). Если `architectures` у карточки
+    /// не пуст и в нём нет `arm64` — образ только под другую архитектуру
+    /// (например, `mattipaksula/http-doom` только amd64), его не показываем.
+    /// Если `operating_systems` не пуст и в нём нет `linux` — тоже мимо.
+    /// Пустые/отсутствующие поля считаются старыми данными и не фильтруются.
+    static func supportsDevicePlatform(architectures: Any?, operatingSystems: Any? = nil) -> Bool {
+        let arch = platformNames(architectures)
+        if !arch.isEmpty && !arch.contains("arm64") { return false }
+        let systems = platformNames(operatingSystems)
+        if !systems.isEmpty && !systems.contains("linux") { return false }
+        return true
     }
 
     // MARK: Фильтр и порядок тегов
@@ -784,6 +816,10 @@ public enum DockerHubCatalog {
                 namespace = publisher.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             }
             if namespace.isEmpty { namespace = idOwner }
+            guard Self.supportsDevicePlatform(
+                architectures: item["architectures"],
+                operatingSystems: item["operating_systems"]
+            ) else { continue }
             guard !Self.isExcludedRepository(namespace: namespace, name: name),
                   !Self.isExcludedRepository(namespace: idOwner, name: name) else {
                 continue
@@ -833,47 +869,35 @@ public enum DockerHubCatalog {
         try parseSearchPage(data).repositories
     }
 
-    /// Разбор страницы поиска: `count`/`next`/`total` и `hasMore`.
+    /// Разбор страницы поиска Docker Hub: `.data`-ответ turbo-stream
+    /// (`https://hub.docker.com/search.data?q=…&architecture=arm64&type=image&page=N`).
+    /// Принимаем только карточки-образы (`type` image/dhi) под linux/arm64;
+    /// при отсутствии `architectures` (старые данные) не скрываем.
     public static func parseSearchPage(
         _ data: Data,
-        page requestedPage: Int = 1,
-        pageSize requestedPageSize: Int = 50
+        page requestedPage: Int = 1
     ) throws -> CatalogSearchPage {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        let reader = try TurboStreamReader(data: data)
+        let root = try reader.rootObject()
+        var payload: [String: Any]?
+        var search: [String: Any]?
+        for value in root.values {
+            guard let object = value as? [String: Any] else { continue }
+            let candidate = (object["data"] as? [String: Any]) ?? object
+            if let searchResults = candidate["searchResults"] as? [String: Any] {
+                payload = candidate
+                search = searchResults
+                break
+            }
+        }
+        guard let search,
+              let raw = search["results"] as? [[String: Any]] else {
             throw CatalogError.decoding
         }
-        let raw = (object["results"] as? [[String: Any]]) ?? []
         var seen = Set<String>()
         var result: [CatalogRepository] = []
         for item in raw {
-            let rawName = (item["repo_name"] as? String)
-                ?? (item["name"] as? String)
-                ?? ""
-            let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
-            var name = trimmed
-            var namespace = ""
-            if let slash = trimmed.firstIndex(of: "/") {
-                namespace = String(trimmed[..<slash])
-                name = String(trimmed[trimmed.index(after: slash)...])
-            }
-            guard !Self.isExcludedRepository(namespace: namespace, name: name) else { continue }
-            let official = (item["is_official"] as? Bool) ?? false
-            let automated = (item["is_automated"] as? Bool) ?? false
-            let description = (item["short_description"] as? String)
-                ?? (item["description"] as? String)
-                ?? ""
-            let pulls = (item["pull_count"] as? NSNumber)?.int64Value ?? 0
-            let stars = (item["star_count"] as? NSNumber)?.intValue ?? 0
-            let repo = CatalogRepository(
-                name: name,
-                namespace: namespace,
-                shortDescription: description,
-                pullCount: pulls,
-                starCount: stars,
-                isOfficial: official,
-                isAutomated: automated
-            )
+            guard let repo = parseSearchItem(item) else { continue }
             if seen.contains(repo.reference) { continue }
             seen.insert(repo.reference)
             result.append(repo)
@@ -884,21 +908,67 @@ public enum DockerHubCatalog {
             if left.pullCount != right.pullCount { return left.pullCount > right.pullCount }
             return left.reference < right.reference
         }
-        let count = (object["count"] as? NSNumber)?.intValue ?? raw.count
-        let nextRaw = (object["next"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let next = (nextRaw?.isEmpty ?? true) ? nil : nextRaw
-        let resolvedPage = max(1, (object["page"] as? NSNumber)?.intValue ?? requestedPage)
-        let resolvedPageSize = max(0, (object["page_size"] as? NSNumber)?.intValue
-            ?? requestedPageSize)
-        let hasMore = !raw.isEmpty
-            && (next != nil || resolvedPage * resolvedPageSize < count)
+        let paging = payload?["paging"] as? [String: Any]
+        let resolvedPage = max(1, (paging?["page"] as? NSNumber)?.intValue ?? requestedPage)
+        let resolvedPageSize = max(0, (paging?["pageSize"] as? NSNumber)?.intValue ?? raw.count)
+        let total = (search["total"] as? NSNumber)?.intValue
+            ?? (search["count"] as? NSNumber)?.intValue
+            ?? raw.count
+        let hasMore = !raw.isEmpty && resolvedPage * raw.count < total
         return CatalogSearchPage(
             repositories: result,
             page: resolvedPage,
             pageSize: resolvedPageSize,
-            total: count,
+            total: total,
             hasMore: hasMore,
-            next: next
+            next: nil
+        )
+    }
+
+    private static func parseSearchItem(_ item: [String: Any]) -> CatalogRepository? {
+        let type = ((item["type"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        // В выдаче поиска встречаются и обычные образы (`image`), и Docker
+        // Hardened Images (`dhi`); остальные типы — не образы.
+        if !type.isEmpty && type != "image" && type != "dhi" { return nil }
+        guard supportsDevicePlatform(
+            architectures: item["architectures"],
+            operatingSystems: item["operating_systems"]
+        ) else { return nil }
+        let rawSlug = ((item["slug"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawSlug.isEmpty else { return nil }
+        var name = rawSlug
+        var owner = ""
+        if let slash = rawSlug.firstIndex(of: "/") {
+            owner = String(rawSlug[..<slash])
+            name = String(rawSlug[rawSlug.index(after: slash)...])
+        }
+        name = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        owner = owner.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !name.isEmpty else { return nil }
+        let publisher = ((item["publisher"] as? [String: Any])?["name"] as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let badge = ((item["badge"] as? String) ?? "").lowercased()
+        let official = badge == "official"
+            || publisher.lowercased() == "library"
+            || owner == "library"
+            || rawSlug.lowercased().hasPrefix("library/")
+        var namespace = owner
+        if namespace.isEmpty {
+            namespace = official ? "library" : publisher.lowercased()
+        }
+        guard !isExcludedRepository(namespace: namespace, name: name),
+              !isExcludedRepository(namespace: owner, name: name) else { return nil }
+        return CatalogRepository(
+            name: name,
+            namespace: official ? "library" : namespace,
+            shortDescription: (item["short_description"] as? String) ?? "",
+            pullCount: parsePullCount(item["pull_count"]),
+            starCount: (item["star_count"] as? NSNumber)?.intValue ?? 0,
+            isOfficial: official,
+            isAutomated: false
         )
     }
 
@@ -1760,9 +1830,7 @@ public actor DockerHubCatalogClient {
         let cached = cache.searches[key]
         let fresh = (cache.searchUpdatedAt[key].map { Date().timeIntervalSince($0) < ttl } ?? false)
         if requestedPage == 1, !refresh, fresh, let cached {
-            let hub = DockerHubCatalog.filteredRepositories(cached).filter {
-                DockerHubCatalog.partialMatches(query: clean, repository: $0)
-            }
+            let hub = DockerHubCatalog.filteredRepositories(cached)
             let merged = DockerHubCatalog.mergeSearchRepositories(
                 hub: hub,
                 local: DockerHubCatalog.partialSearchMatches(in: cache, query: clean)
@@ -1783,9 +1851,7 @@ public actor DockerHubCatalogClient {
             let data = try await http.get(urlString)
             let parsed = try DockerHubCatalog.parseSearchPage(data, page: requestedPage)
             guard requestedPage == 1 else {
-                let pageRepositories = parsed.repositories.filter {
-                    DockerHubCatalog.partialMatches(query: clean, repository: $0)
-                }
+                let pageRepositories = parsed.repositories
                 return CatalogSearchResult(
                     query: clean,
                     repositories: pageRepositories,
@@ -1798,9 +1864,11 @@ public actor DockerHubCatalogClient {
                 )
             }
             let local = DockerHubCatalog.partialSearchMatches(in: cache, query: clean)
-            var hub = parsed.repositories.filter {
-                DockerHubCatalog.partialMatches(query: clean, repository: $0)
-            }
+            // Новый поиск Hub отдаёт релевантную выдачу (kasmweb/doom, httpd,
+            // dhi/http-echo на q=http-doom), а не только подстроку в reference;
+            // не отбрасываем её. Локальные совпадения по-прежнему ищутся
+            // подстрочно через partialSearchMatches.
+            var hub = parsed.repositories
             var merged = DockerHubCatalog.mergeSearchRepositories(hub: hub, local: local)
             // Hub по запросу с хвостовой пунктуацией (`it-`) возвращает 0:
             // одна попытка без неё, результаты фильтруются под исходный запрос.
@@ -1830,9 +1898,7 @@ public actor DockerHubCatalogClient {
         } catch {
             let message = (error as? CatalogError)?.description ?? String(describing: error)
             let hub = requestedPage == 1
-                ? DockerHubCatalog.filteredRepositories(cached ?? []).filter {
-                    DockerHubCatalog.partialMatches(query: clean, repository: $0)
-                }
+                ? DockerHubCatalog.filteredRepositories(cached ?? [])
                 : []
             let local = requestedPage == 1
                 ? DockerHubCatalog.partialSearchMatches(in: cache, query: clean)
