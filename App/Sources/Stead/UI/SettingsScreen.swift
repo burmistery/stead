@@ -267,7 +267,7 @@ struct SettingsScreen: View {
                 .steadCard()
         }
         .buttonStyle(.plain)
-        .padding(.top, 18)
+        .padding(.top, 10)
     }
 
     private var aboutCard: some View {
@@ -279,7 +279,7 @@ struct SettingsScreen: View {
                 .steadCard()
         }
         .buttonStyle(.plain)
-        .padding(.top, 18)
+        .padding(.top, 126)
     }
 
     private var engineDot: StatusDot.State {
