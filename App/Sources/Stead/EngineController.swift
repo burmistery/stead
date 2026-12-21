@@ -1076,8 +1076,11 @@ final class EngineController: ObservableObject {
     /// UI показывает по этому признаку плашку с кнопкой `title`.
     @Published var registrySignIn: RegistrySignInPrompt?
     /// Сохранённые входы в реестры (без токенов, только маска) для экрана
-    /// «Реестры»: Docker Hub первым, остальные по алфавиту.
+    /// «Реестры»: в порядке приоритета (`registryOrder`).
     @Published var registryAccounts: [RegistryAccount] = []
+    /// Порядок реестров для поиска образов: канонические хосты, верхний —
+    /// приоритетный. Docker Hub всегда в списке; реестры можно менять местами.
+    @Published var registryOrder: [String] = []
     @Published var pullProgress: DockerPullProgress?
     /// Адрес, который нужно открыть в SafariSheet после создания приложения
     /// (переключатель «Открыть в браузере после запуска»). Лист показывает
@@ -3985,7 +3988,37 @@ final class EngineController: ObservableObject {
         }
     }
 
+    /// Ключ UserDefaults с порядком реестров (JSON `[host]`).
+    private func storedRegistryOrder() -> [String] {
+        guard let data = UserDefaults.standard.data(forKey: RegistryPriority.defaultsKey),
+              let decoded = try? JSONDecoder().decode([String].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
+    private func storeRegistryOrder(_ order: [String]) {
+        if order.isEmpty {
+            UserDefaults.standard.removeObject(forKey: RegistryPriority.defaultsKey)
+        } else if let data = try? JSONEncoder().encode(order) {
+            UserDefaults.standard.set(data, forKey: RegistryPriority.defaultsKey)
+        }
+    }
+
+    /// Снимок настроек поиска образов для фоновых задач (порядок реестров,
+    /// учётные данные из Keychain, «Без TLS»).
+    private func registrySearchContext() -> RegistrySearchContext {
+        let context = RegistrySearchContext(
+            orderedHosts: registryOrder,
+            credentials: registryCredentials,
+            insecureHosts: Set(anonymousRegistrySettings().filter { $0.value }.keys)
+        )
+        return context
+    }
+
     /// Перечитать список сохранённых реестров: Keychain плюс реестры без входа.
+    /// Список упорядочен по `registryOrder` (Docker Hub всегда в списке, даже
+    /// без входа), порядок сохраняется в UserDefaults.
     func refreshRegistryAccounts() {
         var accounts = registryCredentials.accounts()
         let knownHosts = Set(accounts.map(\.host))
@@ -4000,11 +4033,53 @@ final class EngineController: ObservableObject {
                 )
             )
         }
+        let order = RegistryPriority.orderedHosts(
+            available: accounts.map(\.host),
+            saved: storedRegistryOrder()
+        )
+        if order != storedRegistryOrder() {
+            storeRegistryOrder(order)
+        }
+        registryOrder = order
+        let indexByHost = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
         accounts.sort { lhs, rhs in
-            if lhs.isDockerHub != rhs.isDockerHub { return lhs.isDockerHub }
+            let li = indexByHost[lhs.host] ?? Int.max
+            let ri = indexByHost[rhs.host] ?? Int.max
+            if li != ri { return li < ri }
             return lhs.host < rhs.host
         }
         registryAccounts = accounts
+    }
+
+    /// Задать порядок реестров (верхний — приоритетный). Возвращает `nil` при
+    /// успехе или текст ошибки. UI двигает строки, включая Docker Hub.
+    @discardableResult
+    func reorderRegistries(_ hosts: [String]) async -> String? {
+        let canonical = hosts.map { RegistryPriority.canonicalHost($0) }
+        let current = Set(registryOrder)
+        let requested = Set(canonical)
+        guard requested == current, canonical.count == hosts.count else {
+            return "список реестров изменился — обновите экран"
+        }
+        guard canonical != registryOrder else { return nil }
+        storeRegistryOrder(canonical)
+        refreshRegistryAccounts()
+        log.debug("реестры", "порядок поиска образов: \(registryOrder.joined(separator: " → "))")
+        refreshLog()
+        return nil
+    }
+
+    /// Переставить реестры местами (вызов для SwiftUI `.onMove`): индексы
+    /// относятся к `registryOrder`. Возвращает `nil` при успехе или текст
+    /// ошибки.
+    @discardableResult
+    func moveRegistry(fromOffsets source: IndexSet, toOffset destination: Int) async -> String? {
+        let moved = RegistryPriority.moved(
+            registryOrder,
+            fromOffsets: source,
+            toOffset: destination
+        )
+        return await reorderRegistries(moved)
     }
 
     /// Текст ошибки входа для экрана: единый и без привязки к конкретному
@@ -4171,10 +4246,10 @@ final class EngineController: ObservableObject {
         let log = self.log
         let registryCredentials = self.registryCredentials
         let anonymousInsecureHosts = Set(anonymousRegistrySettings().filter { $0.value }.keys)
+        let registryOrder = self.registryOrder
         let pendingCleanup = (try? localStore.pendingDeletes()) ?? PendingDeletes()
         let pendingRemovals = pendingCleanup.imageReferences
         let pendingContainerRemovals = pendingCleanup.containerIDs
-        let hadImageBefore = (try? layout.image(reference: reference)) != nil
         let token = ImageDownloadToken()
         imageDownloadTask?.cancel()
         imageDownloadToken?.cancel()
@@ -4194,7 +4269,17 @@ final class EngineController: ObservableObject {
                 insecureHosts: anonymousInsecureHosts
             )
             do {
-                let stored = try await client.pull(reference: reference, into: layout) { progress in
+                // Образ ищется во всех реестрах по приоритету (верхний в
+                // списке — главный), берётся первый, где он доступен.
+                let resolved = try await RegistrySearch.resolve(
+                    reference: reference,
+                    orderedHosts: registryOrder,
+                    client: client,
+                    log: { message in log.info("образы", message) }
+                )
+                let targetReference = resolved.reference
+                let hadImageBefore = (try? layout.image(reference: targetReference)) != nil
+                let stored = try await client.pull(reference: targetReference, into: layout) { progress in
                     let mapped = Self.mapPullProgress(progress)
                     Task { @MainActor in
                         guard let self, self.imageDownloadToken === token, !token.isCancelled else { return }
@@ -4204,7 +4289,7 @@ final class EngineController: ObservableObject {
                             self.pullDebugLayers = progress.layersDone
                             log.debug(
                                 "образы",
-                                "OCI \(reference): \(progress.phase) · \(progress.downloadedBytes)/\(progress.totalBytes) Б · доля \(String(format: "%.2f", progress.fraction)) · слоёв \(progress.layersDone)/\(progress.layersKnown) · параллельно \(progress.activeLayers)"
+                                "OCI \(targetReference) (\(resolved.host)): \(progress.phase) · \(progress.downloadedBytes)/\(progress.totalBytes) Б · доля \(String(format: "%.2f", progress.fraction)) · слоёв \(progress.layersDone)/\(progress.layersKnown) · параллельно \(progress.activeLayers)"
                             )
                         }
                     }
@@ -4277,12 +4362,15 @@ final class EngineController: ObservableObject {
                     }
                 }
             } catch {
-                let registryError = error as? RegistryError
+                let lookupError = error as? RegistryLookupError
+                let registryError = lookupError?.error ?? (error as? RegistryError)
                 let message = registryError?.description ?? String(describing: error)
                 let needsSignIn = registryError?.needsRegistrySignIn ?? false
                 let signInTitle = registryError?.signInTitle
                 let parsed = RegistryReference.parse(reference)
-                let host = parsed.map { RegistryCredentials.host(for: $0.registry) } ?? ""
+                let host = lookupError?.host
+                    ?? parsed.map { RegistryCredentials.host(for: $0.registry) }
+                    ?? ""
                 let cancelled = token.isCancelled || Self.isCancellationError(error)
                 await MainActor.run {
                     guard let self, self.imageDownloadToken === token else { return }
@@ -5339,6 +5427,7 @@ final class EngineController: ObservableObject {
         let log = self.log
         let store = localStore
         let localID = row.localID
+        let registry = registrySearchContext()
         log.debug("контейнеры", "запуск контейнера \(row.displayName) в Docker")
         refreshLog()
         Task.detached(priority: .userInitiated) { [weak self] in
@@ -5355,9 +5444,10 @@ final class EngineController: ObservableObject {
                 // Образ мог быть удалён, пока контейнер остался: тогда он
                 // скачивается из реестра в guest заново до запуска.
                 if !row.image.isEmpty {
-                    try await Self.ensureImageInDocker(
+                    _ = try await Self.ensureImageInDocker(
                         reference: row.image,
                         client: client,
+                        registry: registry,
                         log: log
                     )
                 }
@@ -6990,11 +7080,17 @@ final class EngineController: ObservableObject {
             refreshLog()
             let client = dockerClient
             let log = self.log
+            let registry = registrySearchContext()
             let reference = updated.imageReference
             let newLocal = updated
             Task.detached(priority: .userInitiated) { [weak self] in
                 do {
-                    try await Self.ensureImageInDocker(reference: reference, client: client, log: log)
+                    _ = try await Self.ensureImageInDocker(
+                        reference: reference,
+                        client: client,
+                        registry: registry,
+                        log: log
+                    )
                     await MainActor.run { [weak self] in
                         guard let self else { return }
                         if let oldDockerID {
@@ -7129,6 +7225,7 @@ final class EngineController: ObservableObject {
         let client = dockerClient
         let log = self.log
         let store = localStore
+        let registry = registrySearchContext()
         let previous = previousMounts
         let reference = updated.imageReference
         let ensureImage = checkImageInDocker
@@ -7139,7 +7236,12 @@ final class EngineController: ObservableObject {
             var preparingImage = ensureImage
             do {
                 if ensureImage {
-                    try await Self.ensureImageInDocker(reference: reference, client: client, log: log)
+                    _ = try await Self.ensureImageInDocker(
+                        reference: reference,
+                        client: client,
+                        registry: registry,
+                        log: log
+                    )
                 }
                 preparingImage = false
                 // Анонимный том образа (VOLUME в Dockerfile, например
@@ -7650,6 +7752,7 @@ final class EngineController: ObservableObject {
         let client = dockerClient
         let store = localStore
         let log = self.log
+        let registry = registrySearchContext()
         let only = onlyContainerID
         log.debug("docker", "синхронизация с Docker (\(reason))")
         log.debug("docker", "sync start: reason=\(reason), only=\(only ?? "—"), локальных записей \(localContainers.count)")
@@ -7786,18 +7889,27 @@ final class EngineController: ObservableObject {
                     $0.id == only || $0.dockerID == only
                 }
             } else {
-                selected = containers.filter { $0.isPending }
+                // Полная синхронизация не повторяет уже проваленные запуски:
+                // ошибка образа у такого контейнера не должна крутить цикл
+                // попыток — повтор только по явному ▶ или после правки записи.
+                selected = containers.filter { $0.isPending && $0.state != .failed }
             }
             log.debug("docker", "sync \(reason): всего записей \(containers.count), к созданию \(selected.count), only=\(only ?? "—")")
+            var failedStarts: [String: String] = [:]
             for var container in selected where container.isPending {
                 do {
-                    try await Self.ensureImageInDocker(
+                    let resolvedImage = try await Self.ensureImageInDocker(
                         reference: container.imageReference,
                         client: client,
+                        registry: registry,
                         log: log
                     )
                     let groupLanAccess = groups.first { $0.name == container.groupID }?.lanAccess ?? false
-                    let request = Self.dockerCreateRequest(for: container, groupLanAccess: groupLanAccess)
+                    let request = Self.dockerCreateRequest(
+                        for: container,
+                        groupLanAccess: groupLanAccess,
+                        resolvedImage: resolvedImage
+                    )
                     let id: String
                     if let existing = container.dockerID {
                         id = existing
@@ -7853,9 +7965,11 @@ final class EngineController: ObservableObject {
                     log.debug("контейнеры", "контейнер \(container.displayName) создан в Docker (\(createdID.prefix(12))) и остановлен")
                 } catch {
                     container.state = .failed
-                    container.error = String(describing: error)
+                    let message = String(describing: error)
+                    container.error = message
                     try? Self.updateContainer(container, in: store)
-                    log.error("контейнеры", "контейнер \(container.displayName) не создан в Docker: \(container.error ?? "")")
+                    failedStarts[container.id] = message
+                    log.error("контейнеры", "контейнер \(container.displayName) не создан в Docker: \(message)")
                 }
             }
 
@@ -7873,6 +7987,19 @@ final class EngineController: ObservableObject {
                     self.applyDockerContainers(.success(refreshed), reason: reason)
                 }
                 self.loadLocalState()
+                // Не удалось подготовить образ/создать контейнер: снимаем
+                // его из очереди запуска, чтобы не было бесконечного повтора
+                // (и не снять признаки запуска у соседних контейнеров очереди).
+                for (localID, message) in failedStarts {
+                    let row = self.containerRows.first(where: { $0.localID == localID })
+                    let rowID = row?.id ?? localID
+                    self.pendingStarts.remove(rowID: rowID, keys: [localID])
+                    self.startAttemptIDs.removeValue(forKey: rowID)
+                    self.startAttemptIDs.removeValue(forKey: localID)
+                    self.startingContainerIDs.remove(rowID)
+                    self.startingContainerIDs.remove(localID)
+                    self.operationError = message
+                }
                 self.refreshLog()
                 if !self.pendingStarts.isEmpty {
                     self.continuePendingStartIfNeeded()
@@ -7896,7 +8023,8 @@ final class EngineController: ObservableObject {
 
     private nonisolated static func dockerCreateRequest(
         for container: LocalContainer,
-        groupLanAccess: Bool = false
+        groupLanAccess: Bool = false,
+        resolvedImage: String? = nil
     ) -> DockerCreateContainerRequest {
         let fullCommand = container.fullCommand
         let ports = container.ports
@@ -7979,7 +8107,7 @@ final class EngineController: ObservableObject {
             return container.groupID.flatMap { $0.isEmpty ? nil : Self.dockerNetworkName(for: $0) }
         }()
         let request = DockerCreateContainerRequest(
-            image: container.imageReference,
+            image: resolvedImage ?? container.imageReference,
             cmd: fullCommand.isEmpty ? nil : fullCommand,
             entrypoint: container.entrypoint.flatMap { $0.isEmpty ? nil : $0 },
             hostname: container.hostname,
@@ -8023,23 +8151,60 @@ final class EngineController: ObservableObject {
         return request
     }
 
-    /// Убедиться, что образ есть в Docker. Если образа нет — он скачивается из
-    /// реестра в containerd гостя вместе с распаковкой слоёв в снапшоты
-    /// (`POST /images/create`): так контейнер запускается и после удаления его
-    /// образа, и после скачивания образа на устройстве при работающей ВМ.
+    /// Убедиться, что образ есть в Docker. Образ ищется во всех реестрах в
+    /// порядке приоритета (`registry.orderedHosts`): берётся первый реестр,
+    /// где он есть, и скачивается в containerd гостя вместе с распаковкой
+    /// слоёв в снапшоты (`POST /images/create`). Возвращает имя образа, под
+    /// которым он реально есть в Docker (оно может отличаться от короткого
+    /// имени в записи — например `ghcr.io/...`).
+    @discardableResult
     private nonisolated static func ensureImageInDocker(
         reference: String,
         client: DockerClient,
+        registry: RegistrySearchContext,
         log: EngineLog
-    ) async throws {
+    ) async throws -> String {
         let clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else {
             throw LocalStoreError.io("не указан образ")
         }
-        if try await client.findImage(reference: clean) != nil { return }
-        log.info("образы", "образа \(clean) нет в Docker — скачиваю его в guest из реестра")
-        try await client.pullImage(reference: clean, platform: "linux/arm64")
-        log.info("образы", "образ скачан в Docker: \(clean)")
+        let candidates = RegistryPriority.candidates(
+            for: clean,
+            orderedHosts: registry.orderedHosts
+        )
+        guard !candidates.isEmpty else {
+            throw RegistryError.badReference(clean)
+        }
+        // Образ уже есть в Docker под одним из имён (в том числе под полным
+        // именем реестра, если он был скачан оттуда ранее).
+        let images = try await client.listImages()
+        for candidate in candidates where images.contains(where: { image in
+            image.references.contains { ImageName.same($0, candidate.reference) }
+        }) {
+            return candidate.reference
+        }
+        log.info(
+            "образы",
+            "образа \(clean) нет в Docker — ищу в реестрах по порядку: "
+                + candidates.map(\.host).joined(separator: ", ")
+        )
+        let resolved = try await RegistrySearch.resolve(
+            reference: clean,
+            orderedHosts: registry.orderedHosts,
+            client: registry.makeClient(transport: URLSessionRegistryTransport()),
+            log: { message in log.info("образы", message) }
+        )
+        log.info(
+            "образы",
+            "скачиваю \(resolved.reference) в Docker из реестра \(resolved.host)"
+        )
+        try await client.pullImage(
+            reference: resolved.reference,
+            platform: "linux/arm64",
+            registryAuth: registry.dockerAuthHeader(for: resolved.host)
+        )
+        log.info("образы", "образ скачан в Docker: \(resolved.reference)")
+        return resolved.reference
     }
 
     /// Уход приложения в фон: QMP не трогаем — iOS сам приостанавливает процесс
