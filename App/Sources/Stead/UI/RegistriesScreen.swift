@@ -18,6 +18,17 @@ struct RegistriesScreen: View {
         controller.registryAccounts.filter { !$0.isDockerHub }
     }
 
+    /// Подпись строки реестра: для входа — логин и маска токена, для реестра
+    /// без входа — «Без входа» (и http, если включён «Без TLS»).
+    private func subtitle(for account: RegistryAccount) -> String {
+        if account.login.isEmpty {
+            return account.allowInsecure
+                ? "Без входа · без TLS (http)"
+                : "Без входа"
+        }
+        return "\(account.login) · токен \(account.maskedToken)"
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -45,7 +56,7 @@ struct RegistriesScreen: View {
                                     glyph: .cloud,
                                     tint: .indigo,
                                     title: account.displayHost,
-                                    subtitle: "\(account.login) · токен \(account.maskedToken)",
+                                    subtitle: subtitle(for: account),
                                     chevron: true
                                 ) { EmptyView() }
                             }
@@ -99,7 +110,11 @@ struct RegistriesScreen: View {
             Button("Отмена", role: .cancel) { pendingDelete = nil }
         } message: { account in
             let title = account.displayHost
-            Text(loc("Вход для %@ будет удалён. Образы останутся на iPhone.", title))
+            if account.login.isEmpty {
+                Text(loc("Реестр %@ будет удалён. Образы останутся на iPhone.", title))
+            } else {
+                Text(loc("Вход для %@ будет удалён. Образы останутся на iPhone.", title))
+            }
         }
     }
 
@@ -113,7 +128,7 @@ struct RegistriesScreen: View {
                     glyph: .cloud,
                     tint: .blue,
                     title: account.displayHost,
-                    subtitle: "\(account.login) · токен \(account.maskedToken)",
+                    subtitle: subtitle(for: account),
                     chevron: true
                 ) { EmptyView() }
             }
@@ -179,10 +194,16 @@ struct RegistryFormScreen: View {
     }
 
     private var canSave: Bool {
-        !server.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !login.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !busy
+        let serverText = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !serverText.isEmpty, !busy else { return false }
+        let hasLogin = !login.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasToken = !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // Логин и токен необязательны: для реестра без входа (например ghcr.io
+        // для публичных образов) сохраняется только адрес и «Без TLS». Если
+        // заполнено одно поле — второе тоже нужно; Docker Hub без входа не
+        // сохраняется.
+        if hasLogin || hasToken { return hasLogin && hasToken }
+        return !isDockerHubTarget
     }
 
     var body: some View {
@@ -202,7 +223,7 @@ struct RegistryFormScreen: View {
                         ListDivider()
                     }
                     fieldRow(key: "Логин") {
-                        TextField("логин", text: $login)
+                        TextField("необязательно", text: $login)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .steadField()
@@ -210,7 +231,7 @@ struct RegistryFormScreen: View {
                     }
                     ListDivider()
                     fieldRow(key: "Токен или пароль", help: "registry-token") {
-                        SecureField("••••1f2e", text: $token)
+                        SecureField("необязательно", text: $token)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .steadField()
@@ -285,7 +306,11 @@ struct RegistryFormScreen: View {
             }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Вход будет удалён. Образы останутся на iPhone.")
+            if existing?.login.isEmpty == true {
+                Text("Реестр будет удалён. Образы останутся на iPhone.")
+            } else {
+                Text("Вход будет удалён. Образы останутся на iPhone.")
+            }
         }
     }
 

@@ -3743,10 +3743,46 @@ final class EngineController: ObservableObject {
         }
     }
 
-    /// Скачать образ напрямую из реестра в OCI-хранилище на iPhone: это не
-    /// Перечитать список сохранённых реестров из Keychain.
+    /// Ключ UserDefaults с реестрами без входа (адрес + «Без TLS»): это не
+    /// секреты, в Keychain им нечего делать. Формат — JSON `[host: allowInsecure]`.
+    private static let anonymousRegistriesDefaultsKey = "stead.anonymousRegistries.v1"
+
+    private func anonymousRegistrySettings() -> [String: Bool] {
+        guard let data = UserDefaults.standard.data(forKey: Self.anonymousRegistriesDefaultsKey),
+              let decoded = try? JSONDecoder().decode([String: Bool].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    private func storeAnonymousRegistrySettings(_ map: [String: Bool]) {
+        if map.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.anonymousRegistriesDefaultsKey)
+        } else if let data = try? JSONEncoder().encode(map) {
+            UserDefaults.standard.set(data, forKey: Self.anonymousRegistriesDefaultsKey)
+        }
+    }
+
+    /// Перечитать список сохранённых реестров: Keychain плюс реестры без входа.
     func refreshRegistryAccounts() {
-        registryAccounts = registryCredentials.accounts()
+        var accounts = registryCredentials.accounts()
+        let knownHosts = Set(accounts.map(\.host))
+        for (host, allowInsecure) in anonymousRegistrySettings() where !knownHosts.contains(host) {
+            accounts.append(
+                RegistryAccount(
+                    host: host,
+                    login: "",
+                    maskedToken: "",
+                    isDockerHub: false,
+                    allowInsecure: allowInsecure
+                )
+            )
+        }
+        accounts.sort { lhs, rhs in
+            if lhs.isDockerHub != rhs.isDockerHub { return lhs.isDockerHub }
+            return lhs.host < rhs.host
+        }
+        registryAccounts = accounts
     }
 
     /// Проверить вход запросом `GET /v2/` с Basic и сохранить в Keychain.
@@ -3764,8 +3800,34 @@ final class EngineController: ObservableObject {
             return "Укажите адрес реестра, например ghcr.io или 10.0.0.5:5000"
         }
         let loginText = login.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !loginText.isEmpty else { return "Укажите логин" }
         let tokenText = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        let host = RegistryCredentials.host(for: serverText)
+        // Логин и токен необязательны: реестр без входа сохраняем как запись
+        // «адрес + Без TLS», образы из него качаются анонимно (так работает
+        // ghcr.io для публичных образов). Docker Hub без входа не сохраняем —
+        // у него своя карточка и вход нужен только ради лимита.
+        if loginText.isEmpty && tokenText.isEmpty {
+            if RegistryCredentials.isDockerHub(host) {
+                return "Для Docker Hub укажите логин и токен"
+            }
+            do {
+                try registryCredentials.remove(server: serverText)
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? "не удалось сохранить реестр"
+                log.warn("реестры", "сохранение реестра без входа \(host) не удалось: \(message)")
+                return message
+            }
+            var map = anonymousRegistrySettings()
+            map[host] = allowInsecure
+            storeAnonymousRegistrySettings(map)
+            refreshRegistryAccounts()
+            log.info("реестры", "реестр сохранён без входа: \(host)")
+            if registrySignIn?.registry == host {
+                registrySignIn = nil
+            }
+            return nil
+        }
+        guard !loginText.isEmpty else { return "Укажите логин — или оставьте оба поля входа пустыми" }
         guard !tokenText.isEmpty else { return "Укажите токен или пароль" }
         let credentials = RegistryCredentials(
             server: serverText,
@@ -3790,6 +3852,10 @@ final class EngineController: ObservableObject {
             log.warn("реестры", "сохранение входа в \(credentials.host) не удалось: \(message)")
             return message
         }
+        var anonymousMap = anonymousRegistrySettings()
+        if anonymousMap.removeValue(forKey: credentials.host) != nil {
+            storeAnonymousRegistrySettings(anonymousMap)
+        }
         refreshRegistryAccounts()
         log.info("реестры", "вход сохранён: \(credentials.host) — \(loginText)")
         if registrySignIn?.registry == credentials.host {
@@ -3798,19 +3864,29 @@ final class EngineController: ObservableObject {
         return nil
     }
 
-    /// Удалить сохранённый вход. Возвращает `nil` при успехе или текст ошибки.
+    /// Удалить сохранённый вход или реестр без входа. Возвращает `nil` при
+    /// успехе или текст ошибки.
     @discardableResult
     func removeRegistryCredential(server: String) -> String? {
         let host = RegistryCredentials.host(for: server)
+        var anonymousMap = anonymousRegistrySettings()
+        let removedAnonymous = anonymousMap.removeValue(forKey: host) != nil
+        if removedAnonymous {
+            storeAnonymousRegistrySettings(anonymousMap)
+        }
         do {
             try registryCredentials.remove(server: server)
         } catch {
+            if removedAnonymous {
+                refreshRegistryAccounts()
+                return nil
+            }
             let message = (error as? LocalizedError)?.errorDescription ?? "не удалось удалить вход"
             log.warn("реестры", "удаление входа в \(host) не удалось: \(message)")
             return message
         }
         refreshRegistryAccounts()
-        log.info("реестры", "вход удалён: \(host)")
+        log.info("реестры", removedAnonymous ? "реестр без входа удалён: \(host)" : "вход удалён: \(host)")
         if registrySignIn?.registry == host {
             registrySignIn = nil
         }
@@ -3841,6 +3917,7 @@ final class EngineController: ObservableObject {
         let paths = self.paths
         let log = self.log
         let registryCredentials = self.registryCredentials
+        let anonymousInsecureHosts = Set(anonymousRegistrySettings().filter { $0.value }.keys)
         let pendingCleanup = (try? localStore.pendingDeletes()) ?? PendingDeletes()
         let pendingRemovals = pendingCleanup.imageReferences
         let pendingContainerRemovals = pendingCleanup.containerIDs
@@ -3860,7 +3937,8 @@ final class EngineController: ObservableObject {
             let client = RegistryClient(
                 transport: URLSessionRegistryTransport(),
                 availableBytes: { Self.availableDiskBytes() },
-                credentials: registryCredentials
+                credentials: registryCredentials,
+                insecureHosts: anonymousInsecureHosts
             )
             do {
                 let stored = try await client.pull(reference: reference, into: layout) { progress in
