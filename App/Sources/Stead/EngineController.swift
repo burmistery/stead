@@ -1076,6 +1076,14 @@ final class EngineController: ObservableObject {
     /// Контейнеры, которые сейчас запускаются: у каждого свой оранжевый
     /// индикатор, запуск одного не блокирует запуск другого.
     @Published var startingContainerIDs: Set<String> = []
+    /// Контейнер уже стартовал в Docker, но живой список ещё не успел
+    /// показать `running`: держим для строки признак запуска (rowID → dockerID),
+    /// чтобы карточка не мигала серым и треугольником «Запустить» между
+    /// снятием `startingContainerIDs` и ответом Docker.
+    @Published private var startHoldDockerIDs: [String: String] = [:]
+    /// Идёт выключение ядра по кнопке (или последнего контейнера): фаза ещё
+    /// `.ready`, но интерфейс должен показывать «Останавливаю ядро…».
+    @Published private(set) var engineStopping = false
     @Published var operationStage = ""
     @Published var operationError: String?
     /// Образы, которые прямо сейчас скачиваются/готовятся (строки, как их
@@ -3365,6 +3373,7 @@ final class EngineController: ObservableObject {
     /// сначала включает движок, затем запускает выбранный контейнер.
     func isStartingContainer(_ row: ContainerRow) -> Bool {
         if startingContainerIDs.contains(row.id) { return true }
+        if startHoldDockerIDs[row.id] != nil { return true }
         return hasPendingStart(for: row)
     }
 
@@ -3775,6 +3784,7 @@ final class EngineController: ObservableObject {
         invalidateDockerRefresh()
         stopReadinessMonitor()
         operationBusy = true
+        engineStopping = true
         operationError = nil
         operationStage = "выключаю ядро"
         let log = self.log
@@ -3829,6 +3839,7 @@ final class EngineController: ObservableObject {
             await MainActor.run {
                 guard let self else { return }
                 self.operationBusy = false
+                self.engineStopping = false
                 self.operationStage = ""
                 if let failure {
                     self.operationError = failure
@@ -3848,6 +3859,7 @@ final class EngineController: ObservableObject {
                     self.operationError = imageFailure
                 }
                 self.busy = false
+                self.engineStopping = false
                 self.readySeconds = nil
                 // Образы, скачанные гостем из реестра, лежат в containerd на
                 // images.img, но не в OCI-раскладе iPhone. Оставляем их в
@@ -4061,6 +4073,12 @@ final class EngineController: ObservableObject {
         if changed { dockerContainers = list }
         if !wasKnown { dockerContainersKnown = true }
         if changed || !wasKnown { saveDockerContainerCache(list) }
+        if !startHoldDockerIDs.isEmpty {
+            // Docker уже подтвердил запуск — снимаем удержание; для остальных
+            // строк оно сохраняется до первого ответа со статусом running.
+            let runningIDs = Set(list.filter { $0.isRunning }.map(\.id))
+            startHoldDockerIDs = startHoldDockerIDs.filter { !runningIDs.contains($0.value) }
+        }
         let anyRunning = list.contains { $0.isRunning }
         let transition = ContainerEngineStopFlow.runningTransition(
             sawRunning: sawRunningContainerSinceVMStart,
@@ -4717,9 +4735,11 @@ final class EngineController: ObservableObject {
                         self.pendingStarts.remove(rowID: preparation.rowID, keys: [preparation.localID])
                         self.startAttemptIDs.removeValue(forKey: preparation.rowID)
                         self.startingContainerIDs.remove(preparation.rowID)
+                        self.startHoldDockerIDs.removeValue(forKey: preparation.rowID)
                         if let localID = preparation.localID {
                             self.startAttemptIDs.removeValue(forKey: localID)
                             self.startingContainerIDs.remove(localID)
+                            self.startHoldDockerIDs.removeValue(forKey: localID)
                         }
                         self.loadLocalState()
                     }
@@ -5575,6 +5595,7 @@ final class EngineController: ObservableObject {
     /// Запустить контейнер. Если движок выключен, сначала включить ВМ, затем
     /// создать недостающие контейнеры и запустить выбранный.
     func startContainer(_ row: ContainerRow) {
+        startHoldDockerIDs.removeValue(forKey: row.id)
         guard canStartContainer(row) else { return }
         deferredEngineStopReason = nil
         operationError = nil
@@ -6044,6 +6065,8 @@ final class EngineController: ObservableObject {
             startAttemptIDs.removeValue(forKey: localID)
             startingContainerIDs.remove(rowID)
             startingContainerIDs.remove(localID)
+            startHoldDockerIDs.removeValue(forKey: rowID)
+            startHoldDockerIDs.removeValue(forKey: localID)
         }
         if let message { operationError = message }
         loadLocalState()
@@ -6126,6 +6149,7 @@ final class EngineController: ObservableObject {
     private func clearStartTracking(for rowID: String) {
         startAttemptIDs.removeValue(forKey: rowID)
         startingContainerIDs.remove(rowID)
+        startHoldDockerIDs.removeValue(forKey: rowID)
         pendingStarts.remove(key: rowID, rowID: rowID)
     }
 
@@ -6133,7 +6157,19 @@ final class EngineController: ObservableObject {
         pendingStarts.removeAll()
         startAttemptIDs.removeAll()
         startingContainerIDs.removeAll()
+        startHoldDockerIDs.removeAll()
         pendingStartImagePreparation = nil
+    }
+
+    /// Страховка на случай, если Docker так и не пришлёт `running`:
+    /// через 6 секунд снимаем удержание, чтобы ошибка/остановка не залипли
+    /// в оранжевом «Запускается…».
+    private func scheduleStartHoldCleanup(rowID: String, dockerID: String) {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard let self, self.startHoldDockerIDs[rowID] == dockerID else { return }
+            self.startHoldDockerIDs.removeValue(forKey: rowID)
+        }
     }
 
     /// Остановить контейнер; если после этого не осталось запущенных
@@ -6375,6 +6411,11 @@ final class EngineController: ObservableObject {
                     guard let self, self.startAttemptIDs[row.id] == attempt else { return false }
                     self.startAttemptIDs.removeValue(forKey: row.id)
                     self.startingContainerIDs.remove(row.id)
+                    // До первого ответа Docker, где контейнер уже `running`,
+                    // держим строку в состоянии «Запускается…», иначе карточка
+                    // успевает мигнуть серым с треугольником.
+                    self.startHoldDockerIDs[row.id] = dockerID
+                    self.scheduleStartHoldCleanup(rowID: row.id, dockerID: dockerID)
                     self.resetContainerReadiness(rowID: row.id)
                     if let localID {
                         Self.updateLocalContainer(localID, in: store) { container in
@@ -6424,6 +6465,7 @@ final class EngineController: ObservableObject {
                         guard let self, self.startAttemptIDs[row.id] == attempt else { return }
                         self.startAttemptIDs.removeValue(forKey: row.id)
                         self.startingContainerIDs.remove(row.id)
+                        self.startHoldDockerIDs.removeValue(forKey: row.id)
                         if let localID {
                             Self.updateLocalContainer(localID, in: store) { container in
                                 if container.state != .running {
@@ -6449,6 +6491,7 @@ final class EngineController: ObservableObject {
                     guard let self, self.startAttemptIDs[row.id] == attempt else { return false }
                     self.startAttemptIDs.removeValue(forKey: row.id)
                     self.startingContainerIDs.remove(row.id)
+                    self.startHoldDockerIDs.removeValue(forKey: row.id)
                     if let localID {
                         Self.updateLocalContainer(localID, in: store) { container in
                             container.error = message

@@ -697,6 +697,7 @@ struct EngineSettingsScreen: View {
     // MARK: Состояние
 
     private var statusDot: StatusDot.State {
+        if controller.engineStopping { return .busy }
         switch controller.status.indicator {
         case .idle: return .off
         case .busy: return .busy
@@ -708,6 +709,7 @@ struct EngineSettingsScreen: View {
     /// Заголовок состояния: при выключенном ядре карточка показывает только
     /// индикатор и «Включить ядро», без иконки и второго заголовка «Ядро».
     private var statusTitle: String {
+        if controller.engineStopping { return loc("Останавливаю ядро") }
         switch controller.status.phase {
         case .ready: return loc("Работает")
         case .preparing: return loc("Подготовка")
@@ -721,6 +723,10 @@ struct EngineSettingsScreen: View {
     }
 
     private var statusSubtitle: String {
+        if controller.engineStopping {
+            let stage = SteadVocabulary.neutralize(controller.operationStage)
+            return stage.isEmpty ? loc("Останавливаю ядро…") : loc(stage)
+        }
         switch controller.status.phase {
         case .ready:
             let active = controller.containerRows.filter { $0.isRunning }.count
@@ -745,10 +751,15 @@ struct EngineSettingsScreen: View {
     private var statusCard: some View {
         let idle = controller.status.phase == .idle
         let showStart = !controller.status.isReady && !controller.status.isBusy
+        let busyPresentation = controller.status.isBusy || controller.engineStopping
         return VStack(alignment: .leading, spacing: 0) {
             if !idle {
                 HStack(spacing: 12) {
-                    GlyphTile(glyph: .box, tint: controller.status.isReady ? .green : .gray, size: .md)
+                    GlyphTile(
+                        glyph: .box,
+                        tint: controller.engineStopping ? .orange : (controller.status.isReady ? .green : .gray),
+                        size: .md
+                    )
                     VStack(alignment: .leading, spacing: 2) {
                         Text(loc(statusTitle))
                             .font(.system(size: 18, weight: .bold))
@@ -762,14 +773,18 @@ struct EngineSettingsScreen: View {
                     }
                     Spacer(minLength: 8)
                     if !showStart {
-                        StatusDot(state: statusDot, size: 12)
+                        StatusDot(state: statusDot, size: 12, pulse: controller.engineStopping)
                     }
                 }
             }
-            if controller.status.isBusy {
+            if busyPresentation {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(controller.operationStage.isEmpty ? "Подождите…" : controller.operationStage)
+                    Text(
+                        controller.operationStage.isEmpty
+                            ? (controller.engineStopping ? loc("Останавливаю ядро…") : loc("Подождите…"))
+                            : loc(SteadVocabulary.neutralize(controller.operationStage))
+                    )
                         .font(SteadFont.caption)
                         .foregroundStyle(SteadColors.label2)
                     Spacer()
@@ -812,15 +827,20 @@ struct EngineSettingsScreen: View {
                         controller.stopEngineNow()
                     } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: Glyph.stop.systemName)
-                                .font(.system(size: 13, weight: .semibold))
-                            Text("Остановить")
+                            if controller.engineStopping {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: Glyph.stop.systemName)
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                            Text(controller.engineStopping ? loc("Останавливаю…") : loc("Остановить"))
                                 .font(.system(size: 14, weight: .semibold))
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SecondaryButtonStyle())
-                    .disabled(controller.status.isBusy || !controller.canToggleVM)
+                    .disabled(controller.engineStopping || controller.status.isBusy || !controller.canToggleVM)
                 }
                 .padding(.top, 12)
             }

@@ -922,7 +922,7 @@ struct AppsScreen: View {
 
     private var engineStrip: some View {
         HStack(spacing: 8) {
-            StatusDot(state: engineDotState, size: 10)
+            StatusDot(state: engineDotState, size: 10, pulse: controller.engineStopping)
             Image(systemName: Glyph.chev.systemName)
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(SteadColors.label2.opacity(0.85))
@@ -934,6 +934,7 @@ struct AppsScreen: View {
     }
 
     private var engineDotState: StatusDot.State {
+        if controller.engineStopping { return .busy }
         switch controller.status.indicator {
         case .idle: return .off
         case .busy: return .busy

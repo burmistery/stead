@@ -283,6 +283,7 @@ struct SettingsScreen: View {
     }
 
     private var engineDot: StatusDot.State {
+        if controller.engineStopping { return .busy }
         switch controller.status.indicator {
         case .idle: return .off
         case .busy: return .busy
@@ -294,6 +295,7 @@ struct SettingsScreen: View {
     /// Состояние Docker показываем индикатором (StatusDot), без слова
     /// «выключено»: при выключенном Docker подписи нет.
     private var engineSubtitle: String {
+        if controller.engineStopping { return loc("останавливается…") }
         // «Скачивается…» относится только к приложению/образу, а не к ядру:
         // у ядра свой статус (работает / запускается / не запустился).
         switch controller.status.phase {
