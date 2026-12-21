@@ -1526,7 +1526,7 @@ private struct VolumeNameSheet: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 20)
-        .padding(.bottom, 16)
+        .padding(.bottom, 96)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(SteadColors.bg)
         .presentationDetents([.height(230)])

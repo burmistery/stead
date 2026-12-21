@@ -74,11 +74,11 @@ struct SettingsScreen: View {
             }) {
                 ContainerLogsSheet().environmentObject(controller)
             }
+            .pageSwipeAllowed(path.isEmpty, for: .settings)
             .onChange(of: resetToken) { _, _ in
                 withTransaction(Transaction(animation: nil)) { path.removeAll() }
                 showStorage = false
             }
-            .tracksTabNesting("settings", isEmpty: path.isEmpty)
             .task {
                 storage = await StorageInfo.load()
             }
@@ -112,6 +112,7 @@ struct SettingsScreen: View {
 
     private var engineCard: some View {
         Button {
+            guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
             path.append(.engineSettings)
         } label: {
             HStack(spacing: 12) {
@@ -140,6 +141,7 @@ struct SettingsScreen: View {
 
     private var storageCard: some View {
         Button {
+            guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
             showStorage = true
         } label: {
             VStack(alignment: .leading, spacing: 8) {
@@ -224,6 +226,7 @@ struct SettingsScreen: View {
 
     private var registriesCard: some View {
         Button {
+            guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
             path.append(.registries)
         } label: {
             TiledRow(
@@ -254,6 +257,7 @@ struct SettingsScreen: View {
 
     private var aboutCard: some View {
         Button {
+            guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
             path.append(.about)
         } label: {
             TiledRow(glyph: .info, tint: .gray, title: "О программе", subtitle: "", chevron: true) { EmptyView() }

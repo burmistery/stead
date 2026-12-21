@@ -505,6 +505,7 @@ struct AppsScreen: View {
 
     private func openDetail(_ item: AppItem) {
         // Свайп по плитке для смены вкладки не должен открывать приложение.
+        guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
         markOpened(item.id)
         path.append(.detail(item.id))
     }
@@ -759,6 +760,7 @@ struct AppsScreen: View {
             .onChange(of: tab) { _, newValue in
                 if newValue == .apps { lastOpened = AppOpenHistory.load() }
             }
+            .pageSwipeAllowed(path.isEmpty && openGroupName == nil, for: .apps)
             .onChange(of: resetToken) { _, _ in
                 withTransaction(Transaction(animation: nil)) { path.removeAll() }
                 query = ""
@@ -771,7 +773,6 @@ struct AppsScreen: View {
                 pendingDeleteGroup = nil
                 pendingDeleteSelection = false
             }
-            .tracksTabNesting("apps", isEmpty: path.isEmpty)
         }
     }
 
@@ -1107,6 +1108,7 @@ struct AppsScreen: View {
                     group: group,
                     members: members,
                     onOpen: {
+                        guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
                         groupOverlayHeight = 0
                         openGroupName = group.name
                     },
@@ -1115,6 +1117,7 @@ struct AppsScreen: View {
                     isBusy: togglingGroups.contains(group.name)
                 )
                 Button {
+                    guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
                     groupOverlayHeight = 0
                     openGroupName = group.name
                 } label: {
@@ -1755,6 +1758,7 @@ struct AppsScreen: View {
 
     private func toggle(_ item: AppItem) {
         // Свайп по плитке для смены вкладки не должен нажимать питание.
+        guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
         // Пока идёт остановка, повторные нажатия не нужны. Запускающееся
         // приложение можно остановить (отменить запуск) — гейт движка это
         // разрешает для любого этапа запуска.
@@ -1792,6 +1796,7 @@ struct AppsScreen: View {
     }
 
     private func toggleGroup(_ group: LocalGroup, members: [AppItem]) {
+        guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
         guard !togglingGroups.contains(group.name), !controller.isPreparingFirstRun else { return }
         togglingGroups.insert(group.name)
         Haptics.tap()
@@ -1831,6 +1836,7 @@ struct AppsScreen: View {
     }
 
     private func openBrowser(_ item: AppItem) {
+        guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
         guard controller.containerReadiness(for: item.row).isReady else { return }
         let localOnly = !controller.containerLanAccess(for: item.row)
         guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }

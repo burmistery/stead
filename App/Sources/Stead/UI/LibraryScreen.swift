@@ -554,6 +554,7 @@ struct LibraryScreen: View {
             .onChange(of: tab) { _, newValue in
                 if newValue != .library { searchFocused = false }
             }
+            .pageSwipeAllowed(path.isEmpty, for: .library)
             .onChange(of: resetToken) { _, _ in
                 withTransaction(Transaction(animation: nil)) { path.removeAll() }
                 query = ""
@@ -564,7 +565,6 @@ struct LibraryScreen: View {
                 exitImageSelection()
                 scrollToTopToken += 1
             }
-            .tracksTabNesting("library", isEmpty: path.isEmpty)
             .onChange(of: showInstalled) { _, installedOnly in
                 if !installedOnly { exitImageSelection() }
             }
@@ -876,6 +876,7 @@ struct LibraryScreen: View {
                     .padding(.vertical, 2)
                 }
                 .padding(.top, 16)
+                .pageSwipeBlockMarker(id: "library.categories")
             }
 
             let hub = displayedHub

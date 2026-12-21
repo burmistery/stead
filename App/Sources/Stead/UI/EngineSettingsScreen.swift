@@ -89,7 +89,7 @@ struct EngineSettingsScreen: View {
             }
             .padding(.horizontal, SteadMetrics.screenPadding)
             .padding(.top, 8)
-            .padding(.bottom, 24)
+            .padding(.bottom, 128)
         }
         .scrollIndicators(.hidden)
         .steadScreenBackground()
