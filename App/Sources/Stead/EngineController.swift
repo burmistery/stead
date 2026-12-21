@@ -8271,11 +8271,18 @@ final class EngineController: ObservableObject {
         if !probeTargets.isEmpty {
             let targets = probeTargets
             let results: [String: Bool] = await Task.detached(priority: .utility) {
-                var out: [String: Bool] = [:]
-                for target in targets {
-                    out[target.id] = TCPPortProbe.isReachable(port: target.port, timeout: 0.35)
+                await withTaskGroup(of: (String, Bool).self) { group in
+                    for target in targets {
+                        group.addTask {
+                            (target.id, HTTPPortProbe.isResponding(port: target.port, timeout: 0.7))
+                        }
+                    }
+                    var out: [String: Bool] = [:]
+                    for await (id, reachable) in group {
+                        out[id] = reachable
+                    }
+                    return out
                 }
-                return out
             }.value
             guard status.isReady, handle.current != nil, !backgroundSuspended else { return }
             for target in targets {
