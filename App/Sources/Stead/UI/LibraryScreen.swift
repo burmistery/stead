@@ -718,14 +718,13 @@ struct LibraryScreen: View {
         .glassPill(radius: 22)
     }
 
-    /// Идёт ли сейчас скачивание образа и какая ссылка скачивается.
+    /// Идёт ли сейчас скачивание или распаковка образа и какая ссылка занята.
     private var activeDownloadReference: String? {
         if let reference = controller.imageDownloadReference, !reference.isEmpty {
             return reference
         }
         let stage = controller.operationStage
-        let prefix = "скачиваю "
-        if stage.hasPrefix(prefix) {
+        for prefix in ["скачиваю ", "распаковываю "] where stage.hasPrefix(prefix) {
             let ref = String(stage.dropFirst(prefix.count))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if !ref.isEmpty { return ref }
@@ -733,11 +732,38 @@ struct LibraryScreen: View {
         if stage == "готовлю образ на устройстве" || stage == "отменяю скачивание" {
             return controller.downloadingImageReferences.first
         }
-        if controller.operationBusy, controller.pullProgress != nil,
-           let ref = controller.downloadingImageReferences.first {
+        if controller.pullProgress != nil, let ref = controller.downloadingImageReferences.first {
             return ref
         }
         return nil
+    }
+
+    /// Ссылка образа, который сейчас распаковывается в госте/на устройстве.
+    private var unpackingReference: String? {
+        let stage = controller.operationStage
+        let prefix = "распаковываю "
+        if stage.hasPrefix(prefix) {
+            let ref = String(stage.dropFirst(prefix.count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !ref.isEmpty { return ref }
+        }
+        let status = controller.pullProgress?.statusText ?? ""
+        if status.hasPrefix("распаковываю") || status.hasPrefix("слои скачаны") {
+            return controller.imageDownloadReference ?? controller.downloadingImageReferences.first
+        }
+        return nil
+    }
+
+    private func shownReference(_ reference: String) -> String {
+        let registry = registryLabel(for: reference)
+        var shown = reference
+        if registry != "Docker Hub" {
+            let prefix = registry + "/"
+            if shown.lowercased().hasPrefix(prefix.lowercased()) {
+                shown = String(shown.dropFirst(prefix.count))
+            }
+        }
+        return shown
     }
 
     private var showsOperationBanner: Bool {
@@ -776,17 +802,17 @@ struct LibraryScreen: View {
 
     private func downloadTitle(for reference: String) -> String {
         let registry = registryLabel(for: reference)
-        var shown = reference
-        if registry != "Docker Hub" {
-            let prefix = registry + "/"
-            if shown.lowercased().hasPrefix(prefix.lowercased()) {
-                shown = String(shown.dropFirst(prefix.count))
-            }
-        }
-        return loc("Скачиваю образ %@ из %@…", shown, registry)
+        return loc("Скачиваю образ %@ из %@…", shownReference(reference), registry)
+    }
+
+    private func unpackingTitle(for reference: String) -> String {
+        loc("Распаковываю образ %@…", shownReference(reference))
     }
 
     private var operationTitle: String {
+        if let reference = unpackingReference {
+            return unpackingTitle(for: reference)
+        }
         if let reference = activeDownloadReference {
             return downloadTitle(for: reference)
         }
@@ -838,11 +864,25 @@ struct LibraryScreen: View {
         .padding(.top, 10)
     }
 
-    /// Прогресс скачивания образа: полоса по доле байтов + проценты и объём;
-    /// пока объём ещё неизвестен, показываем полосу без значения.
+    /// Прогресс подготовки образа: при скачивании — байты, при распаковке —
+    /// слои (байты уже скачаны); пока объём/слои ещё неизвестны, полоса без значения.
     @ViewBuilder
     private func pullProgressBar(_ progress: DockerPullProgress) -> some View {
-        if progress.totalBytes > 0 {
+        if unpackingReference != nil {
+            let fraction = min(1, max(0, progress.fraction))
+            ProgressView(value: fraction)
+                .progressViewStyle(.linear)
+                .tint(SteadColors.blue)
+            HStack(spacing: 6) {
+                if progress.layersKnown > 0 {
+                    Text(loc("слоёв разложено: %lld из %lld", progress.layersDone, progress.layersKnown))
+                }
+                Spacer(minLength: 0)
+                Text("\(Int((fraction * 100).rounded()))%")
+            }
+            .font(SteadFont.small)
+            .foregroundStyle(SteadColors.label2)
+        } else if progress.totalBytes > 0 {
             let fraction = min(1, max(0, progress.fraction))
             ProgressView(value: fraction)
                 .progressViewStyle(.linear)

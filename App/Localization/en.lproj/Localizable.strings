@@ -821,3 +821,8 @@
 "Отменяю скачивание…" = "Cancelling download…";
 "Приложение ещё не запущено: журнал появится после запуска." = "The app is not running yet: the log will appear after the app starts.";
 "Не удалось найти образ" = "Could not find the image";
+
+"Распаковываю образ %@…" = "Unpacking image %@…";
+"Распаковываю слои…" = "Unpacking layers…";
+"Скачиваю образ %@…" = "Downloading image %@…";
+"слоёв разложено: %lld из %lld" = "layers unpacked: %lld of %lld";

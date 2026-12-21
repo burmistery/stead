@@ -56,6 +56,31 @@ struct ContainerFormScreen: View {
         controller.imageRows.contains { ImageNameMatch.same($0.reference, image) }
     }
 
+    private var isUnpackingImage: Bool {
+        if controller.operationStage.hasPrefix("распаковываю ") { return true }
+        let status = controller.pullProgress?.statusText ?? ""
+        return status.hasPrefix("распаковываю") || status.hasPrefix("слои скачаны")
+    }
+
+    private var showsImageProgress: Bool {
+        controller.operationBusy || controller.imageDownloadReference != nil
+            || controller.operationStage.hasPrefix("скачиваю ")
+            || controller.operationStage.hasPrefix("распаковываю ")
+    }
+
+    private var imageProgressTitle: String {
+        let stage = controller.operationStage
+        let reference = controller.imageDownloadReference?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if isUnpackingImage {
+            if !reference.isEmpty { return loc("Распаковываю образ %@…", reference) }
+            return loc("Распаковываю слои…")
+        }
+        if stage.hasPrefix("скачиваю ") || !reference.isEmpty {
+            if !reference.isEmpty { return loc("Скачиваю образ %@…", reference) }
+        }
+        return stage.isEmpty ? loc("Подождите…") : stage
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -81,11 +106,11 @@ struct ContainerFormScreen: View {
                     }
                     .padding(.top, 12)
                 }
-                if controller.operationBusy {
+                if showsImageProgress {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text(controller.operationStage.isEmpty ? "Подождите…" : controller.operationStage)
+                            Text(imageProgressTitle)
                                 .font(SteadFont.caption)
                                 .foregroundStyle(SteadColors.label2)
                             Spacer()
@@ -103,7 +128,21 @@ struct ContainerFormScreen: View {
                             }
                         }
                         if let progress = controller.pullProgress {
-                            if progress.totalBytes > 0 {
+                            if isUnpackingImage {
+                                let fraction = min(1, max(0, progress.fraction))
+                                ProgressView(value: fraction)
+                                    .progressViewStyle(.linear)
+                                    .tint(SteadColors.blue)
+                                HStack(spacing: 6) {
+                                    if progress.layersKnown > 0 {
+                                        Text(loc("слоёв разложено: %lld из %lld", progress.layersDone, progress.layersKnown))
+                                    }
+                                    Spacer(minLength: 0)
+                                    Text("\(Int((fraction * 100).rounded()))%")
+                                }
+                                .font(SteadFont.small)
+                                .foregroundStyle(SteadColors.label2)
+                            } else if progress.totalBytes > 0 {
                                 let fraction = min(1, max(0, progress.fraction))
                                 ProgressView(value: fraction)
                                     .progressViewStyle(.linear)
