@@ -3477,7 +3477,7 @@ CMD ["python3", "app.py"]</textarea>
                 <button class="btn secondary" data-back style="margin-top:8px">Назад</button>
               </div>
               <div id="ingErrorAuth" hidden>
-                <button class="btn primary" data-goto="registries" style="margin-top:14px">Войти в реестр</button>
+                <button class="btn primary" data-goto="registry" style="margin-top:14px">Войти в реестр</button>
                 <button class="btn secondary" data-back style="margin-top:8px">Назад</button>
               </div>
             </div>
@@ -3535,6 +3535,7 @@ CMD ["python3", "app.py"]</textarea>
                   <div class="row plain"><span class="k">Логин</span><input class="input" id="regLogin" placeholder="необязательно" autocomplete="off"></div>
                   <div class="row plain"><span class="k">Токен или пароль <button class="qhelp" data-help="registry-token">?</button></span><div class="token-wrap"><input class="input" id="regToken" type="password" placeholder="необязательно" autocomplete="new-password"><button class="eye-btn" id="regTokenEye" type="button" title="Показать токен" aria-label="Показать токен" aria-pressed="false"><svg class="ic"><use href="#i-eye"/></svg></button></div></div>
                 </div>
+                <p class="caption-line" id="regTokenHint" hidden style="margin:6px 4px 0">Токен уже сохранён — оставьте поле пустым, чтобы не менять</p>
                 <div class="list" style="margin-top:12px">
                   <div class="row plain" onclick="var s=this.querySelector('.switch');if(s)s.classList.toggle('on')">
                     <div class="grow"><div class="t" style="font-size:15px;font-weight:500">Без TLS (http)</div></div>
@@ -3940,7 +3941,7 @@ CMD ["python3", "app.py"]</textarea>
     nospace: ["", "Недостаточно места", "Блокирующая ошибка до старта скачивания при нехватке места на устройстве, переход в «Тома»."],
     ingerror: ["", "Импорт · образ не найден", "Ошибка импорта, когда образа нет локально и скачать его нельзя: переход в Библиотеку или ввод другого образа."],
     registries: ["", "Реестры образов", "Учётные записи: «Docker Hub» (вход или «не выполнен вход» с кнопкой «Войти в Docker Hub») и свои реестры (ghcr.io, локальный 10.0.0.5:5000); «+» добавляет реестр, долгое нажатие/контекстное меню — удалить."],
-    registry: ["", "Реестр · вход", "Форма: адрес (ghcr.io, 10.0.0.5:5000), логин и токен или пароль — необязательны (пустые поля = реестр без входа, публичные образы), поле токена скрыто и имеет кнопку-глазик #regTokenEye (переключение password↔text без потери текста, i-eye/i-eye-off, плейсхолдер «необязательно» и ? на месте), после сохранения токен показывается только маской ••••1f2e, «Без TLS (http)» для локальных реестров, «?» про токен, «Сохранить» и «Удалить» с подтверждением."],
+    registry: ["", "Реестр · вход", "Форма: адрес (ghcr.io, 10.0.0.5:5000), логин и токен или пароль — необязательны (пустые поля = реестр без входа, публичные образы), поле токена скрыто и имеет кнопку-глазик #regTokenEye (переключение password↔text без потери текста, i-eye/i-eye-off, плейсхолдер «необязательно» для новой записи; при редактировании сохранённого реестра — маска «••••1f2e · сохранён» и подпись «Токен уже сохранён — оставьте поле пустым, чтобы не менять»; ? на месте), после сохранения токен показывается только маской ••••1f2e, «Без TLS (http)» для локальных реестров, «?» про токен, «Сохранить» и «Удалить» с подтверждением."],
     ipad: ["23", "iPad · боковая панель", "Та же модель, адаптивная: сайдбар (ядро всегда внизу), список с группой в цветной рамке и детали рядом. Ложится на iPadOS 18 (sidebarAdaptable)."]
   };
 
@@ -5689,7 +5690,7 @@ CMD ["python3", "app.py"]</textarea>
       tty: ['Интерактивный режим', 'Приложение открывается как терминал: можно вводить команды. Аналог -i -t.'],
       command: ['Команда', 'Команда, которая запускается внутри приложения вместо заданной в образе.'],
       restart: ['Перезапуск', 'Что делать при остановке или сбое: не перезапускать, при сбое или всегда (--restart).'],
-      'registry-token': ['Токен реестра', 'Нужен для приватных образов: Docker Hub — Security → New access token, GitHub (ghcr.io) — Personal access token с правом read:packages. Публичные образы качаются без входа.'],
+      'registry-token': ['Токен реестра', 'Нужен для приватных образов: Docker Hub — токен, не пароль (Security → New access token); GitHub (ghcr.io) — только Personal Access Token (classic) с правом read:packages, обычный пароль GitHub не подходит. Публичные образы качаются без входа.'],
       dns: ['DNS-сервер', 'IP-адрес DNS-сервера для приложения; можно указать несколько (--dns).'],
       network: ['Сеть', 'Какой сетью подключено приложение: bridge — обычная изолированная сеть по умолчанию.'],
       'autostart': ['Автозапуск', 'Запускать приложение автоматически при открытии Stead'],
@@ -9368,13 +9369,21 @@ CMD ["python3", "app.py"]</textarea>
     }
     if (a) a.value = addr || '';
     if (l) l.value = login || '';
-    if (t) t.value = '';
+    var savedToken = !!row;
+    if (t){
+      t.value = '';
+      t.placeholder = savedToken ? '••••1f2e · сохранён' : 'необязательно';
+    }
+    var tokenHint = document.getElementById('regTokenHint');
+    if (tokenHint) tokenHint.hidden = !savedToken;
     var title = document.getElementById('regFormTitle');
     if (title) title.textContent = isDH ? 'Docker Hub' : 'Реестр';
     var del = document.getElementById('regDelBtn');
     if (del) del.style.display = row ? '' : 'none';
     go('registry');
   }
+  var ingErrorAuthBtn = document.querySelector('#ingErrorAuth .btn.primary');
+  if (ingErrorAuthBtn) ingErrorAuthBtn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); regOpenForm('', '', null, false); });
   var regPlusBtn = document.getElementById('regPlusBtn');
   if (regPlusBtn) regPlusBtn.addEventListener('click', function(){ regOpenForm('', '', null, false); });
   var dhLoginBtn = document.getElementById('dhLoginBtn');
