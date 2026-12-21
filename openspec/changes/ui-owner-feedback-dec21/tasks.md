@@ -26,4 +26,14 @@
 
 - [x] Имя автотома — базовое имя образа + 8 hex хеша образа и пути (`memos-b1f11511`), а не буквальный префикс `image-`; прежние имена (`memos`, `memos-<hash>`, `image-<hash>`) распознаются и переносятся без потери данных (`Sources/SteadCore/ImageVolumeNames.swift`, `guest/agent/imagevolumes.go`)
 - [x] После переименования тома обновляется сохранённый OCI spec контейнера в containerd, иначе запуск падает `failed to fulfil mount request: open /var/lib/stead/volumes/<старое имя>: no such file or directory` (`guest/agent/imagevolumes.go`, `guest/agent/runtime.go`)
-- [ ] `designer`: заменить в `docs/design/ui-concept.md`, `ui-requirements.md` и `stead-ui.html` формат `image-XXXXXXXX` на `<образ>-XXXXXXXX` (пример `memos-XXXXXXXX`), убрав формулировку про буквальный префикс `image-`
+- [x] `designer`: заменить в `docs/design/ui-concept.md`, `ui-requirements.md` и `stead-ui.html` формат `image-XXXXXXXX` на `<образ>-XXXXXXXX` (пример `memos-XXXXXXXX`), убрав формулировку про буквальный префикс `image-`
+
+## Поиск образов во всех реестрах по приоритету и остановка при отказе (dev, 21.12)
+
+- [x] Бесконечный повтор запуска при отсутствии образа убран: полная синхронизация не трогает записи в состоянии `failed`, а ошибка подготовки образа/создания контейнера снимает только свою строку из очереди `pendingStarts` и показывает ошибку; приложение больше не синхронизируется каждую секунду и не запускает контейнер снова само (`App/Sources/Stead/EngineController.swift`)
+- [x] Образ без явного реестра (`home-assistant/home-assistant:stable`) ищется во всех реестрах по порядку приоритета: сначала проверяется Docker, затем реестры по списку, берётся первый, где образ доступен для arm64; явный реестр в имени образа (`ghcr.io/...`) поиск не расширяет (`Sources/SteadCore/RegistryPriority.swift`, `RegistrySearch.swift`, `EngineController.swift`)
+- [x] Порядок реестров хранится в UserDefaults (`stead.registryOrder.v1`), Docker Hub всегда в списке; `@Published registryOrder` и методы `reorderRegistries(_:)` / `moveRegistry(fromOffsets:toOffset:)` дают UI двигать реестры местами, включая Docker Hub (`EngineController.swift`)
+- [x] При скачивании в Docker из закрытого реестра передаётся `X-Registry-Auth` с логином и токеном выбранного реестра (`.packages/DockerAPIKit`, сабмодуль `main`)
+- [ ] `frontend`: экран «Реестры» — единый список с перетаскиванием (`.onMove` / drag), включая Docker Hub; строка Docker Hub всегда доступна в списке (даже без входа), порядок — `controller.registryOrder`, перемещение — `await controller.moveRegistry(fromOffsets:toOffset:)`; подпись/подсказка о приоритете: верхний реестр ищется первым
+- [ ] `designer`: требование в `ui-requirements.md` и макет `stead-ui.html` — реестры можно менять местами (включая Docker Hub), приоритет по порядку в списке
+- [ ] Проверка на iPhone: образ, которого нет в верхнем реестре (например `home-assistant/home-assistant:stable` при ghcr.io выше Docker Hub), находится в нижнем; при отсутствии образа везде запуск останавливается с ошибкой без повторов
