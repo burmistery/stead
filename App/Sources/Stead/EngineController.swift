@@ -1178,9 +1178,14 @@ final class EngineController: ObservableObject {
     @Published var catalogHasMore: [String: Bool] = [:]
     @Published var catalogLoadingMore = false
     @Published var catalogMoreError: String?
+    /// Границы страниц в накопленном списке категории (индексы после каждой
+    /// догруженной страницы). Нужны UI, чтобы сортировать страницу отдельно
+    /// и не переставлять уже показанные карточки при догрузке.
+    @Published private(set) var catalogPageBoundaries: [String: [Int]] = [:]
     @Published var catalogSearchHasMore = false
     @Published var catalogSearchLoadingMore = false
     @Published var catalogSearchMoreError: String?
+    @Published private(set) var catalogSearchPageBoundaries: [Int] = []
     @Published var catalogImageInfo: [String: CatalogImageInfo] = [:]
     @Published var catalogImageInfoLoading: Set<String> = []
     @Published var catalogImageInfoErrors: [String: String] = [:]
@@ -9044,6 +9049,7 @@ extension EngineController {
         guard catalogSequences[category.id] == sequence else { return }
         catalogLoading = false
         catalogRepositories[category.id] = result.repositories
+        catalogPageBoundaries[category.id] = result.repositories.isEmpty ? [] : [result.repositories.count]
         catalogHasMore[category.id] = result.hasMore
         catalogPages[category.id] = result.page > 0 ? result.page : 1
         catalogOffline = result.offline
@@ -9051,6 +9057,47 @@ extension EngineController {
         if let cache = await catalogClient.readCache() {
             catalogUpdatedAt = cache.updatedAt
         }
+    }
+
+    /// Догрузка страницы > 1 с повторами при сетевом сбое/429: одиночный
+    /// сбой сети не должен сразу показывать «Не удалось загрузить ещё».
+    /// Отмена (новый запрос/уход) — не ошибка, повторять нечего.
+    private func loadCatalogPageWithRetry(
+        category: CatalogCategory,
+        page: Int,
+        attempts: Int = 3
+    ) async -> CatalogLoadResult {
+        var result = await catalogClient.load(category: category, page: page, refresh: false)
+        var attempt = 1
+        while attempt < max(1, attempts),
+              let error = result.error,
+              !CatalogError.isCancellationText(error),
+              !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: UInt64(attempt) * 600_000_000)
+            if Task.isCancelled { break }
+            result = await catalogClient.load(category: category, page: page, refresh: false)
+            attempt += 1
+        }
+        return result
+    }
+
+    private func searchCatalogPageWithRetry(
+        query: String,
+        page: Int,
+        attempts: Int = 3
+    ) async -> CatalogSearchResult {
+        var result = await catalogClient.search(query: query, page: page, refresh: false)
+        var attempt = 1
+        while attempt < max(1, attempts),
+              let error = result.error,
+              !CatalogError.isCancellationText(error),
+              !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: UInt64(attempt) * 600_000_000)
+            if Task.isCancelled { break }
+            result = await catalogClient.search(query: query, page: page, refresh: false)
+            attempt += 1
+        }
+        return result
     }
 
     /// Догрузить следующую страницу категории. Повторный вызов во время
@@ -9067,18 +9114,27 @@ extension EngineController {
         let nextPage = (catalogPages[categoryID] ?? 1) + 1
         catalogLoadingMore = true
         catalogMoreError = nil
-        let result = await catalogClient.load(category: category, page: nextPage, refresh: false)
+        let result = await loadCatalogPageWithRetry(category: category, page: nextPage)
         guard catalogSequences[categoryID] == sequence else { return }
         catalogLoadingMore = false
         if let error = result.error {
+            if CatalogError.isCancellationText(error) { return }
+            log.warn("каталог", "категория «\(categoryID)» стр. \(nextPage) не удалась: \(error)")
             catalogMoreError = error
             return
         }
         let existing = catalogRepositories[categoryID] ?? []
-        catalogRepositories[categoryID] = CatalogPaging.merge(
+        let merged = CatalogPaging.merge(
             existing: existing,
             incoming: result.repositories
         )
+        if merged != existing {
+            catalogRepositories[categoryID] = merged
+            var bounds = catalogPageBoundaries[categoryID] ?? (existing.isEmpty ? [] : [existing.count])
+            if bounds.isEmpty { bounds = [existing.count] }
+            if bounds.last != merged.count { bounds.append(merged.count) }
+            catalogPageBoundaries[categoryID] = bounds
+        }
         catalogPages[categoryID] = result.page > 0 ? result.page : nextPage
         catalogHasMore[categoryID] = result.hasMore
         catalogMoreError = nil
@@ -9092,6 +9148,10 @@ extension EngineController {
         catalogMoreError = nil
         if let cache = await catalogClient.readCache() {
             catalogRepositories = cache.repositories
+            catalogPageBoundaries = cache.repositories.mapValues {
+                $0.isEmpty ? [] : [$0.count]
+            }
+            catalogSearchPageBoundaries = []
             catalogHasMore = [:]
             catalogPages = [:]
             for (id, repositories) in cache.repositories where !repositories.isEmpty {
@@ -9106,6 +9166,8 @@ extension EngineController {
             catalogError = nil
         } else {
             catalogRepositories = [:]
+            catalogPageBoundaries = [:]
+            catalogSearchPageBoundaries = []
             catalogHasMore = [:]
             catalogPages = [:]
             catalogUpdatedAt = nil
@@ -9127,6 +9189,7 @@ extension EngineController {
         catalogSearchLoadingMore = false
         guard !query.isEmpty else {
             catalogSearchResults = []
+            catalogSearchPageBoundaries = []
             catalogSearchLoading = false
             catalogSearchError = nil
             return
@@ -9143,6 +9206,7 @@ extension EngineController {
             log.info("каталог", "поиск «\(query)»: \(result.repositories.count) результатов, стр. \(result.page), есть ещё: \(result.hasMore)")
         }
         catalogSearchResults = result.repositories
+        catalogSearchPageBoundaries = result.repositories.isEmpty ? [] : [result.repositories.count]
         catalogSearchError = result.error
         catalogSearchHasMore = result.hasMore
         catalogSearchPage = result.page > 0 ? result.page : 1
@@ -9161,7 +9225,7 @@ extension EngineController {
         let nextPage = catalogSearchPage + 1
         catalogSearchLoadingMore = true
         catalogSearchMoreError = nil
-        let result = await catalogClient.search(query: query, page: nextPage, refresh: false)
+        let result = await searchCatalogPageWithRetry(query: query, page: nextPage)
         guard sequence == catalogSearchSequence, query == catalogSearchQuery else { return }
         catalogSearchLoadingMore = false
         if let error = result.error {
@@ -9170,10 +9234,18 @@ extension EngineController {
             catalogSearchMoreError = error
             return
         }
-        catalogSearchResults = CatalogPaging.merge(
-            existing: catalogSearchResults,
+        let existing = catalogSearchResults
+        let merged = CatalogPaging.merge(
+            existing: existing,
             incoming: result.repositories
         )
+        if merged != existing {
+            catalogSearchResults = merged
+            var bounds = catalogSearchPageBoundaries
+            if bounds.isEmpty { bounds = [existing.count] }
+            if bounds.last != merged.count { bounds.append(merged.count) }
+            catalogSearchPageBoundaries = bounds
+        }
         catalogSearchPage = result.page > 0 ? result.page : nextPage
         catalogSearchHasMore = result.hasMore
         catalogSearchMoreError = nil

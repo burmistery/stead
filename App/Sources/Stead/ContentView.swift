@@ -91,6 +91,8 @@ struct MainTabs: View {
     @State private var tabResetTokens: [SteadTab: Int] = [:]
     @State private var deferredResetTask: Task<Void, Never>?
     @State private var dragTranslation: CGFloat = 0
+    @State private var swipeAxis: PagerSwipeAxis?
+    private enum PagerSwipeAxis { case horizontal, vertical }
     @State private var blockedSwipeRects: [CGRect] = []
     @State private var rootSwipeAllowed: [SteadTab: Bool] = [:]
     @State private var jumpFrom: SteadTab?
@@ -234,21 +236,49 @@ struct MainTabs: View {
     /// Свайп по области экрана двигает все окна за пальцем (крайние — с
     /// оттяжкой) и после отпускания доводит до соседней вкладки. Свайп от
     /// левого края не перехватываем — это системный возврат из вложенного
-    /// экрана.
+    /// экрана. Ось фиксируется в начале жеста: вертикальная прокрутка
+    /// блокирует горизонтальный свайп вкладок, горизонтальный — вертикальный
+    /// (иначе страница замирала на полпути и дёргалась при отпускании).
     private func pageDrag(width: CGFloat, pagerOrigin: CGPoint) -> some Gesture {
         DragGesture(minimumDistance: 18, coordinateSpace: .named(pagerSpace))
             .onChanged { value in
-                guard canSwipePages else { return }
-                guard value.startLocation.x > 28 else { return }
-                guard !isInBlockedSwipeArea(value.startLocation, pagerOrigin: pagerOrigin) else { return }
+                guard canSwipePages else {
+                    swipeAxis = nil
+                    dragTranslation = 0
+                    return
+                }
+                guard value.startLocation.x > 28 else {
+                    swipeAxis = nil
+                    dragTranslation = 0
+                    return
+                }
+                guard !isInBlockedSwipeArea(value.startLocation, pagerOrigin: pagerOrigin) else {
+                    swipeAxis = nil
+                    dragTranslation = 0
+                    return
+                }
                 let dx = value.translation.width
                 let dy = value.translation.height
-                guard abs(dx) > abs(dy) * 1.25 else { return }
+                if swipeAxis == nil {
+                    if abs(dx) > abs(dy) * 1.15 {
+                        swipeAxis = .horizontal
+                    } else if abs(dy) > abs(dx) * 1.15 {
+                        swipeAxis = .vertical
+                    } else {
+                        return
+                    }
+                }
+                guard swipeAxis == .horizontal else {
+                    if dragTranslation != 0 { dragTranslation = 0 }
+                    return
+                }
                 let idx = Int(pageIndex(tab))
                 let atEdge = (idx == 0 && dx > 0) || (idx == pages.count - 1 && dx < 0)
                 dragTranslation = atEdge ? dx * 0.28 : dx
             }
             .onEnded { value in
+                let axis = swipeAxis
+                swipeAxis = nil
                 guard canSwipePages else {
                     dragTranslation = 0
                     return
@@ -261,17 +291,24 @@ struct MainTabs: View {
                     dragTranslation = 0
                     return
                 }
+                guard axis == .horizontal else {
+                    if dragTranslation != 0 {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+                            dragTranslation = 0
+                        }
+                    } else {
+                        dragTranslation = 0
+                    }
+                    return
+                }
                 let dx = value.translation.width
-                let dy = value.translation.height
                 let idx = Int(pageIndex(tab))
                 let threshold = min(max(width * 0.2, 60), 110)
                 var target: Int?
-                if abs(dx) > abs(dy) * 1.25 {
-                    if dx <= -threshold, idx + 1 < pages.count {
-                        target = idx + 1
-                    } else if dx >= threshold, idx - 1 >= 0 {
-                        target = idx - 1
-                    }
+                if dx <= -threshold, idx + 1 < pages.count {
+                    target = idx + 1
+                } else if dx >= threshold, idx - 1 >= 0 {
+                    target = idx - 1
                 }
                 withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
                     dragTranslation = 0

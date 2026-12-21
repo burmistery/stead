@@ -167,25 +167,82 @@ struct LibraryScreen: View {
     }
 
     private var searchRepositories: [CatalogRepository] {
-        let api = searchResultsMatchQuery
-            ? controller.catalogSearchResults.filter { isDockerImage($0) && $0.reference.lowercased().contains(needle) }
-            : []
+        guard searchResultsMatchQuery else {
+            return sortedRepositories(localPartialMatches)
+        }
+        let raw = controller.catalogSearchResults
+        let bounds = controller.catalogSearchPageBoundaries
         var seen = Set<String>()
         var merged: [CatalogRepository] = []
-        for repo in api + localPartialMatches {
-            if seen.insert(ImageNameMatch.normalize(repo.reference)).inserted {
-                merged.append(repo)
+        func appendChunk(_ list: [CatalogRepository], withLocal: Bool) {
+            var chunk = list
+            if withLocal { chunk += localPartialMatches }
+            let ordered = sortedRepositories(chunk).filter {
+                isDockerImage($0) && $0.reference.lowercased().contains(needle)
+            }
+            for repo in ordered {
+                if seen.insert(ImageNameMatch.normalize(repo.reference)).inserted {
+                    merged.append(repo)
+                }
             }
         }
-        return sortedRepositories(merged)
+        if bounds.isEmpty {
+            appendChunk(raw, withLocal: true)
+        } else {
+            var start = 0
+            var first = true
+            for rawEnd in bounds {
+                let end = min(max(rawEnd, start), raw.count)
+                if end > start {
+                    appendChunk(Array(raw[start..<end]), withLocal: first)
+                    first = false
+                }
+                start = end
+            }
+            if start < raw.count {
+                appendChunk(Array(raw[start...]), withLocal: first)
+                first = false
+            }
+            if first {
+                appendChunk([], withLocal: true)
+            }
+        }
+        return merged
     }
 
     private var displayedHub: [CatalogRepository] {
         if showInstalled { return [] }
         if !needle.isEmpty { return searchRepositories }
         if isSearchMode { return popularRepositories }
-        let current = sortedRepositories((controller.catalogRepositories[categoryID] ?? []).filter(isDockerImage))
-        return current
+        let raw = controller.catalogRepositories[categoryID] ?? []
+        let ordered = sortedPages(
+            raw,
+            boundaries: controller.catalogPageBoundaries[categoryID] ?? []
+        )
+        return ordered.filter(isDockerImage)
+    }
+
+    /// Сортировать каждую загруженную страницу отдельно: новые карточки
+    /// дописываются вниз и не переставляют уже показанные (иначе при
+    /// догрузке страницы поиска с большими pullCount список прыгал вверх).
+    private func sortedPages(
+        _ list: [CatalogRepository],
+        boundaries: [Int]
+    ) -> [CatalogRepository] {
+        guard !boundaries.isEmpty else { return sortedRepositories(list) }
+        var ordered: [CatalogRepository] = []
+        var start = 0
+        for rawEnd in boundaries {
+            let end = min(max(rawEnd, start), list.count)
+            if end > start {
+                ordered.append(contentsOf: sortedRepositories(Array(list[start..<end])))
+            }
+            start = end
+        }
+        if start < list.count {
+            ordered.append(contentsOf: sortedRepositories(Array(list[start...])))
+        }
+        return ordered
     }
 
     /// Скачанные образы, подходящие под поиск (без учёта галки).
@@ -272,6 +329,9 @@ struct LibraryScreen: View {
             ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
+                    Color.clear
+                        .frame(height: 0)
+                        .id("libraryTop")
                     header
                     if controller.operationBusy && !isSearchMode {
                         operationBanner
@@ -360,7 +420,6 @@ struct LibraryScreen: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .id("libraryTop")
             .onChange(of: scrollToTopToken) { _, _ in
                 withAnimation(.easeInOut(duration: 0.2)) {
                     proxy.scrollTo("libraryTop", anchor: .top)
