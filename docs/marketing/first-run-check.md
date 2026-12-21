@@ -102,6 +102,64 @@ Postgres, либо требуют ссылок на соседей.
 образ после исчерпания лимита даёт понятную ошибку «лимит Docker Hub» с кнопкой
 «Войти в Docker Hub».
 
+## Сценарии проверки реестров (6 шагов)
+
+Проверено `skopeo --no-creds` 21.12: `traefik/whoami:latest` и
+`ghcr.io/pocket-id/pocket-id:latest` тянутся **без всякой авторизации** (на машине
+учётных данных нет). А вот «B» и «D» — приватные, их в публичном каталоге не
+найти: приватный репозиторий Docker Hub и приватный пакет ghcr видны только их
+владельцу. Их надо создать — на этой машине есть `podman`, им и пушить.
+
+| # | Реестр | Авторизация | Образ | Ожидание |
+|---|---|---|---|---|
+| 1 | Docker Hub | нет | `traefik/whoami:latest` (A) | скачивается |
+| 2 | Docker Hub | нет | `docker.io/<hub-user>/stead-private:latest` (B) | **не** скачивается: 401/403, плашка «нужен вход» с кнопкой «Войти в Docker Hub» |
+| 3 | Docker Hub | да (Pat + логин) | `docker.io/<hub-user>/stead-private:latest` (B) | скачивается |
+| 4 | ghcr.io | нет | `ghcr.io/pocket-id/pocket-id:latest` (C) | скачивается |
+| 5 | ghcr.io | нет | `ghcr.io/<gh-user>/stead-private:latest` (D) | **не** скачивается: 401/403, плашка «нужен вход» с кнопкой «Войти в реестр» |
+| 6 | ghcr.io | да (GitHub-логин + PAT) | `ghcr.io/<gh-user>/stead-private:latest` (D) | скачивается |
+
+### Как сделать B (приватный репозиторий Docker Hub)
+
+1. hub.docker.com → Repositories → **Create repository** → имя `stead-private`,
+   visibility **Private**.
+2. В аккаунте: Account settings → Security → **New access token** с правами
+   **Read & Write** (read-only токен приватный репозиторий не отдаст).
+3. На машине:
+   ```sh
+   podman login docker.io -u <hub-user>            # пароль — access token
+   podman pull docker.io/traefik/whoami:latest
+   podman tag docker.io/traefik/whoami:latest docker.io/<hub-user>/stead-private:latest
+   podman push docker.io/<hub-user>/stead-private:latest
+   skopeo inspect --no-creds docker://docker.io/<hub-user>/stead-private:latest   # должно упасть
+   ```
+   Для проверки в Stead: логин = `<hub-user>`, пароль = access token.
+
+### Как сделать D (приватный пакет ghcr.io)
+
+1. GitHub → Settings → Developer settings → Personal access tokens → classic
+   -> `write:packages`, `read:packages` (можно + `delete:packages`) или
+   fine-grained с доступом Packages read/write.
+2. На машине:
+   ```sh
+   echo $GH_PAT | podman login ghcr.io -u <gh-user> --password-stdin
+   podman tag docker.io/traefik/whoami:latest ghcr.io/<gh-user>/stead-private:latest
+   podman push ghcr.io/<gh-user>/stead-private:latest
+   skopeo inspect --no-creds docker://ghcr.io/<gh-user>/stead-private:latest     # должно упасть
+   ```
+3. GitHub → профиль → Packages → пакет → Settings → Visibility: **Private** (у
+   пользовательских пакетов обычно и так private, проверить и оставить).
+   В Stead: адрес реестра `ghcr.io`, логин = `<gh-user>`, пароль = PAT.
+
+### Что смотреть в Stead на шагах 2 и 5
+
+- Плашка/экран ошибки объясняет причину (не «ошибка» вообще) и даёт кнопку
+  «Войти в Docker Hub» / «Войти в реестр» с переходом в `s-registries` — по
+  §1.18 ui-requirements.md.
+- Секрет в UI и журналах только маской `••••1f2e`.
+- После входа повторное скачивание того же образа проходит без пересоздания
+  контейнера.
+
 ## Расширенный список приложений (все с linux/arm64, проверено skopeo)
 
 ### Базовое, «ставится за минуту» (без тома и env)
