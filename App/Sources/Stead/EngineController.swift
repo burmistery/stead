@@ -1293,6 +1293,14 @@ final class EngineController: ObservableObject {
     private var dockerStateGeneration = 0
     private var dockerRefreshRunning = false
     private var dockerRefreshQueuedReason: String?
+    /// Задача текущего опроса Docker и её токен. При смене состояния движка
+    /// (выключение/восстановление/сброс) задача отменяется, а её запоздалый
+    /// ответ игнорируется: иначе зависший запрос к остановленной ВМ держал
+    /// `dockerRefreshRunning = true` до таймаута URLSession (600 с) и после
+    /// включения ядра список контейнеров не обновлялся — порты не пробрасывались,
+    /// а проверка доступности не запускалась.
+    private var dockerRefreshTask: Task<Void, Never>?
+    private var dockerRefreshToken = UUID()
     /// Последний успешно прочитанный список контейнеров Docker: хранится на
     /// диске и показывается, пока ядро выключено, чтобы контейнеры не
     /// пропадали с экрана до включения ядра.
@@ -3938,9 +3946,11 @@ final class EngineController: ObservableObject {
         guard status.isReady, handle.current != nil,
               !backgroundSuspended else { return }
         dockerRefreshRunning = true
+        let token = UUID()
+        dockerRefreshToken = token
         let generation = dockerStateGeneration
         let client = dockerClient
-        Task.detached(priority: .utility) { [weak self] in
+        dockerRefreshTask = Task.detached(priority: .utility) { [weak self] in
             let images: Result<[DockerImage], Error>
             do {
                 images = .success(try await client.listImages())
@@ -3955,11 +3965,16 @@ final class EngineController: ObservableObject {
             }
             await MainActor.run {
                 guard let self else { return }
+                // Запоздалый ответ отменённого опроса (движок успели
+                // выключить и включить заново) не трогает ни списки, ни
+                // флаг текущего опроса.
+                guard self.dockerRefreshToken == token else { return }
                 if self.dockerStateGeneration == generation {
                     self.applyDockerImages(images, reason: reason)
                     self.applyDockerContainers(containers, reason: reason)
                 }
                 self.dockerRefreshRunning = false
+                self.dockerRefreshTask = nil
                 let queued = self.dockerRefreshQueuedReason
                 self.dockerRefreshQueuedReason = nil
                 if let queued, self.status.isReady, self.handle.current != nil,
@@ -3973,6 +3988,10 @@ final class EngineController: ObservableObject {
     private func invalidateDockerRefresh() {
         dockerStateGeneration &+= 1
         dockerRefreshQueuedReason = nil
+        dockerRefreshTask?.cancel()
+        dockerRefreshTask = nil
+        dockerRefreshRunning = false
+        dockerRefreshToken = UUID()
     }
 
     /// Краткое описание сетевой ошибки с доменом и кодом: без него
@@ -9277,6 +9296,10 @@ final class EngineController: ObservableObject {
         guard !backgroundSuspended else { return }
         foregroundRefreshTask?.cancel()
         foregroundRefreshTask = nil
+        // Опрос Docker, начатый перед уходом в фон, может зависнуть на
+        // замороженном процессе/ВМ до таймаута URLSession; на возврате
+        // нужен свежий запрос, иначе список контейнеров и порты не обновятся.
+        invalidateDockerRefresh()
         backgroundSuspended = true
         clock.suspend()
         let hasBackgroundTime = beginBackgroundTaskForEngineIfNeeded()
@@ -9586,8 +9609,12 @@ final class EngineController: ObservableObject {
     private func afterEngineReady() {
         startMonitor()
         startReadinessMonitor()
+        // Свежий список контейнеров нужен сразу после восстановления ВМ:
+        // по нему заново собираются пробросы опубликованных портов и
+        // запускается проверка доступности, даже если контейнеры стартуют
+        // из очереди pendingStarts.
+        refreshDocker(reason: "после запуска")
         guard !pendingStarts.isEmpty else {
-            refreshDocker(reason: "после запуска")
             syncWithDocker(reason: "после запуска")
             return
         }
