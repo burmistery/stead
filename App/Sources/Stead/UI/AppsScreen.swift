@@ -366,17 +366,8 @@ func collapseLoneGroupsWhenIdle(_ controller: EngineController) async {
 extension EngineController {
     /// Идёт ли прямо сейчас скачивание образа этого приложения.
     func isImageDownloading(for row: ContainerRow) -> Bool {
-        guard operationBusy, pullProgress != nil else { return false }
-        let prefix = "скачиваю "
-        guard operationStage.hasPrefix(prefix) else { return false }
-        let downloading = String(operationStage.dropFirst(prefix.count))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !downloading.isEmpty else { return false }
         let local = row.localID.flatMap { id in localContainers.first { $0.id == id } }
-        let target = (local?.imageReference ?? row.image).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !target.isEmpty else { return false }
-        return ImageNameMatch.same(downloading, target)
-            || ImageNameMatch.normalize(downloading) == ImageNameMatch.normalize(target)
+        return isImageDownloading(imageReference: local?.imageReference ?? row.image)
     }
 
     /// Идёт первичная настройка: однократная подготовка системы и системного
