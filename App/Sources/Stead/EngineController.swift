@@ -1056,6 +1056,10 @@ final class EngineController: ObservableObject {
     /// иконку SteadFirst. Ставится один раз при первом запуске в окне v1 и
     /// хранится локально и в iCloud key-value (ключ FirstVersionBadge.iCloudKey).
     @Published var hasFirstVersion = false
+
+    /// Поддержка автора (StoreKit 2): общий сервис для SwiftUI. Покупка не
+    /// зависит от ядра, Docker и `operationBusy`.
+    let supportAuthorStore = SupportAuthorStore.shared
     private var firstVersionObserver: NSObjectProtocol?
 
     /// Живой ответ `docker image list` (Docker API `/images/json`).

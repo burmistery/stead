@@ -5,9 +5,9 @@
 - [x] `designer`: строка «Поддержать автора» в «Профиле» и лист `s-support` (варианты, загрузка, покупка, успех, ошибка) в `stead-ui.html`/`ui-concept.md`
 
 ## Бэкенд (dev)
-- [ ] StoreKit 2 сервис: загрузка 3 consumable-товаров `dev.stead.app.support.small|medium|large`, локализованная цена из `displayPrice`
-- [ ] Покупка: `product.purchase()`, `.verified` → `finish()`, обработка `.userCancelled`, `.pending`, ошибок; повторная загрузка
-- [ ] Публичное состояние/методы для SwiftUI (без `StoreKit` в Linux-сборке: `#if canImport(StoreKit)`), тесты чистой логики; сборка xtool с StoreKit
+- [x] StoreKit 2 сервис: загрузка 3 consumable-товаров `dev.stead.app.support.small|medium|large`, локализованная цена из `displayPrice`
+- [x] Покупка: `product.purchase()`, `.verified` → `finish()`, обработка `.userCancelled`, `.pending`, ошибок; повторная загрузка
+- [x] Публичное состояние/методы для SwiftUI (без `StoreKit` в Linux-сборке: `#if canImport(StoreKit)`), тесты чистой логики; сборка xtool с StoreKit
 
 ## UI (frontend)
 - [ ] Строка «Поддержать автора» в `SettingsScreen`
