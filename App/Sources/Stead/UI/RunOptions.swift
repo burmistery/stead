@@ -612,6 +612,12 @@ enum DockerRunParser {
                         i += (i + 2 < chars.count && chars[i + 2] == "\n") ? 3 : 2
                         continue
                     }
+                    // Однострочное поле могло превратить перевод строки после
+                    // `\` в пробел — в начале токена это продолжение строки.
+                    if (next == " " || next == "\t") && current.isEmpty {
+                        i += 2
+                        continue
+                    }
                     if next == " " || next == "\t" || next == "\"" || next == "'" || next == "\\" {
                         current.append(next)
                         i += 2

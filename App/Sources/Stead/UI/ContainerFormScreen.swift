@@ -129,17 +129,17 @@ struct ContainerFormScreen: View {
         .steadScreenBackground()
         .navigationTitle(isEdit ? loc("Изменить приложение") : loc("Новое приложение"))
         .navigationBarTitleDisplayMode(.inline)
-        // Авторазбор: команду `docker run …`, введённую прямо в поле
-        // «Команда», раскладываем по полям формы и очищаем само поле (в нём
-        // остаётся только команда контейнера после образа, если она была).
-        .onChange(of: command) { _, newValue in
+        // Авторазбор: команду `docker run …`, вставленную или введённую с
+        // завершённым токеном в поле «Команда», раскладываем по полям формы и
+        // очищаем само поле (там остаётся только команда контейнера после
+        // образа, если она была). На каждый символ набор не срабатывает,
+        // иначе поле очищалось бы на недопечатанном имени образа.
+        .onChange(of: command) { oldValue, newValue in
             guard !isApplyingDockerRun, DockerRunParser.looksLikeDockerRun(newValue) else { return }
-            guard let run = DockerRunParser.parse(newValue) else { return }
-            isApplyingDockerRun = true
-            applyParsedRun(run)
-            isApplyingDockerRun = false
-            localError = nil
-            Haptics.tap()
+            let added = newValue.count - oldValue.count
+            let finishedToken = newValue.last?.isWhitespace == true && oldValue.last?.isWhitespace != true
+            guard added > 1 || newValue.contains("\n") || finishedToken else { return }
+            applyDockerRunFromField(newValue, showError: false)
         }
         .onAppear(perform: loadInitial)
         .task(id: dockerMountsTaskKey) {
@@ -377,6 +377,9 @@ struct ContainerFormScreen: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .steadField()
+                        .onSubmit {
+                            applyDockerRunFromField(command, showError: true)
+                        }
                 }
             }
             .steadCard()
@@ -751,6 +754,19 @@ struct ContainerFormScreen: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func applyDockerRunFromField(_ raw: String, showError: Bool) {
+        guard DockerRunParser.looksLikeDockerRun(raw) else { return }
+        guard let run = DockerRunParser.parse(raw) else {
+            if showError { localError = "Не удалось разобрать команду запуска" }
+            return
+        }
+        isApplyingDockerRun = true
+        applyParsedRun(run)
+        isApplyingDockerRun = false
+        localError = nil
+        Haptics.tap()
     }
 
     private func applyRunPaste() {
