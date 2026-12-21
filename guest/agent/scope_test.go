@@ -311,3 +311,87 @@ func TestForeignContainerNamePrefixForbidden(t *testing.T) {
 		t.Fatalf("несуществующий контейнер: код %d, ждали 404", rec.Code)
 	}
 }
+
+func TestDockerAPIPathStripsVersionPrefix(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"/v1.45/version", "/version"},
+		{"/v1.45/containers/json", "/containers/json"},
+		{"/v1.45/containers/c-web/json", "/containers/c-web/json"},
+		{"/v1.45/", "/"},
+		{"/v1.45", "/v1.45"},
+		{"/version", "/version"},
+		{"/volumes/data", "/volumes/data"},
+		{"/v1/containers/json", "/v1/containers/json"},
+		{"/v1.45x/containers/json", "/v1.45x/containers/json"},
+		{"/vx.y/containers/json", "/vx.y/containers/json"},
+		{"/v1.45/containers/json/", "/containers/json/"},
+	}
+	for _, tc := range cases {
+		if got := dockerAPIPath(tc.in); got != tc.want {
+			t.Errorf("dockerAPIPath(%q) = %q, ждали %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// Portainer и другие клиенты Docker Engine API шлют пути с префиксом версии
+// (/v1.45/...). Агент обязан снимать его до маршрутизации и проверки прав,
+// иначе любой запрос получает 403 «маршрут доступен только приложению».
+func TestVersionedDockerAPIPathsRespectGroupScope(t *testing.T) {
+	a := scopeTestAgent(t)
+
+	for _, remote := range []string{webIP, adminIP} {
+		if rec := scopeDo(t, a, http.MethodGet, "/v1.45/_ping", remote, ""); rec.Code != http.StatusOK || rec.Body.String() != "OK" {
+			t.Fatalf("%s GET /v1.45/_ping: код %d, тело %q", remote, rec.Code, rec.Body.String())
+		}
+		rec := scopeDo(t, a, http.MethodGet, "/v1.45/version", remote, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s GET /v1.45/version: код %d (%s)", remote, rec.Code, rec.Body.String())
+		}
+		var version map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &version); err != nil || version["ApiVersion"] != "1.41" {
+			t.Fatalf("%s GET /v1.45/version: тело %q", remote, rec.Body.String())
+		}
+	}
+
+	rec := scopeDo(t, a, http.MethodGet, "/v1.45/containers/json?all=1", webIP, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("группа web, версионный список: код %d (%s)", rec.Code, rec.Body.String())
+	}
+	var list []apiContainer
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(list))
+	for _, c := range list {
+		names = append(names, c.Names[0])
+	}
+	joined := strings.Join(names, ",")
+	if len(names) != 2 || !strings.Contains(joined, "/webapp") || !strings.Contains(joined, "/webdb") {
+		t.Fatalf("список группы web по /v1.45/containers/json = %v, ждали только свои контейнеры", names)
+	}
+	if strings.Contains(joined, "/other") || strings.Contains(joined, "/plain") {
+		t.Fatalf("в версионном списке группы web виден чужой контейнер: %v", names)
+	}
+
+	adminRec := scopeDo(t, a, http.MethodGet, "/v1.45/containers/json?all=1", adminIP, "")
+	if adminRec.Code != http.StatusOK {
+		t.Fatalf("приложение, версионный список: код %d", adminRec.Code)
+	}
+	var all []apiContainer
+	if err := json.Unmarshal(adminRec.Body.Bytes(), &all); err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 4 {
+		t.Fatalf("приложение по /v1.45/containers/json видит %d контейнеров, ждали 4", len(all))
+	}
+
+	if rec := scopeDo(t, a, http.MethodGet, "/v1.45/containers/c-web/json", webIP, ""); rec.Code != http.StatusOK {
+		t.Fatalf("свой контейнер по версионному пути: код %d (%s)", rec.Code, rec.Body.String())
+	}
+	expectForbidden(t, a, http.MethodGet, "/v1.45/containers/c-other/json", webIP, "", "другой группе")
+	expectForbidden(t, a, http.MethodPost, "/v1.45/containers/c-plain/start", webIP, "", "другой группе")
+	expectForbidden(t, a, http.MethodGet, "/v1.45/info", webIP, "", "только приложению")
+	expectForbidden(t, a, http.MethodPost, "/v1.45/volumes/create", webIP, `{"Name":"x"}`, "только для чтения")
+	expectForbidden(t, a, http.MethodPost, "/v1.45/containers/create?name=x", webIP,
+		`{"Image":"nginx","HostConfig":{"NetworkMode":"other"}}`, "другой группе")
+}

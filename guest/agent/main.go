@@ -527,6 +527,10 @@ func handleControl(conn net.Conn) {
 // ---------- Docker Engine API ----------
 
 func (a *Agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if normalized := dockerAPIPath(r.URL.Path); normalized != r.URL.Path {
+		r.URL.Path = normalized
+		r.URL.RawPath = ""
+	}
 	scope := a.callerScopeFor(r)
 	r = scopeContext(r, scope)
 	if scope.denied {

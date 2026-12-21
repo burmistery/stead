@@ -149,11 +149,42 @@ func forbidAPI(w http.ResponseWriter, r *http.Request, scope callerScope, reason
 	dockerError(w, http.StatusForbidden, "доступ к Docker API ограничен: "+reason)
 }
 
+// dockerAPIPath снимает необязательный префикс версии Docker Engine API
+// (/v1.45/...): Portainer и другие клиенты шлют версионированные пути, а
+// маршрутизация и проверка прав агента работают с путём без префикса.
+func dockerAPIPath(path string) string {
+	if !strings.HasPrefix(path, "/v") {
+		return path
+	}
+	rest := path[2:]
+	slash := strings.IndexByte(rest, '/')
+	if slash <= 0 {
+		return path
+	}
+	parts := strings.Split(rest[:slash], ".")
+	if len(parts) != 2 || !allDigits(parts[0]) || !allDigits(parts[1]) {
+		return path
+	}
+	return rest[slash:]
+}
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // authorizeAPIRequest проверяет маршрут для контейнера группы. Возвращает
 // true, если обработчик может выполняться (внутри он обязан фильтровать
 // списки и проверять принадлежность объектов своей группе).
 func (a *Agent) authorizeAPIRequest(w http.ResponseWriter, r *http.Request, scope callerScope) bool {
-	path, method := r.URL.Path, r.Method
+	path, method := dockerAPIPath(r.URL.Path), r.Method
 	deny := func(reason string) bool {
 		forbidAPI(w, r, scope, reason)
 		return false
