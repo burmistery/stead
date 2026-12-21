@@ -586,9 +586,11 @@ struct IconButton: View {
 /// красная иконка корзины, заголовок и подпись «Данные сохранятся».
 struct DeleteAppRow: View {
     var enabled: Bool = true
+    /// Карточка вокруг строки: в нативном `List` строку рисует сам список.
+    var showsCard: Bool = true
     var action: () -> Void
 
-    var body: some View {
+    private var content: some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 ZStack {
@@ -617,7 +619,14 @@ struct DeleteAppRow: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
-        .steadCard()
+    }
+
+    var body: some View {
+        if showsCard {
+            content.steadCard()
+        } else {
+            content
+        }
     }
 }
 

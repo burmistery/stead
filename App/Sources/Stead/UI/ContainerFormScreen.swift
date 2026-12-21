@@ -22,7 +22,8 @@ struct ContainerFormScreen: View {
     @State private var hostPort = ""
     @State private var containerPort = ""
     /// Дополнительные порты (кнопка «+» рядом с основным портом):
-    /// показываются такими же полями «порт → цель» ниже и удаляются свайпом.
+    /// показываются такими же полями «порт → цель» ниже и удаляются
+    /// родным свайпом-удалением строки `List`.
     @State private var extraPorts: [ExtraPortEntry] = []
     @State private var environment = ""
     @State private var command = ""
@@ -87,99 +88,52 @@ struct ContainerFormScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                if isEdit, let draft = editDraft {
+        // Нативный `List`: строки с удалением (дополнительные порты, папки,
+        // параметры) получают родной свайп-удаление iOS (`.swipeActions`)
+        // вместо самописного DragGesture.
+        List {
+            if isEdit, let draft = editDraft {
+                Section {
                     editHeader(draft)
-                }
-                formFields
-                if showAdvanced {
-                    advancedFields
-                }
-                if let text = localError ?? controller.operationError, !text.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(loc(text))
-                            .font(SteadFont.caption)
-                            .foregroundStyle(SteadColors.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if let prompt = controller.registrySignIn {
-                            Button(loc(prompt.title)) {
-                                path.append(.registry(prompt.displayHost))
-                            }
-                            .buttonStyle(SoftSmallButtonStyle())
-                        }
-                    }
-                    .padding(.top, 12)
-                }
-                if showsImageProgress {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text(imageProgressTitle)
-                                .font(SteadFont.caption)
-                                .foregroundStyle(SteadColors.label2)
-                            Spacer()
-                            if controller.imageDownloadReference != nil {
-                                Button {
-                                    controller.cancelImageDownload()
-                                } label: {
-                                    Text(loc("Отменить"))
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                        .foregroundStyle(SteadColors.blue)
-                                        .padding(.vertical, 6)
-                                        .padding(.horizontal, 8)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        if let progress = controller.pullProgress {
-                            if isUnpackingImage {
-                                let fraction = min(1, max(0, progress.fraction))
-                                ProgressView(value: fraction)
-                                    .progressViewStyle(.linear)
-                                    .tint(SteadColors.blue)
-                                HStack(spacing: 6) {
-                                    if progress.layersKnown > 0 {
-                                        Text(loc("слоёв разложено: %lld из %lld", progress.layersDone, progress.layersKnown))
-                                    }
-                                    Spacer(minLength: 0)
-                                    Text("\(Int((fraction * 100).rounded()))%")
-                                }
-                                .font(SteadFont.small)
-                                .foregroundStyle(SteadColors.label2)
-                            } else if progress.totalBytes > 0 {
-                                let fraction = min(1, max(0, progress.fraction))
-                                ProgressView(value: fraction)
-                                    .progressViewStyle(.linear)
-                                    .tint(SteadColors.blue)
-                                HStack(spacing: 6) {
-                                    Text("\(SteadFormat.bytes(progress.downloadedBytes)) из \(SteadFormat.bytes(progress.totalBytes))")
-                                    Spacer(minLength: 0)
-                                    Text("\(Int((fraction * 100).rounded()))%")
-                                }
-                                .font(SteadFont.small)
-                                .foregroundStyle(SteadColors.label2)
-                            }
-                            if !progress.statusText.isEmpty {
-                                Text(progress.statusText)
-                                    .font(SteadFont.small)
-                                    .foregroundStyle(SteadColors.label2)
-                                    .lineLimit(2)
-                            }
-                        }
-                    }
-                    .padding(.top, 12)
-                }
-                if isEdit {
-                    DeleteAppRow(enabled: editRow != nil) {
-                        confirmDelete = true
-                    }
-                    .padding(.top, 12)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(SteadColors.card)
+                        .listRowSeparator(.hidden)
                 }
             }
-            .padding(.horizontal, SteadMetrics.screenPadding)
-            .padding(.bottom, 24)
+            formFields
+            if showAdvanced {
+                advancedFields
+            }
+            if let text = localError ?? controller.operationError, !text.isEmpty {
+                Section {
+                    errorBlock(text)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+            }
+            if showsImageProgress {
+                Section {
+                    imageProgressBlock
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+            }
+            if isEdit {
+                Section {
+                    DeleteAppRow(enabled: editRow != nil, showsCard: false) {
+                        confirmDelete = true
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(SteadColors.card)
+                    .listRowSeparator(.hidden)
+                }
+            }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .scrollIndicators(.hidden)
         .steadScreenBackground()
         .navigationTitle(isEdit ? loc("Изменить приложение") : loc("Новое приложение"))
@@ -254,8 +208,6 @@ struct ContainerFormScreen: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .steadCard()
-        .padding(.top, 10)
     }
 
     private func isRunning(_ draft: LocalContainer) -> Bool {
@@ -276,22 +228,24 @@ struct ContainerFormScreen: View {
             : loc("Остановлено")
     }
 
+    @ViewBuilder
     private var formFields: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PlainSectionLabel(text: "Приложение")
-            VStack(spacing: 0) {
+        Section {
+            cardRow(divider: false) {
                 fieldRow(key: "Образ", help: "image") {
                     TextField("nextcloud:29", text: $image)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .steadField()
                 }
-                ListDivider()
+            }
+            cardRow {
                 fieldRow(key: "Имя", help: "name") {
                     TextField("Название приложения", text: $humanName)
                         .steadField()
                 }
-                ListDivider()
+            }
+            cardRow {
                 fieldRow(key: "Порт", help: "port") {
                     HStack(spacing: 8) {
                         TextField("порт", text: $hostPort)
@@ -318,163 +272,57 @@ struct ContainerFormScreen: View {
                         .accessibilityLabel("Добавить порт")
                     }
                 }
-                ForEach(extraPorts) { entry in
-                    ListDivider()
-                    SwipeDeleteRow {
+            }
+            ForEach(extraPorts) { entry in
+                cardRow {
+                    extraPortRow(extraPortBinding(for: entry))
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button(role: .destructive) {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             extraPorts.removeAll { $0.id == entry.id }
                         }
-                    } content: {
-                        extraPortRow(extraPortBinding(for: entry))
-                    }
-                }
-                ListDivider()
-                HStack(spacing: 8) {
-                    Text("Протокол")
-                        .font(SteadFont.body)
-                        .foregroundStyle(SteadColors.label)
-                    Spacer(minLength: 6)
-                    Menu {
-                        ForEach(AppWebScheme.allCases, id: \.self) { item in
-                            Button {
-                                scheme = item
-                            } label: {
-                                if scheme == item {
-                                    Label(item.title, systemImage: Glyph.check.systemName)
-                                } else {
-                                    Text(item.title)
-                                }
-                            }
-                        }
+                        Haptics.tap()
                     } label: {
-                        HStack(spacing: 4) {
-                            Text(scheme.title)
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundStyle(SteadColors.blue)
-                            Image(systemName: Glyph.chev.systemName)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(SteadColors.label3)
-                        }
+                        Text(loc("Удалить"))
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .frame(minHeight: 46)
-                ListDivider()
-                HStack(spacing: 8) {
-                    HStack(spacing: 6) {
-                        Text("Доступ с других устройств")
-                            .font(SteadFont.body)
-                            .foregroundStyle(SteadColors.label)
-                        HelpBadge(help: "lan")
-                    }
-                    Spacer(minLength: 6)
-                    Menu {
-                        Button {
-                            lanAccess = true
-                        } label: {
-                            if lanAccess {
-                                Label("В локальной сети", systemImage: Glyph.check.systemName)
-                            } else {
-                                Text("В локальной сети")
-                            }
+            }
+            cardRow { protocolRow }
+            cardRow { lanAccessRow }
+            if isEdit { cardRow { autoStartRow } }
+        } header: {
+            formSectionHeader("Приложение")
+        } footer: {
+            addressFooter
+        }
+
+        Section {
+            let volumeItems = advItems.filter { $0.option == .volumes }
+            ForEach(Array(volumeItems.enumerated()), id: \.element.id) { index, item in
+                cardRow(divider: index > 0) {
+                    advRow(advBinding(for: item))
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button(role: .destructive) {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            advItems.removeAll { $0.id == item.id }
                         }
-                        Button {
-                            lanAccess = false
-                        } label: {
-                            if !lanAccess {
-                                Label("Только с этого устройства", systemImage: Glyph.check.systemName)
-                            } else {
-                                Text("Только с этого устройства")
-                            }
-                        }
+                        Haptics.tap()
                     } label: {
-                        HStack(spacing: 4) {
-                            Text(lanAccess ? loc("В локальной сети") : loc("Только с этого устройства"))
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundStyle(SteadColors.blue)
-                            Image(systemName: Glyph.chev.systemName)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(SteadColors.label3)
-                        }
+                        Text(loc("Удалить"))
                     }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .frame(minHeight: 46)
-                if isEdit {
-                    ListDivider()
-                    HStack(spacing: 8) {
-                        HStack(spacing: 6) {
-                            Text(loc("Автозапуск"))
-                                .font(SteadFont.body)
-                                .foregroundStyle(SteadColors.label)
-                            HelpBadge(help: "autostart")
-                        }
-                        Spacer(minLength: 6)
-                        Toggle("Автозапуск", isOn: $autoStart)
-                            .labelsHidden()
-                            .tint(SteadColors.green)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .frame(minHeight: 46)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: SteadMetrics.cardRadius, style: .continuous))
-            .steadCard()
-
-            HStack(spacing: 5) {
-                Text(loc("Адрес для подключения:"))
-                    .font(SteadFont.caption)
-                    .foregroundStyle(SteadColors.label2)
-                Text(formAddressText)
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(SteadColors.label)
-                    .textSelection(.enabled)
-                Spacer(minLength: 0)
+            cardRow(divider: !volumeItems.isEmpty) {
+                addFolderRow
             }
-            .padding(.horizontal, 6)
-            .padding(.top, 7)
+        } header: {
+            formSectionHeader("Данные")
+        }
 
-            PlainSectionLabel(text: "Данные")
-            VStack(spacing: 8) {
-                ForEach(advItems) { item in
-                    if item.option == .volumes {
-                        SwipeDeleteRow {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                advItems.removeAll { $0.id == item.id }
-                            }
-                        } content: {
-                            advRow(advBinding(for: item))
-                        }
-                        .steadCard()
-                    }
-                }
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        advItems.append(AdvItem(option: .volumes, value: ""))
-                    }
-                } label: {
-                    HStack {
-                        Text("Добавить папку…")
-                            .font(.system(size: 14.5, weight: .medium))
-                            .foregroundStyle(SteadColors.blue)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .frame(minHeight: 46)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .steadCard()
-            }
-            .padding(.top, 10)
-
-            PlainSectionLabel(text: "Переменные и команда")
-            VStack(spacing: 0) {
+        Section {
+            cardRow(divider: false) {
                 fieldRow(key: "Переменные", help: "env") {
                     TextField("KEY=value, по одной в строке", text: $environment, axis: .vertical)
                         .textInputAutocapitalization(.never)
@@ -482,7 +330,8 @@ struct ContainerFormScreen: View {
                         .lineLimit(2...5)
                         .steadField()
                 }
-                ListDivider()
+            }
+            cardRow {
                 fieldRow(key: "Команда", help: "command") {
                     TextField("по умолчанию из образа", text: $command)
                         .textInputAutocapitalization(.never)
@@ -492,7 +341,8 @@ struct ContainerFormScreen: View {
                             applyDockerRunFromField(command, showError: true)
                         }
                 }
-                ListDivider()
+            }
+            cardRow {
                 fieldRow(key: "Аргументы", help: "arguments") {
                     TextField("дополняют команду образа", text: $arguments)
                         .textInputAutocapitalization(.never)
@@ -500,28 +350,264 @@ struct ContainerFormScreen: View {
                         .steadField()
                 }
             }
-            .steadCard()
-
-            Button {
-                withAnimation(.easeInOut(duration: 0.18)) { showAdvanced.toggle() }
-            } label: {
-                HStack {
-                    Text("Расширенные настройки")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(SteadColors.label)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(SteadColors.label2)
-                        .rotationEffect(.degrees(showAdvanced ? 180 : 0))
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 13)
-                .steadCard()
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 14)
+        } header: {
+            formSectionHeader("Переменные и команда")
         }
+
+        Section {
+            cardRow(divider: false) {
+                advancedToggleRow
+            }
+        }
+    }
+
+    /// Строка нативного `List`: нулевые отступы строки (внутренние поля держит
+    /// сама строка, как в прежних карточках), фон карточки и собственный
+    /// разделитель вместо системного.
+    private func cardRow<Content: View>(divider: Bool = true, @ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            if divider { ListDivider() }
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(SteadColors.card)
+        .listRowSeparator(.hidden)
+    }
+
+    private func formSectionHeader(_ text: String) -> some View {
+        Text(loc(text))
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(SteadColors.label2)
+            .textCase(nil)
+    }
+
+    private var addressFooter: some View {
+        HStack(spacing: 5) {
+            Text(loc("Адрес для подключения:"))
+                .font(SteadFont.caption)
+                .foregroundStyle(SteadColors.label2)
+            Text(formAddressText)
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(SteadColors.label)
+                .textSelection(.enabled)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var protocolRow: some View {
+        HStack(spacing: 8) {
+            Text("Протокол")
+                .font(SteadFont.body)
+                .foregroundStyle(SteadColors.label)
+            Spacer(minLength: 6)
+            Menu {
+                ForEach(AppWebScheme.allCases, id: \.self) { item in
+                    Button {
+                        scheme = item
+                    } label: {
+                        if scheme == item {
+                            Label(item.title, systemImage: Glyph.check.systemName)
+                        } else {
+                            Text(item.title)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(scheme.title)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(SteadColors.blue)
+                    Image(systemName: Glyph.chev.systemName)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(SteadColors.label3)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(minHeight: 46)
+    }
+
+    private var lanAccessRow: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Text("Доступ с других устройств")
+                    .font(SteadFont.body)
+                    .foregroundStyle(SteadColors.label)
+                HelpBadge(help: "lan")
+            }
+            Spacer(minLength: 6)
+            Menu {
+                Button {
+                    lanAccess = true
+                } label: {
+                    if lanAccess {
+                        Label("В локальной сети", systemImage: Glyph.check.systemName)
+                    } else {
+                        Text("В локальной сети")
+                    }
+                }
+                Button {
+                    lanAccess = false
+                } label: {
+                    if !lanAccess {
+                        Label("Только с этого устройства", systemImage: Glyph.check.systemName)
+                    } else {
+                        Text("Только с этого устройства")
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(lanAccess ? loc("В локальной сети") : loc("Только с этого устройства"))
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(SteadColors.blue)
+                    Image(systemName: Glyph.chev.systemName)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(SteadColors.label3)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(minHeight: 46)
+    }
+
+    private var autoStartRow: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Text(loc("Автозапуск"))
+                    .font(SteadFont.body)
+                    .foregroundStyle(SteadColors.label)
+                HelpBadge(help: "autostart")
+            }
+            Spacer(minLength: 6)
+            Toggle("Автозапуск", isOn: $autoStart)
+                .labelsHidden()
+                .tint(SteadColors.green)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(minHeight: 46)
+    }
+
+    private var addFolderRow: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                advItems.append(AdvItem(option: .volumes, value: ""))
+            }
+        } label: {
+            HStack {
+                Text("Добавить папку…")
+                    .font(.system(size: 14.5, weight: .medium))
+                    .foregroundStyle(SteadColors.blue)
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(minHeight: 46)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var advancedToggleRow: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.18)) { showAdvanced.toggle() }
+        } label: {
+            HStack {
+                Text("Расширенные настройки")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(SteadColors.label)
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(SteadColors.label2)
+                    .rotationEffect(.degrees(showAdvanced ? 180 : 0))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func errorBlock(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(loc(text))
+                .font(SteadFont.caption)
+                .foregroundStyle(SteadColors.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let prompt = controller.registrySignIn {
+                Button(loc(prompt.title)) {
+                    path.append(.registry(prompt.displayHost))
+                }
+                .buttonStyle(SoftSmallButtonStyle())
+            }
+        }
+        .padding(.horizontal, SteadMetrics.screenPadding)
+        .padding(.top, 4)
+    }
+
+    private var imageProgressBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(imageProgressTitle)
+                    .font(SteadFont.caption)
+                    .foregroundStyle(SteadColors.label2)
+                Spacer()
+                if controller.imageDownloadReference != nil {
+                    Button {
+                        controller.cancelImageDownload()
+                    } label: {
+                        Text(loc("Отменить"))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(SteadColors.blue)
+                            .padding(.vertical, 6)
+                            .padding(.horizontal, 8)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if let progress = controller.pullProgress {
+                if isUnpackingImage {
+                    let fraction = min(1, max(0, progress.fraction))
+                    ProgressView(value: fraction)
+                        .progressViewStyle(.linear)
+                        .tint(SteadColors.blue)
+                    HStack(spacing: 6) {
+                        if progress.layersKnown > 0 {
+                            Text(loc("слоёв разложено: %lld из %lld", progress.layersDone, progress.layersKnown))
+                        }
+                        Spacer(minLength: 0)
+                        Text("\(Int((fraction * 100).rounded()))%")
+                    }
+                    .font(SteadFont.small)
+                    .foregroundStyle(SteadColors.label2)
+                } else if progress.totalBytes > 0 {
+                    let fraction = min(1, max(0, progress.fraction))
+                    ProgressView(value: fraction)
+                        .progressViewStyle(.linear)
+                        .tint(SteadColors.blue)
+                    HStack(spacing: 6) {
+                        Text("\(SteadFormat.bytes(progress.downloadedBytes)) из \(SteadFormat.bytes(progress.totalBytes))")
+                        Spacer(minLength: 0)
+                        Text("\(Int((fraction * 100).rounded()))%")
+                    }
+                    .font(SteadFont.small)
+                    .foregroundStyle(SteadColors.label2)
+                }
+                if !progress.statusText.isEmpty {
+                    Text(progress.statusText)
+                        .font(SteadFont.small)
+                        .foregroundStyle(SteadColors.label2)
+                        .lineLimit(2)
+                }
+            }
+        }
+        .padding(.horizontal, SteadMetrics.screenPadding)
     }
 
     private var formAddressText: String {
@@ -541,66 +627,75 @@ struct ContainerFormScreen: View {
         }
     }
 
+    @ViewBuilder
     private var advancedFields: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if advItems.contains(where: { $0.option != .volumes }) {
-                VStack(spacing: 8) {
-                    ForEach(advItems) { item in
-                        if item.option != .volumes {
-                            SwipeDeleteRow {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    advItems.removeAll { $0.id == item.id }
-                                }
-                            } content: {
-                                advRow(advBinding(for: item))
-                            }
-                            .steadCard()
-                        }
-                    }
+        let items = advItems.filter { $0.option != .volumes }
+        Section {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                cardRow(divider: index > 0) {
+                    advRow(advBinding(for: item))
                 }
-                .padding(.top, 10)
-            }
-
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Text("Параметр")
-                        .font(.system(size: 14.5, weight: .medium))
-                        .foregroundStyle(SteadColors.label)
-                    Spacer(minLength: 8)
-                    Button {
-                        showParameterPicker = true
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button(role: .destructive) {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            advItems.removeAll { $0.id == item.id }
+                        }
+                        Haptics.tap()
                     } label: {
-                        HStack(spacing: 6) {
-                            Text(availableOptions.isEmpty ? loc("Все добавлены") : loc("Добавить параметр"))
-                                .font(.system(size: 14.5, weight: .medium))
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        .foregroundStyle(availableOptions.isEmpty ? SteadColors.label3 : SteadColors.blue)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(SteadColors.bg3, in: Capsule())
+                        Text(loc("Удалить"))
                     }
-                    .buttonStyle(.plain)
-                    .disabled(availableOptions.isEmpty)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
             }
-            .steadCard()
-            .padding(.top, 10)
-
-            Button {
-                runPasteText = ""
-                runPasteError = nil
-                showRunPaste = true
-            } label: {
-                Text("Вставить из команды запуска")
-                    .frame(maxWidth: .infinity)
+            cardRow(divider: !items.isEmpty) {
+                addParameterRow
             }
-            .buttonStyle(SecondaryButtonStyle())
-            .padding(.top, 10)
         }
+
+        Section {
+            pasteRunButton
+                .listRowInsets(EdgeInsets(top: 0, leading: SteadMetrics.screenPadding, bottom: 0, trailing: SteadMetrics.screenPadding))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+    }
+
+    private var addParameterRow: some View {
+        HStack(spacing: 8) {
+            Text("Параметр")
+                .font(.system(size: 14.5, weight: .medium))
+                .foregroundStyle(SteadColors.label)
+            Spacer(minLength: 8)
+            Button {
+                showParameterPicker = true
+            } label: {
+                HStack(spacing: 6) {
+                    Text(availableOptions.isEmpty ? loc("Все добавлены") : loc("Добавить параметр"))
+                        .font(.system(size: 14.5, weight: .medium))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(availableOptions.isEmpty ? SteadColors.label3 : SteadColors.blue)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(SteadColors.bg3, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(availableOptions.isEmpty)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+
+    private var pasteRunButton: some View {
+        Button {
+            runPasteText = ""
+            runPasteError = nil
+            showRunPaste = true
+        } label: {
+            Text("Вставить из команды запуска")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(SecondaryButtonStyle())
     }
 
     /// Строка дополнительного порта: та же пара полей «порт → цель», что и у
@@ -623,7 +718,6 @@ struct ContainerFormScreen: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(SteadColors.card)
     }
 
     private func extraPortBinding(for entry: ExtraPortEntry) -> Binding<ExtraPortEntry> {
