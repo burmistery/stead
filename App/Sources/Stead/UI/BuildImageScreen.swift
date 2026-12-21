@@ -98,6 +98,7 @@ struct BuildImageScreen: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Новый образ")
         .navigationBarTitleDisplayMode(.inline)
+        .steadSolidNavBar()
         .onDisappear {
             if !controller.imageBuildActive {
                 controller.clearOperationError()

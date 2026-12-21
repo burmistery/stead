@@ -66,5 +66,6 @@ struct AboutScreen: View {
         .background(SteadColors.bg)
         .navigationTitle("О программе")
         .navigationBarTitleDisplayMode(.inline)
+        .steadSolidNavBar()
     }
 }

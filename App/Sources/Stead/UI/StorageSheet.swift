@@ -116,6 +116,7 @@ struct StorageSheet: View {
             .background(SteadColors.bg)
             .navigationTitle("Хранилище")
             .navigationBarTitleDisplayMode(.inline)
+            .steadSolidNavBar()
             .toolbar {
                 if selecting {
                     ToolbarItem(placement: .navigationBarLeading) {

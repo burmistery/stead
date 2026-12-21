@@ -53,6 +53,7 @@ struct QRScannerSheet: View {
             .background(SteadColors.bg.ignoresSafeArea())
             .navigationTitle("Сканировать QR")
             .navigationBarTitleDisplayMode(.inline)
+            .steadSolidNavBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button {

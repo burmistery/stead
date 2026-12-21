@@ -128,6 +128,7 @@ struct ContainerFormScreen: View {
         .steadScreenBackground()
         .navigationTitle(isEdit ? loc("Изменить приложение") : loc("Новое приложение"))
         .navigationBarTitleDisplayMode(.inline)
+        .steadSolidNavBar()
         // Действия формы всегда доступны поверх прокрутки: панель закреплена
         // внизу, а плавающий таб-бар на форме скрыт (как на экране терминала).
         .toolbar(.hidden, for: .tabBar)
@@ -759,6 +760,7 @@ struct ContainerFormScreen: View {
             .padding(.top, 12)
             .navigationTitle("Вставить из команды запуска")
             .navigationBarTitleDisplayMode(.inline)
+            .steadSolidNavBar()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Закрыть") { showRunPaste = false }
@@ -1840,6 +1842,7 @@ struct HelpBadge: View {
                 .background(SteadColors.bg)
                 .navigationTitle(loc(title))
                 .navigationBarTitleDisplayMode(.inline)
+                .steadSolidNavBar()
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Готово") { shown = false }

@@ -771,6 +771,7 @@ struct AppsScreen: View {
                 pendingDeleteGroup = nil
                 pendingDeleteSelection = false
             }
+            .tracksTabNesting("apps", isEmpty: path.isEmpty)
         }
     }
 

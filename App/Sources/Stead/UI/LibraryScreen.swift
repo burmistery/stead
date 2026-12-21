@@ -564,6 +564,7 @@ struct LibraryScreen: View {
                 exitImageSelection()
                 scrollToTopToken += 1
             }
+            .tracksTabNesting("library", isEmpty: path.isEmpty)
             .onChange(of: showInstalled) { _, installedOnly in
                 if !installedOnly { exitImageSelection() }
             }
@@ -1350,6 +1351,7 @@ struct ImageDetailScreen: View {
         .steadScreenBackground()
         .navigationTitle("Образ")
         .navigationBarTitleDisplayMode(.inline)
+        .steadSolidNavBar()
         .task {
             guard controller.imageInspectDetails[reference] == nil, controller.canOperate else { return }
             await controller.inspectImage(reference)
@@ -1398,6 +1400,7 @@ struct CatalogImageSheet: View {
             .background(SteadColors.bg.ignoresSafeArea())
             .navigationTitle("Образ")
             .navigationBarTitleDisplayMode(.inline)
+            .steadSolidNavBar()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Закрыть") { dismiss() }

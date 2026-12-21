@@ -843,6 +843,7 @@ struct ContainerLogsSheet: View {
             }
             .navigationTitle(controller.containerLogsTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .steadSolidNavBar()
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     if !orderedSessions.isEmpty {

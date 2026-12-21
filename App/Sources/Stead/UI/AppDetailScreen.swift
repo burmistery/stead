@@ -106,6 +106,7 @@ struct AppDetailScreen: View {
         }
         .navigationTitle(item.displayName)
         .navigationBarTitleDisplayMode(.inline)
+        .steadSolidNavBar()
         .sheet(item: $browser) { target in
             SafariSheet(url: target.url).ignoresSafeArea()
         }

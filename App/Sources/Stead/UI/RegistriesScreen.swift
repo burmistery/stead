@@ -76,6 +76,7 @@ struct RegistriesScreen: View {
         .padding(.bottom, 16)
         .navigationTitle("Реестры и входы")
         .navigationBarTitleDisplayMode(.inline)
+        .steadSolidNavBar()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 EditButton()
@@ -378,6 +379,7 @@ struct RegistryFormScreen: View {
         .steadScreenBackground()
         .navigationTitle(isDockerHubTarget ? "Docker Hub" : (existing == nil ? "Новый реестр" : "Реестр"))
         .navigationBarTitleDisplayMode(.inline)
+        .steadSolidNavBar()
         .onAppear(perform: loadInitial)
         .confirmationDialog("Удалить реестр?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {

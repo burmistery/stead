@@ -444,6 +444,7 @@ struct VolumeFilesScreen: View {
         }
         .navigationTitle(currentFolderTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .steadSolidNavBar()
         .navigationBarBackButtonHidden(true)
         .background(
             InteractivePopEnabler()

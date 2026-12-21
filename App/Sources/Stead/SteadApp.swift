@@ -1,9 +1,33 @@
 import SwiftUI
 import UIKit
+import UIKit
 
 @main
 struct SteadApp: App {
     @StateObject private var controller = EngineController()
+
+    init() {
+        // Единая непрозрачная шапка у всех экранов (включая ранее прозрачные):
+        // на iOS 26 системный бар по умолчанию просвечивает и кнопки
+        // наезжают на тело страницы.
+        let background = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 11 / 255, green: 11 / 255, blue: 15 / 255, alpha: 1)
+                : UIColor(red: 228 / 255, green: 233 / 255, blue: 246 / 255, alpha: 1)
+        }
+        let title = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? .white : .black
+        }
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = background
+        appearance.shadowColor = .clear
+        appearance.titleTextAttributes = [.foregroundColor: title]
+        UINavigationBar.appearance().standardAppearance = appearance
+        UINavigationBar.appearance().compactAppearance = appearance
+        UINavigationBar.appearance().scrollEdgeAppearance = appearance
+        UINavigationBar.appearance().compactScrollEdgeAppearance = appearance
+    }
     @State private var launched = false
     @State private var autoLaunchPending = false
     @State private var sawSavingGolden = false

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import SteadCore
 
 // Корневой экран приложения Stead: экран запуска ядра, экран ошибки и
@@ -89,6 +90,7 @@ struct MainTabs: View {
     @State private var resetTokens: [SteadTab: Int] = [:]
     @State private var tabBarHidden = false
     @State private var resetTask: Task<Void, Never>?
+    @ObservedObject private var pagerLock = PageSwipeDragLock.shared
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -107,6 +109,11 @@ struct MainTabs: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea(.container, edges: .bottom)
             .onPreferenceChange(TabBarHiddenKey.self) { tabBarHidden = $0 }
+            .background(
+                PagerScrollLockView(locked: pagerLock.pagingLocked)
+                    .frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+            )
 
             if !tabBarHidden {
                 SteadTabBar(tab: $tab, onSelect: select)
@@ -293,6 +300,99 @@ final class PageSwipeDragLock: ObservableObject {
     /// ID плитки, которую сейчас тащат: её место в сетке приглушается,
     /// чтобы было видно, что плитка «поднята».
     @Published var draggingItemID: String?
+    /// Вкладки, у которых открыт вложенный экран (path не пуст).
+    @Published private var nestedOwners: Set<String> = []
+
+    /// Пока открыт вложенный экран, свайп страниц вкладок выключен:
+    /// иначе он перехватывает системный свайп «назад» от левого края.
+    var pagingLocked: Bool { !nestedOwners.isEmpty }
+
+    func setNested(_ owner: String, _ nested: Bool) {
+        var next = nestedOwners
+        if nested { next.insert(owner) } else { next.remove(owner) }
+        if next != nestedOwners { nestedOwners = next }
+    }
+}
+
+extension View {
+    /// Сообщить общему замку, что во вкладке открыт вложенный экран.
+    func tracksTabNesting(_ owner: String, isEmpty: Bool) -> some View {
+        onAppear { PageSwipeDragLock.shared.setNested(owner, !isEmpty) }
+            .onChange(of: isEmpty) { _, empty in
+                PageSwipeDragLock.shared.setNested(owner, !empty)
+            }
+            .onDisappear { PageSwipeDragLock.shared.setNested(owner, false) }
+    }
+}
+
+/// Выключает пользовательскую прокрутку нативной страничной панели вкладок
+/// (`TabView(.page)`), когда открыт вложенный экран — системный свайп-назад
+/// от левого края снова работает.
+struct PagerScrollLockView: UIViewRepresentable {
+    let locked: Bool
+
+    func makeUIView(context: Context) -> PagerScrollLockUIView {
+        let view = PagerScrollLockUIView()
+        view.locked = locked
+        return view
+    }
+
+    func updateUIView(_ uiView: PagerScrollLockUIView, context: Context) {
+        uiView.locked = locked
+        uiView.applyLock()
+        DispatchQueue.main.async { uiView.applyLock() }
+    }
+}
+
+final class PagerScrollLockUIView: UIView {
+    var locked = false
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        applyLock()
+        DispatchQueue.main.async { [weak self] in self?.applyLock() }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        applyLock()
+    }
+
+    func applyLock() {
+        guard let root = window?.rootViewController else { return }
+        for controller in pagerControllers(from: root) {
+            for scroll in scrollViews(in: controller.view) {
+                let enabled = !locked
+                if scroll.isScrollEnabled != enabled { scroll.isScrollEnabled = enabled }
+                if scroll.panGestureRecognizer.isEnabled != enabled {
+                    scroll.panGestureRecognizer.isEnabled = enabled
+                }
+            }
+        }
+    }
+
+    private func pagerControllers(from root: UIViewController) -> [UIViewController] {
+        var result: [UIViewController] = []
+        func walk(_ controller: UIViewController) {
+            let name = String(describing: type(of: controller))
+            if controller is UIPageViewController || name.contains("PageView") || name.contains("Paging") {
+                result.append(controller)
+            }
+            controller.children.forEach(walk)
+        }
+        walk(root)
+        return result
+    }
+
+    private func scrollViews(in view: UIView) -> [UIScrollView] {
+        var result: [UIScrollView] = []
+        func walk(_ current: UIView) {
+            if let scroll = current as? UIScrollView { result.append(scroll) }
+            current.subviews.forEach(walk)
+        }
+        walk(view)
+        return result
+    }
 }
 
 struct StorageTabScreen: View {
@@ -317,5 +417,6 @@ struct StorageTabScreen: View {
         .onChange(of: resetToken) { _, _ in
             withTransaction(Transaction(animation: nil)) { path.removeAll() }
         }
+        .tracksTabNesting("storage", isEmpty: path.isEmpty)
     }
 }

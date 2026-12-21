@@ -100,6 +100,7 @@ struct QRShareSheet: View {
             .scrollIndicators(.hidden)
             .navigationTitle(title.isEmpty ? "QR-код" : title)
             .navigationBarTitleDisplayMode(.inline)
+            .steadSolidNavBar()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Готово") { dismiss() }

@@ -44,6 +44,7 @@ struct TerminalScreen: View {
         .background(SteadColors.bg)
         .navigationTitle(loc(title))
         .navigationBarTitleDisplayMode(.inline)
+        .steadSolidNavBar()
         .toolbar(.hidden, for: .tabBar)
         .preference(key: TabBarHiddenKey.self, value: true)
         .toolbar {

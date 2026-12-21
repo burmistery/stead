@@ -402,6 +402,13 @@ extension View {
         background(SteadColors.bg.ignoresSafeArea())
     }
 
+    /// Непрозрачная системная шапка с кнопками: единый вид у всех вложенных
+    /// экранов, тело страницы не уезжает под кнопки и заголовок.
+    func steadSolidNavBar() -> some View {
+        toolbarBackground(SteadColors.bg, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+    }
+
     /// Убрать системную полупрозрачную «полоску» (scroll edge effect) у
     /// верхнего края прокручиваемого экрана: на iOS 26 она появляется под
     /// строкой состояния при потягивании вниз и выглядит как лишняя плашка.

@@ -78,6 +78,7 @@ struct SettingsScreen: View {
                 withTransaction(Transaction(animation: nil)) { path.removeAll() }
                 showStorage = false
             }
+            .tracksTabNesting("settings", isEmpty: path.isEmpty)
             .task {
                 storage = await StorageInfo.load()
             }
