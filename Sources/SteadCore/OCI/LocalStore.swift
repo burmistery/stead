@@ -697,6 +697,10 @@ public struct LocalStore: Sendable {
                 throw LocalStoreError.io(error.localizedDescription)
             }
             layout.cleanTemporaryFiles()
+            // Блобы без записи в индексе — следы оборванного скачивания или
+            // убитого приложения; сами они удалиться не могли, потому что в
+            // списке образов их нет. Чистим при старте, не трогая целые образы.
+            layout.removeUnreferencedBlobs()
         }
     }
 

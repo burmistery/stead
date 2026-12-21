@@ -80,6 +80,22 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertThrowsError(try ContainerEnvironment.parse("=value\n"))
     }
 
+    /// Оборванное скачивание оставляет блобы без записи в индексе; при старте
+    /// они убираются, а целые образы остаются на месте.
+    func testPrepareCleansOrphanBlobsButKeepsImages() throws {
+        let store = LocalStore(root: root)
+        try store.prepare()
+        _ = try seedImage(in: store)
+        let orphan = try store.layout.storeBlob(Data(repeating: 0x7E, count: 64))
+        XCTAssertTrue(store.layout.hasBlob(orphan))
+
+        try store.prepare()
+
+        XCTAssertFalse(store.layout.hasBlob(orphan))
+        XCTAssertEqual(try store.images().count, 1)
+        XCTAssertTrue(store.layout.hasBlob(try XCTUnwrap(store.images().first?.digest)))
+    }
+
     func testContainersPersistAndBlockImageRemoval() throws {
         let store = LocalStore(root: root)
         try store.prepare()
