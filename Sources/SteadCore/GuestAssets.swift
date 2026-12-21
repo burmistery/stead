@@ -104,7 +104,7 @@ public struct GuestAssets: Sendable {
     public func prepare(templates: GuestTemplates) throws {
         let manager = FileManager.default
         try paths.ensureDirectories()
-        log("гость: проверяю ресурсы")
+        log("проверяю файлы")
 
         for (source, destination, name) in [
             (templates.kernel, paths.kernel, "ядро"),
@@ -117,7 +117,11 @@ public struct GuestAssets: Sendable {
                     try manager.removeItem(at: destination)
                 }
                 try manager.copyItem(at: source, to: destination)
-                log("гость: \(name) скопирован (\(want / 1024) КБ)")
+                if name == "initramfs" {
+                    log("initramfs готов (\(want / 1024) КБ)")
+                } else {
+                    log("файл ВМ скопирован (\(want / 1024) КБ)")
+                }
             }
         }
 
@@ -128,9 +132,9 @@ public struct GuestAssets: Sendable {
         if guestMissing || installedIdentity != bundledIdentity {
             let updating = !guestMissing
             if updating {
-                log("гость: корневой диск от другой сборки — распаковываю из шаблона")
+                log("обновляю корневой диск")
             } else {
-                log("гость: распаковываю сжатый корневой диск из сборки (guest.img.zlib → guest.img) — разово при первом запуске, это долго")
+                log("распаковываю корневой диск (один раз)")
             }
             let started = Date()
             let temporary = paths.guestDir.appendingPathComponent("guest.img.tmp")
@@ -142,7 +146,7 @@ public struct GuestAssets: Sendable {
             try manager.moveItem(at: temporary, to: paths.guestDisk)
             try Data((bundledIdentity + "\n").utf8).write(to: paths.guestStamp, options: .atomic)
             let seconds = String(format: "%.1f", Date().timeIntervalSince(started))
-            log("гость: корневой диск готов, \(size / (1 << 20)) МБ за \(seconds) с")
+            log("корневой диск готов: \(size / (1 << 20)) МБ за \(seconds) с")
         }
 
         // Если приложение прервалось между подменой диска снапшотом и удалением
@@ -156,14 +160,14 @@ public struct GuestAssets: Sendable {
             if have < (1 << 20), manager.fileExists(atPath: old.path) {
                 try? manager.removeItem(at: disk)
                 try manager.moveItem(at: old, to: disk)
-                log("гость: \(name) восстановлен из прошлой копии после прерванного снапшота")
+                log("\(name) восстановлен после сбоя")
             } else if have >= (1 << 20) {
                 try? manager.removeItem(at: old)
             }
         }
 
         if GuestAssets.fileSize(paths.dataDisk) < (1 << 20) {
-            log("гость: разворачиваю диск данных из шаблона")
+            log("готовлю диск данных")
             let started = Date()
             try SparseImage.unpack(
                 stream: templates.dataDiskZlib,
@@ -171,11 +175,11 @@ public struct GuestAssets: Sendable {
                 image: paths.dataDisk
             )
             let seconds = String(format: "%.1f", Date().timeIntervalSince(started))
-            log("гость: диск данных готов, \(GuestAssets.fileSize(paths.dataDisk) / (1 << 20)) МБ за \(seconds) с")
+            log("диск данных готов: \(GuestAssets.fileSize(paths.dataDisk) / (1 << 20)) МБ за \(seconds) с")
         }
 
         if GuestAssets.fileSize(paths.imagesDisk) < (1 << 20) {
-            log("гость: разворачиваю диск образов из шаблона")
+            log("готовлю диск образов")
             let started = Date()
             try SparseImage.unpack(
                 stream: templates.imagesDiskZlib,
@@ -183,7 +187,7 @@ public struct GuestAssets: Sendable {
                 image: paths.imagesDisk
             )
             let seconds = String(format: "%.1f", Date().timeIntervalSince(started))
-            log("гость: диск образов готов, \(GuestAssets.fileSize(paths.imagesDisk) / (1 << 20)) МБ за \(seconds) с")
+            log("диск образов готов: \(GuestAssets.fileSize(paths.imagesDisk) / (1 << 20)) МБ за \(seconds) с")
         } else if let mapData = try? Data(contentsOf: templates.imagesDiskMap),
                   let map = try? JSONDecoder().decode(SparseMap.self, from: mapData),
                   map.size > 0 {
@@ -195,7 +199,7 @@ public struct GuestAssets: Sendable {
                 let handle = try FileHandle(forUpdating: paths.imagesDisk)
                 try handle.truncate(atOffset: UInt64(map.size))
                 try handle.close()
-                log("гость: диск образов увеличен с \(have / (1 << 20)) до \(map.size / (1 << 20)) МБ")
+                log("диск образов увеличен с \(have / (1 << 20)) до \(map.size / (1 << 20)) МБ")
             }
         }
 

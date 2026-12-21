@@ -470,7 +470,7 @@ final class GuestAssetsTests: XCTestCase {
         try TestSupport.write(markerB, to: paths.guestDisk)
         try assets.prepare(templates: templates)
         XCTAssertEqual(try Data(contentsOf: paths.guestDisk), Data(guestBytes))
-        XCTAssertTrue(warnings.lines.contains { $0.contains("корневой диск от другой сборки") })
+        XCTAssertTrue(warnings.lines.contains { $0.contains("обновляю корневой диск") })
 
         // Повторный prepare не трогает уже созданные диски данных и образов:
         // после сброса золотого снапшота контейнеры, тома и образы остаются.
