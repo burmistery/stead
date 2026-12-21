@@ -4833,9 +4833,7 @@ final class EngineController: ObservableObject {
     }
 
     private nonisolated static func isCancellationError(_ error: Error) -> Bool {
-        if error is CancellationError { return true }
-        let ns = error as NSError
-        return ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
+        RequestCancellation.isCancellation(error)
     }
 
     private nonisolated static func availableDiskBytes() -> Int64? {
@@ -10082,6 +10080,7 @@ extension EngineController {
             }
             return nil
         } catch {
+            if Self.isCancellationError(error) { return nil }
             let message = String(describing: error)
             terminalError = message
             terminalActive = false
@@ -10136,6 +10135,7 @@ extension EngineController {
             try await session.send(data)
             return nil
         } catch {
+            if Self.isCancellationError(error) { return nil }
             let message = String(describing: error)
             terminalError = message
             return message
@@ -10166,6 +10166,7 @@ extension EngineController {
             do {
                 try await session.send(data)
             } catch {
+                if Self.isCancellationError(error) { return }
                 terminalError = String(describing: error)
                 terminalInputBuffer.removeAll()
                 return
@@ -10240,10 +10241,15 @@ extension EngineController {
     @discardableResult
     func resizeTerminal(rows: Int, cols: Int) async -> String? {
         guard let session = terminalSession else { return "Терминал не запущен" }
+        if Task.isCancelled { return nil }
         do {
             try await session.resize(rows: rows, cols: cols)
             return nil
         } catch {
+            // UI отменяет устаревший resizeTask при смене размера сетки:
+            // URLSession отдаёт NSURLErrorDomain -999. Это не ошибка
+            // терминала — новый resize уже отправлен, баннер не показываем.
+            if Self.isCancellationError(error) { return nil }
             let message = String(describing: error)
             terminalError = message
             return message
