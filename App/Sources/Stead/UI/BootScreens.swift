@@ -749,13 +749,15 @@ struct ContainerLogsSheet: View {
     private func color(for line: String) -> Color {
         let low = line.lowercased()
         if low.contains("error") || low.contains("fatal") || low.contains("panic") || low.contains("exception") {
-            return Color(hex: 0xFF6B7A)
+            return Color.dynamic(dark: Color(hex: 0xFF6B7A), light: Color(hex: 0xD70015))
         }
-        if low.contains("warn") { return Color(hex: 0xFFB454) }
+        if low.contains("warn") {
+            return Color.dynamic(dark: Color(hex: 0xFFB454), light: Color(hex: 0xB25000))
+        }
         if low.contains("listening") || low.contains("started") || low.contains("ready") {
-            return Color(hex: 0x6EE7A8)
+            return Color.dynamic(dark: Color(hex: 0x6EE7A8), light: Color(hex: 0x248A3D))
         }
-        return Color(hex: 0xD6DAE3)
+        return Color.dynamic(dark: Color(hex: 0xD6DAE3), light: Color(hex: 0x1C1C1E))
     }
 
     var body: some View {
@@ -806,8 +808,10 @@ struct ContainerLogsSheet: View {
                                 .padding(16)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .background(Color(hex: 0x08090B))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(SteadColors.bg.ignoresSafeArea())
                 .onScrollGeometryChange(for: Bool.self) { geometry in
                     let remaining = geometry.contentSize.height - geometry.visibleRect.maxY
                     return geometry.contentSize.height <= geometry.visibleRect.height + 60 || remaining <= 80
@@ -888,5 +892,6 @@ struct ContainerLogsSheet: View {
         .sheet(item: $sharePayload) { payload in
             LogShareSheet(payload: payload).ignoresSafeArea()
         }
+        .presentationBackground(SteadColors.bg)
     }
 }

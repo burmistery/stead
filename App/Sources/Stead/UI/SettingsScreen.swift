@@ -182,43 +182,44 @@ struct SettingsScreen: View {
         }
     }
 
+    /// Строка «Оформление» (макет: `s-settings`) — вся строка открывает меню
+    /// выбора темы, как остальные карточки-строки «Профиля»: тап в любом месте
+    /// строки, а не только по узкой подписи значения; высота и отступы те же,
+    /// что у соседних строк (`TiledRow`: 14/10, minHeight 58, отступ 10).
     private var appearanceCard: some View {
-        VStack(spacing: 0) {
+        Menu {
+            ForEach(SteadAppearance.allCases, id: \.self) { item in
+                Button {
+                    appearanceRaw = item.rawValue
+                } label: {
+                    if appearanceRaw == item.rawValue {
+                        Label(item.title, systemImage: Glyph.check.systemName)
+                    } else {
+                        Text(item.title)
+                    }
+                }
+            }
+        } label: {
             HStack(spacing: 12) {
                 Text("Оформление")
                     .font(SteadFont.body)
                     .foregroundStyle(SteadColors.label)
                 Spacer(minLength: 8)
-                Menu {
-                    ForEach(SteadAppearance.allCases, id: \.self) { item in
-                        Button {
-                            appearanceRaw = item.rawValue
-                        } label: {
-                            if appearanceRaw == item.rawValue {
-                                Label(item.title, systemImage: Glyph.check.systemName)
-                            } else {
-                                Text(item.title)
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(appearanceTitle)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(SteadColors.blue)
-                        Image(systemName: Glyph.chev.systemName)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(SteadColors.label3)
-                    }
-                }
-                .buttonStyle(.plain)
+                Text(appearanceTitle)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(SteadColors.label2)
+                Image(systemName: Glyph.chev.systemName)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(SteadColors.label3)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(minHeight: 46)
+            .padding(.vertical, 10)
+            .frame(minHeight: 58)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .steadCard()
-        .padding(.top, 16)
+        .padding(.top, 10)
     }
 
     private var appearanceTitle: String {

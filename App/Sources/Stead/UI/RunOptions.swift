@@ -109,6 +109,50 @@ enum RunOption: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Аргумент `docker run` для параметра — серым текстом в выпадающем списке
+    /// «Добавить параметр», чтобы опытные пользователи узнавали флаг Docker
+    /// (без ведущих `--`; у «Доступа к Docker API» своего флага нет — это
+    /// метка Stead, поэтому показано `label stead.dockerApi=full`).
+    var dockerArg: String {
+        switch self {
+        case .restart: return "restart"
+        case .memory: return "memory"
+        case .memorySwap: return "memory-swap"
+        case .cpus: return "cpus"
+        case .cpuShares: return "cpu-shares"
+        case .user: return "user"
+        case .privileged: return "privileged"
+        case .dockerApi: return "label \(ContainerApiAccess.label)=\(ContainerApiAccess.fullValue)"
+        case .readonlyRootfs: return "read-only"
+        case .labels: return "label"
+        case .shm: return "shm-size"
+        case .logDriver: return "log-driver"
+        case .logRotation: return "log-opt"
+        case .volumes: return "volume"
+        case .entrypoint: return "entrypoint"
+        case .hostname: return "hostname"
+        case .workingDir: return "workdir"
+        case .extraHosts: return "add-host"
+        case .dns: return "dns"
+        case .dnsSearch: return "dns-search"
+        case .dnsOptions: return "dns-opt"
+        case .capAdd: return "cap-add"
+        case .capDrop: return "cap-drop"
+        case .devices: return "device"
+        case .pidsLimit: return "pids-limit"
+        case .ulimits: return "ulimit"
+        case .stopSignal: return "stop-signal"
+        case .stopTimeout: return "stop-timeout"
+        case .healthcheck: return "health-cmd"
+        case .initProcess: return "init"
+        case .expose: return "expose"
+        }
+    }
+
+    /// Строка для списка «Добавить параметр»: `--restart`, `--shm-size`,
+    /// `--label stead.dockerApi=full`.
+    var dockerFlagText: String { "--" + dockerArg }
+
     var isRepeatable: Bool {
         switch self {
         case .labels, .volumes, .extraHosts, .dns, .dnsSearch, .dnsOptions,

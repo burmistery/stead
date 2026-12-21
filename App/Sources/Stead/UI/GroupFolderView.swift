@@ -7,6 +7,7 @@ import SteadCore
 /// а из окна группы выносят за его пределы.
 struct GroupFolderView: View {
     @EnvironmentObject private var controller: EngineController
+    @Environment(\.colorScheme) private var colorScheme
     let groupName: String
     var onClose: (() -> Void)? = nil
     let onOpenDetail: (String) -> Void
@@ -129,7 +130,11 @@ struct GroupFolderView: View {
                 .fill(.ultraThinMaterial)
                 .overlay(
                     RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .fill(Color(hex: 0x121216).opacity(0.46))
+                        .fill(
+                            colorScheme == .dark
+                                ? Color(hex: 0x121216, alpha: 0.46)
+                                : Color(hex: 0xFFFFFF, alpha: 0.62)
+                        )
                 )
         )
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -137,7 +142,7 @@ struct GroupFolderView: View {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .strokeBorder(groupTint.blockColor.opacity(0.75), lineWidth: 1.5)
         )
-        .shadow(color: .black.opacity(0.5), radius: 28, y: 14)
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.5 : 0.18), radius: 28, y: 14)
         .sheet(item: $browser) { target in
             SafariSheet(url: target.url).ignoresSafeArea()
         }

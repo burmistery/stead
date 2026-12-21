@@ -2294,11 +2294,18 @@ private struct ParameterPickerSheet: View, Equatable {
                     Button {
                         onPick(option)
                     } label: {
-                        Text(loc(option.title))
-                            .font(SteadFont.body)
-                            .foregroundStyle(SteadColors.label)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(loc(option.title))
+                                .font(SteadFont.body)
+                                .foregroundStyle(SteadColors.label)
+                            Text(option.dockerFlagText)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(SteadColors.label3)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
