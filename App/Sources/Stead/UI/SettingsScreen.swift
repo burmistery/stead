@@ -12,6 +12,7 @@ struct SettingsScreen: View {
     @State private var path: [AppRoute] = []
     @State private var storage: StorageInfo?
     @State private var showStorage = false
+    @State private var showSupport = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -24,6 +25,7 @@ struct SettingsScreen: View {
                     registriesCard
                     storageCard
                     appearanceCard
+                    supportCard
                     aboutCard
                 }
                 .padding(.horizontal, SteadMetrics.screenPadding)
@@ -255,6 +257,21 @@ struct SettingsScreen: View {
     }
 
 
+    private var supportCard: some View {
+        Button {
+            guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
+            showSupport = true
+        } label: {
+            TiledRow(glyph: .heart, tint: .pink, title: "Поддержать автора", subtitle: "", chevron: true) { EmptyView() }
+                .steadCard()
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 26)
+        .sheet(isPresented: $showSupport) {
+            SupportAuthorSheet()
+        }
+    }
+
     private var aboutCard: some View {
         Button {
             guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
@@ -264,7 +281,7 @@ struct SettingsScreen: View {
                 .steadCard()
         }
         .buttonStyle(.plain)
-        .padding(.top, 18)
+        .padding(.top, 26)
     }
 
     private var engineDot: StatusDot.State {
