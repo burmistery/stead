@@ -2853,85 +2853,78 @@ final class EngineController: ObservableObject {
         if containerGroups.contains(where: { $0.name == newName }) {
             return "Группа «\(newName)» уже есть"
         }
+        lastGroupLocalMutationAt = Date()
         let dockerReady = status.isReady && handle.current != nil
-        let affected = containers(inGroup: oldName)
-        let oldNetwork = Self.dockerNetworkName(for: oldName)
-        if dockerReady {
-            let client = dockerClient
-            let newNetwork = Self.dockerNetworkName(for: newName)
-            do {
-                _ = try await client.createNetwork(DockerNetworkCreateRequest(name: newNetwork))
-            } catch {
-                let message = (error as? DockerClientError)?.description ?? error.localizedDescription
-                return "Новая сеть «\(newName)» не создана: \(message)"
-            }
-            var carriedMounts: [String: [ContainerMount]] = [:]
-            for container in affected {
-                if let id = container.dockerID {
-                    do {
-                        if let info = try? await client.inspectContainer(id: id) {
-                            let mounts = ContainerVolumeMounts.preservingUnlistedAnonymousVolumes(
-                                existing: container.mounts,
-                                original: container.mounts,
-                                inspected: info.mounts ?? []
-                            )
-                            if mounts != container.mounts { carriedMounts[container.id] = mounts }
-                        }
-                        try await client.removeContainer(id: id, force: true, volumes: false)
-                    } catch let error as DockerClientError {
-                        if case .unexpectedStatus(let code, _) = error, code == 404 {
-                            // уже нет — не мешает
-                        } else {
-                            _ = try? await client.removeNetwork(idOrName: newNetwork)
-                            return "Не удалось перенести приложение \(container.displayName): \(error)"
-                        }
-                    } catch {
-                        _ = try? await client.removeNetwork(idOrName: newNetwork)
-                        return "Не удалось перенести приложение \(container.displayName): \(error)"
-                    }
-                }
-            }
-            var list = (try? localStore.containers()) ?? localContainers
-            for index in list.indices where list[index].groupID == oldName {
-                list[index].groupID = newName
+        let networkFree = dockerReady && !busy && !operationBusy && !dockerSyncing
+            && imageDownloadTask == nil && downloadingImageReferences.isEmpty
+        let oldNetwork = Self.existingGroupNetworkName(for: oldName)
+        var list = (try? localStore.containers()) ?? localContainers
+        var oldDockerIDs: [String] = []
+        for index in list.indices where list[index].groupID == oldName {
+            list[index].groupID = newName
+            list[index].error = nil
+            if let id = list[index].dockerID {
+                oldDockerIDs.append(id)
                 list[index].dockerID = nil
                 list[index].state = .pending
-                list[index].error = nil
-                if let mounts = carriedMounts[list[index].id] {
-                    list[index].mounts = mounts
-                }
-            }
-            do {
-                try localStore.saveContainers(list)
-            } catch {
-                return String(describing: error)
-            }
-            try? await client.removeNetwork(idOrName: oldNetwork)
-        } else {
-            var list = (try? localStore.containers()) ?? localContainers
-            for index in list.indices where list[index].groupID == oldName {
-                list[index].groupID = newName
-            }
-            do {
-                try localStore.saveContainers(list)
-            } catch {
-                return String(describing: error)
             }
         }
         var groups = containerGroups.filter { $0.name != oldName }
         groups.append(LocalGroup(name: newName, createdAt: existing.createdAt, lanAccess: existing.lanAccess))
         groups.sort { $0.name < $1.name }
         do {
+            try localStore.saveContainers(list)
             try localStore.saveGroups(groups)
         } catch {
             return String(describing: error)
         }
         containerGroups = groups
+        groupsKnown = true
+        groupsError = nil
         Self.removeGroupNetworkMapping(oldName)
+        for id in oldDockerIDs {
+            enqueuePendingDelete(containerID: id, removeVolumes: false)
+        }
         loadLocalState()
-        log.debug("сети", "группа \(oldName) переименована в \(newName)")
-        if dockerReady, !affected.isEmpty {
-            syncWithDocker(reason: "перенос контейнеров после переименования группы")
+        log.debug("сети", "группа \(oldName) переименована в \(newName) на устройстве")
+        let hasContainers = list.contains { $0.groupID == newName }
+        if networkFree {
+            if !oldDockerIDs.isEmpty {
+                let client = dockerClient
+                let log = self.log
+                let targetName = newName
+                Task.detached(priority: .utility) { [weak self] in
+                    for id in oldDockerIDs {
+                        do {
+                            try await client.removeContainer(id: id, force: true, volumes: false)
+                        } catch let error as DockerClientError {
+                            if case .unexpectedStatus(let code, _) = error, code == 404 {
+                                // уже нет
+                            } else {
+                                log.debug("сети", "старый контейнер \(id) при переименовании группы \(targetName) не удалён: \(error.description)")
+                            }
+                        } catch {
+                            log.debug("сети", "старый контейнер \(id) при переименовании группы \(targetName) не удалён: \(error)")
+                        }
+                    }
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        self.removeGroupNetworkInBackground(oldName, networkName: oldNetwork)
+                        self.syncWithDocker(reason: "перенос контейнеров после переименования группы")
+                    }
+                }
+            } else {
+                // Контейнеров со старыми dockerID нет — сеть старой группы
+                // можно убрать сразу в фоне.
+                removeGroupNetworkInBackground(oldName, networkName: oldNetwork)
+                if hasContainers {
+                    syncWithDocker(reason: "перенос контейнеров после переименования группы")
+                } else {
+                    createGroupNetworkInBackground(newName)
+                }
+            }
+        } else if dockerReady, !hasContainers {
+            createGroupNetworkInBackground(newName)
         }
         return nil
     }
@@ -2949,15 +2942,7 @@ final class EngineController: ObservableObject {
             return "Группа «\(newName)» уже есть"
         }
         let dockerReady = status.isReady && handle.current != nil
-        if dockerReady {
-            do {
-                let networkName = Self.dockerNetworkName(for: newName)
-                _ = try await dockerClient.createNetwork(DockerNetworkCreateRequest(name: networkName))
-            } catch {
-                let message = (error as? DockerClientError)?.description ?? error.localizedDescription
-                return "Сеть «\(newName)» не создана: \(message)"
-            }
-        }
+        lastGroupLocalMutationAt = Date()
         var list = (try? localStore.containers()) ?? localContainers
         var copies: [LocalContainer] = []
         for original in list where original.groupID == sourceName {
@@ -2986,10 +2971,17 @@ final class EngineController: ObservableObject {
             return String(describing: error)
         }
         containerGroups = groups
+        groupsKnown = true
+        groupsError = nil
         loadLocalState()
         log.debug("сети", "группа \(sourceName) клонирована в \(newName): контейнеров \(copies.count)")
-        if dockerReady, !copies.isEmpty {
-            syncWithDocker(reason: "клонирование группы \(sourceName)")
+        if dockerReady {
+            if !copies.isEmpty, !busy, !operationBusy, !dockerSyncing,
+               imageDownloadTask == nil, downloadingImageReferences.isEmpty {
+                syncWithDocker(reason: "клонирование группы \(sourceName)")
+            } else {
+                createGroupNetworkInBackground(newName)
+            }
         }
         return nil
     }
