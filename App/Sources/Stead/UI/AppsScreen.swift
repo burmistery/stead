@@ -107,8 +107,7 @@ struct AppItem: Identifiable, Equatable {
     }
 
     /// Контейнер завершился сам с ненулевым кодом (Docker пишет статус вида
-    /// «Exited (1) 5 seconds ago»). Держим красный индикатор, пока приложение
-    /// не запустят снова; ручные остановки из UI отсекает `RecentErrorStopStore`.
+    /// «Exited (1) 5 seconds ago»).
     var exitedWithError: Bool {
         guard let code = exitCode, code != 0 else { return false }
         // 143/137 — обычный код выхода при ручной остановке через `docker stop`
@@ -116,6 +115,29 @@ struct AppItem: Identifiable, Equatable {
         // должен выглядеть упавшим, пока пользователь не запустит его снова.
         if code == 143 || code == 137 { return false }
         return true
+    }
+
+    /// Красный индикатор «вылетело»: показываем, пока ошибка не замечена
+    /// пользователем (он не запустил приложение заново и не открыл его
+    /// настройки). Запись из `ExitNoticeStore` переживает выключение ядра и
+    /// исчезновение строки `Exited (N)` из кэша Docker.
+    @MainActor
+    var hasUnseenExitError: Bool {
+        if RecentErrorStopStore.shared.suppressRecentError(id) { return false }
+        if let notice = ExitNoticeStore.shared.notice(for: id) {
+            return !notice.acknowledged
+        }
+        return exitedWithError
+    }
+
+    /// Код выхода для баннера «Приложение вылетело» в деталях: из текущего
+    /// статуса Docker или из сохранённого уведомления, если кэш потерял строку.
+    @MainActor
+    var exitErrorCodeForBanner: Int? {
+        if let notice = ExitNoticeStore.shared.notice(for: id) {
+            return notice.code
+        }
+        return exitedWithError ? exitCode : nil
     }
 
     var hostPorts: [Int] {
@@ -247,6 +269,9 @@ final class RecentErrorStopStore {
 
     func markManualStart(_ ids: [String]) {
         for id in ids { manualStopAt.removeValue(forKey: id) }
+        // Запуск приложения — пользователь заметил ошибку; новый выход с
+        // ненулевым кодом снова поднимет красный индикатор.
+        ExitNoticeStore.shared.resolve(ids)
     }
 
     func suppressRecentError(_ id: String, now: Date = Date()) -> Bool {
@@ -271,10 +296,10 @@ func appLaunchPhase(
     if item.hasError { return .failed }
     guard item.isRunning else {
         // Ядро после самостоятельного выхода последнего контейнера может
-        // уже выключиться — ошибка выхода всё равно остаётся красной, пока
-        // приложение не запустят заново (ручная остановка подавлена).
-        if item.exitedWithError,
-           !RecentErrorStopStore.shared.suppressRecentError(item.id) {
+        // уже выключиться, а кэш Docker потерять код выхода — ошибка остаётся
+        // красной по сохранённой записи, пока пользователь её не заметит
+        // (запустит приложение или откроет его настройки).
+        if item.hasUnseenExitError {
             return .failed
         }
         return .off
@@ -717,6 +742,19 @@ struct AppsScreen: View {
             } message: {
                 Text(selectionDeleteMessage)
             }
+            .onAppear {
+                let observation = exitObservation
+                ExitNoticeStore.shared.apply(
+                    exited: observation.exited,
+                    running: Set(observation.running)
+                )
+            }
+            .onChange(of: exitObservation) { _, observation in
+                ExitNoticeStore.shared.apply(
+                    exited: observation.exited,
+                    running: Set(observation.running)
+                )
+            }
             .task {
                 await controller.loadGroups()
                 await collapseLoneGroupsWhenIdle(controller)
@@ -745,6 +783,28 @@ struct AppsScreen: View {
                 pendingDeleteSelection = false
             }
         }
+    }
+
+    /// Текущие самостоятельные выходы приложений для `ExitNoticeStore`:
+    /// ошибка запоминается один раз и переживает выключение ядра/кэш Docker.
+    private var exitObservation: ExitObservation {
+        var exited: [String: Int] = [:]
+        var running: [String] = []
+        for row in controller.containerRows {
+            let item = controller.appItem(for: row)
+            if item.isRunning {
+                running.append(item.id)
+            } else if item.exitedWithError, let code = item.exitCode,
+                      !RecentErrorStopStore.shared.suppressRecentError(item.id) {
+                exited[item.id] = code
+            }
+        }
+        return ExitObservation(exited: exited, running: running)
+    }
+
+    private struct ExitObservation: Equatable {
+        var exited: [String: Int]
+        var running: [String]
     }
 
     /// Приложения открываются и делятся адресом через локальный IP, а не
@@ -1892,6 +1952,7 @@ struct AppBlockView: View {
 
     @EnvironmentObject private var controller: EngineController
     @StateObject private var icons = RemoteIconStore.shared
+    @StateObject private var exitNotices = ExitNoticeStore.shared
     /// Короткий «якорь» после старта: движок уже снял `startingContainerIDs`,
     /// а живой список Docker ещё не успел показать `running` — без него
     /// квадрат остановки на мгновение превращается в треугольник «Запустить».

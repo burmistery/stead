@@ -49,6 +49,7 @@ struct GroupBlockView: View {
     var selectionMode = false
 
     @EnvironmentObject private var controller: EngineController
+    @StateObject private var exitNotices = ExitNoticeStore.shared
 
     private var groupTint: GlyphTint { GroupAppearance.tint(for: group.name) }
     private var tintColor: Color { groupTint.blockColor }

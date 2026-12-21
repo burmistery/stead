@@ -19,6 +19,7 @@ struct AppDetailScreen: View {
     @State private var clearingData = false
     @State private var qrTarget: QRSheetTarget?
     @State private var toast: String?
+    @StateObject private var exitNotices = ExitNoticeStore.shared
     /// Остановка идёт прямо сейчас: кнопки показывают прогресс и неактивны,
     /// пока контейнер не остановится (или не истечёт таймаут).
     @State private var stopping = false
@@ -85,9 +86,7 @@ struct AppDetailScreen: View {
                     FirstRunBanner()
                         .padding(.top, 12)
                 }
-                if item.isRunning || item.hasError {
-                    statusBanner(item)
-                } else if item.exitedWithError {
+                if item.isRunning || item.hasError || item.exitErrorCodeForBanner != nil {
                     statusBanner(item)
                 }
                 howItRuns(item)
@@ -279,6 +278,13 @@ struct AppDetailScreen: View {
         }
         .onAppear {
             AppOpenHistory.mark(item.id)
+            // Открыли настройки с описанием произошедшего — считаем ошибку
+            // выхода замеченной: красный индикатор в списке больше не нужен.
+            if item.exitedWithError, let code = item.exitCode {
+                ExitNoticeStore.shared.acknowledge(item.id, code: code)
+            } else {
+                ExitNoticeStore.shared.acknowledge(item.id)
+            }
         }
     }
 
@@ -465,9 +471,9 @@ struct AppDetailScreen: View {
 
     @ViewBuilder
     private func statusBanner(_ item: AppItem) -> some View {
-        if item.hasError || item.exitedWithError {
+        if item.hasError || item.exitErrorCodeForBanner != nil {
             let errorText = item.local?.error ?? item.row.error ?? "Приложение завершилось с ошибкой"
-            let exitCode = item.exitedWithError && !item.hasError ? item.exitCode : nil
+            let exitCode = item.hasError ? nil : item.exitErrorCodeForBanner
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: Glyph.warn.systemName)
                     .foregroundStyle(SteadColors.red)
