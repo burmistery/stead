@@ -1140,10 +1140,20 @@ final class EngineController: ObservableObject {
     @Published var terminalRunning = false
     @Published var terminalContainerName = ""
     @Published var terminalOutput = ""
+    /// Очередная порция вывода (батч ~16 мс) для терминального эмулятора:
+    /// SwiftUI не перерисовывает экран на каждый байт PTY.
+    @Published private(set) var terminalChunk = ""
+    @Published private(set) var terminalChunkSeq: UInt64 = 0
+    /// Увеличивается при новом запуске/очистке терминала — эмулятор сбрасывается.
+    @Published private(set) var terminalResetSeq: UInt64 = 0
     @Published var terminalError: String?
     @Published var terminalExitCode: Int?
     private var terminalSession: DockerExecTerminal?
     private var terminalOutputTask: Task<Void, Never>?
+    private var terminalPendingBytes = Data()
+    private var terminalFlushTask: Task<Void, Never>?
+    private var terminalInputBuffer = Data()
+    private var terminalInputTask: Task<Void, Never>?
     /// Сборка образа по Dockerfile в гостевом Docker.
     @Published var imageBuildActive = false
     @Published var imageBuildLog = ""
@@ -9993,20 +10003,27 @@ extension EngineController {
             terminalActive = true
             terminalRunning = true
             terminalOutput = ""
+            terminalChunk = ""
+            terminalPendingBytes.removeAll()
+            terminalFlushTask?.cancel()
+            terminalFlushTask = nil
+            terminalInputBuffer.removeAll()
+            terminalInputTask?.cancel()
+            terminalInputTask = nil
+            terminalResetSeq &+= 1
             terminalError = nil
             terminalExitCode = nil
             terminalOutputTask = Task { [weak self] in
                 for await chunk in session.output {
                     onOutput?(chunk)
                     guard let self else { break }
-                    self.terminalOutput += String(decoding: chunk, as: UTF8.self)
-                    // Обрезаем пачкой, а не на каждом чанке: вывод `top`/логов
-                    // иначе даёт квадратичную пересборку строки на главном потоке.
-                    if self.terminalOutput.count > 400_000 {
-                        self.terminalOutput = String(self.terminalOutput.suffix(200_000))
-                    }
+                    self.terminalPendingBytes.append(chunk)
+                    self.scheduleTerminalFlush()
                 }
                 guard let self else { return }
+                // Дописываем остаток до inspect/смены состояния, чтобы
+                // последние байты приглашения не остались в буфере.
+                self.flushTerminalPending(final: true)
                 if let info = try? await session.inspect() {
                     self.terminalExitCode = info.exitCode
                     self.terminalRunning = info.running
@@ -10082,6 +10099,100 @@ extension EngineController {
         }
     }
 
+    /// Поставить ввод в последовательную очередь: нажатия клавиш/вставка
+    /// уходят в PTY строго по порядку, без параллельных HTTP-запросов и
+    /// гонки между символами. Ошибка отправки не роняет терминал.
+    func sendTerminalInputQueued(_ data: Data) {
+        guard !data.isEmpty, terminalSession != nil else { return }
+        terminalInputBuffer.append(data)
+        guard terminalInputTask == nil else { return }
+        terminalInputTask = Task { [weak self] in
+            await self?.drainTerminalInput()
+        }
+    }
+
+    private func drainTerminalInput() async {
+        defer { terminalInputTask = nil }
+        while !terminalInputBuffer.isEmpty {
+            guard let session = terminalSession else {
+                terminalInputBuffer.removeAll()
+                return
+            }
+            let data = terminalInputBuffer
+            terminalInputBuffer.removeAll(keepingCapacity: true)
+            do {
+                try await session.send(data)
+            } catch {
+                terminalError = String(describing: error)
+                terminalInputBuffer.removeAll()
+                return
+            }
+        }
+    }
+
+    /// Батчинг вывода PTY: копим байты и отдаём в UI раз в ~16 мс, а не на
+    /// каждый однобайтовый chunk эха (иначе SwiftUI перерисовывает экран
+    /// на каждый символ и терминал «печатает по букве»).
+    private func scheduleTerminalFlush() {
+        guard terminalFlushTask == nil else { return }
+        terminalFlushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 16_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.terminalFlushTask = nil
+            self.flushTerminalPending(final: false)
+        }
+    }
+
+    private func flushTerminalPending(final: Bool) {
+        guard !terminalPendingBytes.isEmpty else { return }
+        let (text, tail) = Self.decodeTerminalBytes(terminalPendingBytes, final: final)
+        terminalPendingBytes = tail
+        guard !text.isEmpty else { return }
+        terminalOutput += text
+        if terminalOutput.count > 400_000 {
+            terminalOutput = String(terminalOutput.suffix(200_000))
+        }
+        terminalChunk = text
+        terminalChunkSeq &+= 1
+    }
+
+    /// Декодирует UTF-8 из потока, перенося недописанный многобайтовый
+    /// символ в следующий батч (кириллица/эмодзи на границе чанков).
+    nonisolated static func decodeTerminalBytes(_ data: Data, final: Bool) -> (String, Data) {
+        let bytes = [UInt8](data)
+        guard !bytes.isEmpty else { return ("", Data()) }
+        if final {
+            return (String(decoding: bytes, as: UTF8.self), Data())
+        }
+        var i = bytes.count - 1
+        var continuation = 0
+        while i >= 0, (bytes[i] & 0xC0) == 0x80 {
+            continuation += 1
+            i -= 1
+        }
+        guard i >= 0 else { return ("", data) }
+        let lead = bytes[i]
+        let needed: Int
+        if lead < 0x80 {
+            needed = 1
+        } else if (lead & 0xE0) == 0xC0 {
+            needed = 2
+        } else if (lead & 0xF0) == 0xE0 {
+            needed = 3
+        } else if (lead & 0xF8) == 0xF0 {
+            needed = 4
+        } else {
+            needed = 1
+        }
+        let have = continuation + 1
+        if needed > have {
+            let upto = i
+            let text = String(decoding: bytes[0..<upto], as: UTF8.self)
+            return (text, Data(bytes[upto...]))
+        }
+        return (String(decoding: bytes, as: UTF8.self), Data())
+    }
+
     /// Изменить размер TTY активного терминала.
     @discardableResult
     func resizeTerminal(rows: Int, cols: Int) async -> String? {
@@ -10101,6 +10212,12 @@ extension EngineController {
     func closeTerminal() {
         terminalOutputTask?.cancel()
         terminalOutputTask = nil
+        terminalFlushTask?.cancel()
+        terminalFlushTask = nil
+        flushTerminalPending(final: true)
+        terminalInputTask?.cancel()
+        terminalInputTask = nil
+        terminalInputBuffer.removeAll()
         terminalSession?.close()
         terminalSession = nil
         terminalActive = false
@@ -10109,7 +10226,13 @@ extension EngineController {
 
     /// Очистить текст терминала (кнопка «Очистить»); сессия не прерывается.
     func clearTerminal() {
+        terminalFlushTask?.cancel()
+        terminalFlushTask = nil
+        terminalPendingBytes.removeAll()
         terminalOutput = ""
+        terminalChunk = ""
+        terminalChunkSeq &+= 1
+        terminalResetSeq &+= 1
         terminalError = nil
     }
 
