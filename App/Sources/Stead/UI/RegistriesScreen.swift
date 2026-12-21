@@ -72,7 +72,6 @@ struct RegistriesScreen: View {
         .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
         .steadScreenBackground()
-        .environment(\.editMode, $editMode)
         .padding(.bottom, 16)
         .navigationTitle("Реестры и входы")
         .navigationBarTitleDisplayMode(.inline)
@@ -117,6 +116,9 @@ struct RegistriesScreen: View {
                 Text(loc("Вход для %@ будет удалён. Образы останутся на устройстве.", title))
             }
         }
+        // Важно: editMode должен быть в окружении и списка, и toolbar
+        // (EditButton), иначе кнопка «Изменить» переключает только себя.
+        .environment(\.editMode, $editMode)
     }
 
     @ViewBuilder
