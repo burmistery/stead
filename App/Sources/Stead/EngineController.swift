@@ -1082,6 +1082,10 @@ final class EngineController: ObservableObject {
     /// (включая Docker-путь, где реестр становится известен после поиска).
     @Published private(set) var imageDownloadReference: String?
     @Published private(set) var imageDownloadRegistryHost: String?
+    /// Docker-скачивание само подняло operationBusy (запуск контейнера с
+    /// отсутствующим образом): тогда оно же обязано его снять. Во вложенных
+    /// операциях (sync/правка) operationBusy принадлежит внешнему вызову.
+    private var dockerPullOwnsOperationBusy = false
     /// IPv4 устройства в локальной сети для ссылок приложений (диагностика;
     /// обновляется `refreshDeviceLanAddress()`).
     @Published private(set) var deviceLanAddress: String?
@@ -1124,6 +1128,9 @@ final class EngineController: ObservableObject {
     @Published var containerGroups: [LocalGroup] = []
     @Published var groupsKnown = false
     @Published var groupsError: String?
+    /// Момент последнего локального изменения групп: loadGroups не схлопывает
+    /// группы, пока UI завершает последовательное добавление участников drop-цикла.
+    private var lastGroupLocalMutationAt = Date.distantPast
     /// Терминал контейнера (exec): вывод, ввод, размер TTY.
     @Published var terminalActive = false
     @Published var terminalRunning = false
@@ -1452,6 +1459,10 @@ final class EngineController: ObservableObject {
         try? FileManager.default.removeItem(at: paths.qemuLog)
         log.debug("memory", "память приложения при запуске: \(Self.footprintMB()) МБ")
         loadLocalState()
+        containerGroups = ((try? localStore.groups()) ?? []).sorted { $0.name < $1.name }
+        groupsKnown = true
+        groupsError = nil
+        _ = normalizeLoneGroupsLocally()
         refreshLog()
         runAutoStartOnLaunchIfNeeded()
     }
@@ -2099,14 +2110,13 @@ final class EngineController: ObservableObject {
     }
 
     /// Перевести контейнер в группу или снять привязку (`nil` — без группы).
-    /// Меняет `groupID`; если контейнер уже создан в Docker при работающей ВМ,
-    /// пересоздаёт его в сети группы (тома сохраняются, запущенный ранее
-    /// контейнер запускается снова после синхронизации). При выключенной ВМ
-    /// новая сеть применится при следующем включении. `nil` — успех, иначе
-    /// текст ошибки.
+    /// Группы — локальная сущность Stead: запись `groupID` сохраняется сразу,
+    /// без участия Docker/ядра и без общей блокировки; сеть группы применяется
+    /// в фоне, если Docker готов, иначе — при следующем sync/старте контейнера.
+    /// Ошибка сети не откатывает локальный перенос. `nil` — успех, иначе текст
+    /// ошибки локального сохранения/проверки группы.
     @discardableResult
     func setContainerGroup(_ row: ContainerRow, to group: String?) async -> String? {
-        guard canLocalOperate, !busy else { return "Дождитесь завершения текущей операции" }
         guard let localID = row.localID,
               let original = localContainers.first(where: { $0.id == localID }) else {
             return "перенести в группу можно только приложение, созданное в Stead"
@@ -2123,30 +2133,237 @@ final class EngineController: ObservableObject {
             target = nil
         }
         guard original.groupID != target else { return nil }
-        operationError = nil
-        var updated = original
-        updated.groupID = target
-        updated.error = nil
-        updated.state = .pending
-        let displayName = updated.displayName
+        lastGroupLocalMutationAt = Date()
+        let displayName = original.displayName
         let oldDockerID = original.dockerID
         let dockerReady = status.isReady && handle.current != nil
         let wasRunning = original.state == .running || row.isRunning
-        if let oldDockerID, dockerReady {
-            operationBusy = true
-            operationStage = "переношу приложение \(displayName)"
-            let client = dockerClient
-            let log = self.log
-            log.debug("контейнеры", "смена группы контейнера \(displayName): \(original.groupID ?? "без группы") → \(target ?? "без группы")")
+        let networkDeferred = !dockerReady || busy || operationBusy || dockerSyncing
+            || imageDownloadTask != nil || !downloadingImageReferences.isEmpty
+        var updated = original
+        updated.groupID = target
+        updated.error = nil
+        if networkDeferred, let oldDockerID {
+            // Сеть сейчас не трогаем (ВМ выключена/запускается/идёт образ):
+            // запоминаем группу локально, старый контейнер удалим в фоне при
+            // следующей синхронизации и пересоздадим уже в новой сети.
+            updated.dockerID = nil
+            updated.state = .pending
+            do {
+                try Self.updateContainer(updated, in: localStore)
+            } catch {
+                let message = String(describing: error)
+                log.error("контейнеры", "контейнер \(displayName) не перенесён: \(message)")
+                refreshLog()
+                return message
+            }
+            enqueuePendingDelete(containerID: oldDockerID, removeVolumes: false)
+            if wasRunning, dockerReady {
+                setPendingStart(localID, rowID: row.id)
+            }
+            loadLocalState()
+            log.debug("контейнеры", "контейнер \(displayName) перенесён в группу \(target ?? "без группы") на устройстве; сеть применится при следующем sync/старте")
             refreshLog()
-            // Быстрый путь: переключить сеть существующего контейнера через
-            // connect/disconnect, не останавливая его и не пересоздавая. Если
-            // сеть кастомная/недоступна — откатываемся на прежнее пересоздание.
+            return nil
+        }
+        do {
+            try Self.updateContainer(updated, in: localStore)
+        } catch {
+            let message = String(describing: error)
+            log.error("контейнеры", "контейнер \(displayName) не перенесён: \(message)")
+            refreshLog()
+            return message
+        }
+        loadLocalState()
+        operationError = nil
+        log.debug("контейнеры", "контейнер \(displayName) перенесён в группу \(target ?? "без группы")")
+        refreshLog()
+        if let oldDockerID, dockerReady {
+            switchContainerGroupNetworkInBackground(
+                localID: localID,
+                rowID: row.id,
+                oldDockerID: oldDockerID,
+                oldGroup: original.groupID,
+                targetGroup: target,
+                wasRunning: wasRunning
+            )
+        } else if let target, dockerReady {
+            createGroupNetworkInBackground(target)
+        }
+        return nil
+    }
+
+    /// Перенести несколько приложений в группу без общей блокировки: каждое
+    /// сохраняется локально сразу, сеть — фоном/при следующем sync.
+    @discardableResult
+    func setContainersGroup(_ rows: [ContainerRow], to group: String?) async -> String? {
+        var failures: [String] = []
+        for row in rows {
+            if let error = await setContainerGroup(row, to: group) {
+                failures.append("\(row.displayName): \(error)")
+            }
+        }
+        return failures.isEmpty ? nil : failures.joined(separator: "; ")
+    }
+
+    /// Локально схлопнуть группы с 0 или 1 участником (групп из одного
+    /// приложения быть не должно). Не ждёт ядро/Docker и не ставит operationBusy:
+    /// у последнего участника снимается `groupID`, группа удаляется из
+    /// groups.json/UI, сети — фоном. Вызывать после drop-цикла и при загрузке
+    /// групп/старте приложения; внутри create/set не вызываем, чтобы не удалить
+    /// только что созданную группу до добавления второго участника.
+    func collapseLoneGroups() async {
+        lastGroupLocalMutationAt = Date()
+        _ = normalizeLoneGroupsLocally()
+    }
+
+    /// Синхронная локальная нормализация групп: `true`, если что-то изменено.
+    /// Сетевую часть (удаление сети, отвязка последнего контейнера) делает фон.
+    @discardableResult
+    private func normalizeLoneGroupsLocally() -> Bool {
+        let groups = containerGroups.isEmpty ? ((try? localStore.groups()) ?? []) : containerGroups
+        guard !groups.isEmpty else { return false }
+        var containers = (try? localStore.containers()) ?? localContainers
+        let plan = GroupLoneCollapse.plan(groups: groups, containers: containers)
+        let groupsToRemove = plan.removedGroups
+        var lastMembers: [String: (localID: String, rowID: String, oldDockerID: String?, wasRunning: Bool)] = [:]
+        var containersChanged = false
+        for member in plan.lastMembers {
+            lastMembers[member.groupName] = (
+                localID: member.containerID,
+                rowID: member.containerID,
+                oldDockerID: member.dockerID,
+                wasRunning: member.wasRunning
+            )
+            if let index = containers.firstIndex(where: { $0.id == member.containerID }) {
+                containers[index].groupID = nil
+                containers[index].error = nil
+                containersChanged = true
+            }
+        }
+        guard !groupsToRemove.isEmpty else { return false }
+        var networks: [String: String] = [:]
+        for name in groupsToRemove {
+            if let network = Self.existingGroupNetworkName(for: name) {
+                networks[name] = network
+            }
+            Self.removeGroupNetworkMapping(name)
+        }
+        let remaining = plan.remainingGroups
+        do {
+            try localStore.saveGroups(remaining)
+            if containersChanged {
+                try localStore.saveContainers(containers)
+            }
+        } catch {
+            log.warn("store", "свёртка групп не сохранилась: \(error)")
+            return false
+        }
+        localContainers = containers
+        containerGroups = remaining
+        groupsKnown = true
+        groupsError = nil
+        let dockerReady = status.isReady && handle.current != nil
+        let canBackgroundNetwork = dockerReady && !busy && !operationBusy && !dockerSyncing
+            && imageDownloadTask == nil && downloadingImageReferences.isEmpty
+        for name in groupsToRemove {
+            guard let last = lastMembers[name] else {
+                if let network = networks[name], dockerReady {
+                    removeGroupNetworkInBackground(name, networkName: network)
+                }
+                log.debug("сети", "группа \(name) удалена локально: в ней не было приложений")
+                continue
+            }
+            if let oldDockerID = last.oldDockerID, canBackgroundNetwork {
+                switchContainerGroupNetworkInBackground(
+                    localID: last.localID,
+                    rowID: last.rowID,
+                    oldDockerID: oldDockerID,
+                    oldGroup: name,
+                    targetGroup: nil,
+                    wasRunning: last.wasRunning,
+                    thenRemoveGroup: (name: name, network: networks[name])
+                )
+            } else {
+                if let oldDockerID = last.oldDockerID {
+                    if let index = localContainers.firstIndex(where: { $0.id == last.localID }) {
+                        localContainers[index].dockerID = nil
+                        localContainers[index].state = .pending
+                        do {
+                            try localStore.saveContainers(localContainers)
+                        } catch {
+                            log.warn("store", "контейнер после свёртки группы не сохранился: \(error)")
+                        }
+                    }
+                    enqueuePendingDelete(containerID: oldDockerID, removeVolumes: false)
+                    if last.wasRunning, dockerReady {
+                        setPendingStart(last.localID, rowID: last.rowID)
+                    }
+                    if networks[name] != nil, dockerReady, !canBackgroundNetwork {
+                        // Старый контейнер ещё в сети группы; удалить её можно
+                        // только после его пересоздания при следующем sync.
+                        log.debug("сети", "сеть группы \(name) будет удалена после пересоздания контейнера")
+                    }
+                } else if let network = networks[name], dockerReady {
+                    removeGroupNetworkInBackground(name, networkName: network)
+                }
+            }
+            log.debug("сети", "группа \(name) стала приложением: осталось меньше двух")
+        }
+        refreshLog()
+        return true
+    }
+
+    /// Создать сеть группы в фоне (best-effort): локальная группа уже есть,
+    /// ошибка сети только пишется в журнал и повторяется при sync/loadGroups.
+    private func createGroupNetworkInBackground(_ name: String) {
+        guard status.isReady, handle.current != nil else { return }
+        let network = Self.dockerNetworkName(for: name)
+        let client = dockerClient
+        let log = self.log
+        let store = localStore
+        Task.detached(priority: .utility) {
+            guard ((try? store.groups()) ?? []).contains(where: { $0.name == name }) else { return }
+            do {
+                let networks = try await client.listNetworks()
+                if networks.contains(where: { $0.name == network }) { return }
+                _ = try await client.createNetwork(DockerNetworkCreateRequest(name: network))
+                log.debug("сети", "сеть группы \(name) создана в фоне (\(network))")
+            } catch let error as DockerClientError {
+                if case .unexpectedStatus(let code, _) = error, code == 409 { return }
+                log.debug("сети", "сеть группы \(name) не создана в фоне: \(error.description)")
+            } catch {
+                log.debug("сети", "сеть группы \(name) не создана в фоне: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Переключить сеть существующего контейнера в фоне без общей блокировки:
+    /// быстрый connect/disconnect, при ошибке — пересоздание через sync. Ошибка
+    /// сети не откатывает локальный `groupID` и не поднимает operationError.
+    private func switchContainerGroupNetworkInBackground(
+        localID: String,
+        rowID: String,
+        oldDockerID: String,
+        oldGroup: String?,
+        targetGroup: String?,
+        wasRunning: Bool,
+        thenRemoveGroup: (name: String, network: String?)? = nil
+    ) {
+        let client = dockerClient
+        let log = self.log
+        let store = localStore
+        let displayName = localContainers.first(where: { $0.id == localID })?.displayName ?? rowID
+        Task.detached(priority: .utility) { [weak self] in
+            func currentLocal() -> LocalContainer? {
+                (try? store.containers())?.first(where: { $0.id == localID })
+            }
+            guard let initial = currentLocal(), initial.groupID == targetGroup else { return }
             do {
                 let info = try await client.inspectContainer(id: oldDockerID)
                 let targetNetwork: String
-                if let target {
-                    targetNetwork = Self.dockerNetworkName(for: target)
+                if let targetGroup {
+                    targetNetwork = Self.dockerNetworkName(for: targetGroup)
                     let networks = try await client.listNetworks()
                     if !networks.contains(where: { $0.name == targetNetwork }) {
                         _ = try await client.createNetwork(DockerNetworkCreateRequest(name: targetNetwork))
@@ -2159,9 +2376,8 @@ final class EngineController: ObservableObject {
                 if attached.contains(targetNetwork), attached.count > 1 {
                     currentNetwork = attached.first { $0 != targetNetwork }
                 }
-                if currentNetwork == nil, let oldGroup = original.groupID {
+                if currentNetwork == nil, let oldGroup {
                     currentNetwork = Self.existingGroupNetworkName(for: oldGroup)
-                        ?? Self.dockerNetworkName(for: oldGroup)
                 }
                 if currentNetwork != targetNetwork {
                     try await client.connectContainer(
@@ -2178,178 +2394,97 @@ final class EngineController: ObservableObject {
                             )
                         } catch let error as DockerClientError {
                             if case .unexpectedStatus(let code, _) = error, code == 404 {
-                                // Агент уже перевёл контейнер в новую сеть одним подключением.
+                                // уже отключён
                             } else {
-                                log.warn("сети", "контейнер \(displayName) не отключён от сети \(oldNetwork): \(error.description)")
+                                log.debug("сети", "контейнер \(displayName) не отключён от сети \(oldNetwork): \(error.description)")
                             }
                         } catch {
-                            log.warn("сети", "контейнер \(displayName) не отключён от сети \(oldNetwork): \(error)")
+                            log.debug("сети", "контейнер \(displayName) не отключён от сети \(oldNetwork): \(error)")
                         }
                     }
                 }
-                var fast = original
-                fast.groupID = target
+                guard var fast = currentLocal(), fast.groupID == targetGroup else { return }
                 fast.networkMode = nil
                 fast.dockerID = oldDockerID
                 fast.error = nil
                 if info.state?.running == true {
                     fast.state = .running
-                } else if original.state == .running || wasRunning {
+                } else if initial.state == .running || wasRunning {
                     fast.state = .exited
                 }
                 if info.mounts != nil {
                     fast.mounts = ContainerVolumeMounts.preservingUnlistedAnonymousVolumes(
                         existing: fast.mounts,
-                        original: original.mounts,
+                        original: initial.mounts,
                         inspected: info.mounts ?? []
                     )
                 }
                 do {
-                    try Self.updateContainer(fast, in: localStore)
+                    try Self.updateContainer(fast, in: store)
                 } catch {
-                    throw error
+                    log.debug("контейнеры", "локальная запись \(displayName) после смены сети не сохранилась: \(error)")
                 }
-                operationBusy = false
-                operationStage = ""
-                loadLocalState()
-                syncHostForwards(for: dockerContainers)
-                log.debug(
-                    "контейнеры",
-                    "контейнер \(displayName) перенесён в группу \(target ?? "без группы") без пересоздания (сеть \(targetNetwork))"
-                )
-                refreshLog()
-                return nil
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.loadLocalState()
+                    self.syncHostForwards(for: self.dockerContainers)
+                    log.debug(
+                        "контейнеры",
+                        "контейнер \(displayName) перенесён в группу \(targetGroup ?? "без группы") без пересоздания (сеть \(targetNetwork))"
+                    )
+                    self.refreshLog()
+                    if let removal = thenRemoveGroup {
+                        self.removeGroupNetworkInBackground(removal.name, networkName: removal.network)
+                    }
+                }
             } catch {
                 let reason = (error as? DockerClientError)?.description ?? String(describing: error)
                 log.debug("контейнеры", "быстрый перенос \(displayName) недоступен (\(reason)) — пересоздаю контейнер")
-            }
-            do {
-                if let info = try? await client.inspectContainer(id: oldDockerID) {
-                    updated.mounts = ContainerVolumeMounts.preservingUnlistedAnonymousVolumes(
-                        existing: updated.mounts,
-                        original: original.mounts,
-                        inspected: info.mounts ?? []
-                    )
-                }
-                try await client.removeContainer(id: oldDockerID, force: true, volumes: false)
-            } catch let error as DockerClientError {
-                if case .unexpectedStatus(let code, _) = error, code == 404 {
-                    // уже нет — не мешает
-                } else {
-                    operationBusy = false
-                    operationStage = ""
-                    let message = error.description
-                    operationError = message
-                    log.error("контейнеры", "контейнер \(displayName) не перенесён: \(message)")
-                    refreshLog()
-                    return message
-                }
-            } catch {
-                operationBusy = false
-                operationStage = ""
-                let message = String(describing: error)
-                operationError = message
-                log.error("контейнеры", "контейнер \(displayName) не перенесён: \(message)")
-                refreshLog()
-                return message
-            }
-            updated.dockerID = nil
-            do {
-                try Self.updateContainer(updated, in: localStore)
-            } catch {
-                operationBusy = false
-                operationStage = ""
-                let message = String(describing: error)
-                operationError = message
-                log.error("контейнеры", "контейнер \(displayName) не сохранился: \(message)")
-                refreshLog()
-                return message
-            }
-            operationBusy = false
-            operationStage = ""
-            loadLocalState()
-            if wasRunning { setPendingStart(localID, rowID: localID) }
-            log.debug("контейнеры", "контейнер \(displayName) перенесён в группу \(target ?? "без группы"); создаю его заново в Docker")
-            refreshLog()
-            syncWithDocker(reason: "перенос контейнера в группу", onlyContainerID: localID)
-            return nil
-        }
-        updated.dockerID = nil
-        do {
-            try Self.updateContainer(updated, in: localStore)
-        } catch {
-            let message = String(describing: error)
-            operationError = message
-            return message
-        }
-        if let oldDockerID {
-            enqueuePendingDelete(containerID: oldDockerID, removeVolumes: false)
-            log.debug("контейнеры", "Docker выключен — контейнер \(displayName) перенесён в группу \(target ?? "без группы") на устройстве; пересоздание при включении ВМ, тома сохранятся")
-        } else {
-            log.debug("контейнеры", "контейнер \(displayName) перенесён в группу \(target ?? "без группы") на устройстве")
-        }
-        loadLocalState()
-        refreshLog()
-        return nil
-    }
-
-    /// Перенести несколько приложений в группу (или снять с группы) одной
-    /// очередью: каждое переключается на лету через сеть без пересоздания.
-    /// Возвращает `nil` при успехе всех или текст ошибок по проблемным строкам.
-    @discardableResult
-    func setContainersGroup(_ rows: [ContainerRow], to group: String?) async -> String? {
-        guard canLocalOperate, !busy, !operationBusy else {
-            return "Дождитесь завершения текущей операции"
-        }
-        guard !rows.isEmpty else { return nil }
-        var failures: [String] = []
-        for row in rows {
-            if let error = await setContainerGroup(row, to: group) {
-                failures.append("\(row.displayName): \(error)")
-            }
-        }
-        return failures.isEmpty ? nil : failures.joined(separator: "; ")
-    }
-
-    /// Распустить группы, где осталось не больше одного приложения: последнее
-    /// приложение возвращается в общий список, группа и её сеть удаляются
-    /// (как в макете — «Папка стала приложением»).
-    func collapseLoneGroups() async {
-        guard !operationBusy else { return }
-        for group in containerGroups {
-            let members = containers(inGroup: group.name)
-            guard members.count <= 1 else { continue }
-            if let last = members.first {
-                var updated = last
-                updated.groupID = nil
-                if let row = containerRows.first(where: { $0.localID == last.id }) {
-                    let error = await setContainerGroup(row, to: nil)
-                    if let error, !error.isEmpty { continue }
-                    // setContainerGroup пересоздаёт контейнер в фоне: сначала
-                    // дожидаемся сохранения groupID=nil и завершения sync,
-                    // только потом удаляем сеть группы.
-                    await waitForEngineIdle(timeout: 120)
-                    guard localContainers.first(where: { $0.id == last.id })?.groupID == nil else {
-                        continue
+                do {
+                    guard var updated = currentLocal(), updated.groupID == targetGroup else { return }
+                    if let info = try? await client.inspectContainer(id: oldDockerID) {
+                        updated.mounts = ContainerVolumeMounts.preservingUnlistedAnonymousVolumes(
+                            existing: updated.mounts,
+                            original: initial.mounts,
+                            inspected: info.mounts ?? []
+                        )
                     }
-                } else {
-                    let oldDockerID = updated.dockerID
-                    updated.dockerID = nil
                     do {
-                        try Self.updateContainer(updated, in: localStore)
+                        try await client.removeContainer(id: oldDockerID, force: true, volumes: false)
+                    } catch let error as DockerClientError {
+                        if case .unexpectedStatus(let code, _) = error, code == 404 {
+                            // уже нет
+                        } else {
+                            throw error
+                        }
+                    }
+                    guard var latest = currentLocal(), latest.groupID == targetGroup else { return }
+                    latest.mounts = updated.mounts
+                    latest.dockerID = nil
+                    latest.state = .pending
+                    latest.error = nil
+                    do {
+                        try Self.updateContainer(latest, in: store)
                     } catch {
-                        continue
+                        log.debug("контейнеры", "локальная запись \(displayName) не сохранилась: \(error)")
                     }
-                    if let oldDockerID { enqueuePendingDelete(containerID: oldDockerID, removeVolumes: false) }
-                    loadLocalState()
-                    guard localContainers.first(where: { $0.id == last.id })?.groupID == nil else {
-                        continue
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        self.loadLocalState()
+                        if wasRunning {
+                            self.setPendingStart(localID, rowID: rowID)
+                        }
+                        log.debug("контейнеры", "контейнер \(displayName) перенесён в группу \(targetGroup ?? "без группы") в фоне; пересоздаю его в Docker")
+                        self.refreshLog()
+                        self.syncWithDocker(reason: "перенос контейнера в группу", onlyContainerID: localID)
+                        if let removal = thenRemoveGroup {
+                            self.removeGroupNetworkInBackground(removal.name, networkName: removal.network)
+                        }
                     }
+                } catch {
+                    log.debug("контейнеры", "сеть группы для \(displayName) не применена (\(error)): останется до следующего запуска/синхронизации")
                 }
             }
-            _ = await deleteGroup(name: group.name)
-            log.debug("сети", "группа \(group.name) стала приложением: осталось меньше двух")
-            refreshLog()
         }
     }
 
@@ -2508,18 +2643,26 @@ final class EngineController: ObservableObject {
 
     func loadGroups() async {
         let local = (try? localStore.groups()) ?? []
-        guard status.isReady, handle.current != nil else {
-            containerGroups = local.sorted { $0.name < $1.name }
-            groupsKnown = true
-            groupsError = nil
-            return
+        containerGroups = local.sorted { $0.name < $1.name }
+        groupsKnown = true
+        groupsError = nil
+        // Группы 0/1 участника нормализуем локально сразу, не дожидаясь Docker
+        // и не блокируя UI. Если только что шло добавление участников drop-цикла,
+        // не схлопываем группу до его завершения.
+        if Date().timeIntervalSince(lastGroupLocalMutationAt) > 2 {
+            _ = normalizeLoneGroupsLocally()
         }
+        guard status.isReady, handle.current != nil else { return }
+        // Пока UI выполняет drop-цикл (create + последовательные set), не
+        // подменяем его локальные группы результатом Docker-reconcile.
+        guard Date().timeIntervalSince(lastGroupLocalMutationAt) > 2 else { return }
+        let snapshot = (try? localStore.groups()) ?? containerGroups
         do {
             let networks = try await dockerClient.listNetworks()
             let client = dockerClient
             let infos = networks.map { GroupNetworkInfo(name: $0.name, driver: $0.driver) }
             let result = await GroupCatalogMerge.reconcile(
-                local: local,
+                local: snapshot,
                 networks: infos,
                 displayNameForNetwork: { Self.displayGroupName(forNetwork: $0) },
                 existingNetworkNameForGroup: { Self.existingGroupNetworkName(for: $0) },
@@ -2559,6 +2702,12 @@ final class EngineController: ObservableObject {
                     log.warn("сети", "сеть \(network) без группы не удалена: \(error.localizedDescription)")
                 }
             }
+            let currentLocal = (try? localStore.groups()) ?? containerGroups
+            if currentLocal != snapshot {
+                // Пока шёл запрос к Docker, пользователь изменил группы
+                // локально — не затираем его изменения устаревшим результатом.
+                return
+            }
             let sorted = result.groups.sorted { $0.name < $1.name }
             containerGroups = sorted
             groupsKnown = true
@@ -2568,20 +2717,26 @@ final class EngineController: ObservableObject {
             } catch {
                 log.warn("store", "группы не сохранились: \(error)")
             }
+            if Date().timeIntervalSince(lastGroupLocalMutationAt) > 2 {
+                _ = normalizeLoneGroupsLocally()
+            }
         } catch {
-            containerGroups = local.sorted { $0.name < $1.name }
             groupsKnown = true
-            groupsError = (error as? DockerClientError)?.description ?? error.localizedDescription
-            if let text = groupsError, CatalogError.isCancellationText(text) {
+            let text = (error as? DockerClientError)?.description ?? error.localizedDescription
+            if CatalogError.isCancellationText(text) {
                 groupsError = nil
                 log.debug("сети", "список сетей не обновлён: запрос отменён")
                 return
             }
-            log.warn("сети", "список сетей недоступен: \(groupsError ?? "")")
+            // Локальные группы остаются в UI; ошибка Docker не должна их скрывать.
+            groupsError = text
+            log.warn("сети", "список сетей недоступен: \(text)")
         }
     }
 
-    /// Создать группу; `nil` — успех, иначе текст ошибки.
+    /// Создать группу; `nil` — успех, иначе текст ошибки. Только локальная
+    /// запись: сеть группы создаётся в фоне, если Docker готов, и не блокирует
+    /// создание группы и не приводит к ошибке из-за Docker/ядра/busy.
     @discardableResult
     func createGroup(name rawName: String) async -> String? {
         if let invalid = Self.validGroupName(rawName) { return invalid }
@@ -2589,21 +2744,13 @@ final class EngineController: ObservableObject {
         if containerGroups.contains(where: { $0.name == name }) {
             return "Группа «\(name)» уже есть"
         }
-        var group = LocalGroup(name: name)
-        if status.isReady, handle.current != nil {
-            do {
-                let networkName = Self.dockerNetworkName(for: name)
-                _ = try await dockerClient.createNetwork(DockerNetworkCreateRequest(name: networkName))
-            } catch {
-                let message = (error as? DockerClientError)?.description ?? error.localizedDescription
-                Self.removeGroupNetworkMapping(name)
-                log.warn("сети", "группа \(name) не создана: \(message)")
-                return message
-            }
+        let localGroups = (try? localStore.groups()) ?? containerGroups
+        if localGroups.contains(where: { $0.name == name }) {
+            return "Группа «\(name)» уже есть"
         }
-        group = LocalGroup(name: name, createdAt: group.createdAt)
+        lastGroupLocalMutationAt = Date()
         var groups = containerGroups
-        groups.append(group)
+        groups.append(LocalGroup(name: name))
         groups.sort { $0.name < $1.name }
         do {
             try localStore.saveGroups(groups)
@@ -2613,20 +2760,31 @@ final class EngineController: ObservableObject {
         containerGroups = groups
         groupsKnown = true
         groupsError = nil
-        log.debug("сети", "группа создана: \(name)")
+        log.debug("сети", "группа создана на устройстве: \(name)")
+        if status.isReady, handle.current != nil {
+            createGroupNetworkInBackground(name)
+        }
+        refreshLog()
         return nil
     }
 
-    /// Удалить группу. Непустая группа не удаляется — сначала перенесите
-    /// контейнеры в другую группу или снимите привязку.
+    /// Удалить группу локально и сразу. Непустая группа не удаляется — сначала
+    /// перенесите контейнеры. Сеть группы удаляется в фоне, без ожидания Docker;
+    /// отсутствие сети (404) не считается ошибкой.
     @discardableResult
     func deleteGroup(name: String) async -> String? {
         let inGroup = containers(inGroup: name)
         if !inGroup.isEmpty {
             return "В группе «\(name)» есть приложения (\(inGroup.map(\.displayName).joined(separator: ", "))) — сначала перенесите их"
         }
+        let localGroups = (try? localStore.groups()) ?? containerGroups
+        let existed = containerGroups.contains(where: { $0.name == name })
+            || localGroups.contains(where: { $0.name == name })
+        let networkBefore = Self.existingGroupNetworkName(for: name)
         if let error = removeGroupLocally(name: name) { return error }
-        removeGroupNetworkInBackground(name)
+        if existed || networkBefore != nil {
+            removeGroupNetworkInBackground(name, networkName: networkBefore)
+        }
         return nil
     }
 
@@ -2643,17 +2801,20 @@ final class EngineController: ObservableObject {
         }
         containerGroups = groups
         groupsKnown = true
+        groupsError = nil
+        lastGroupLocalMutationAt = Date()
         log.debug("сети", "группа удалена: \(name)")
         return nil
     }
 
     /// Удалить сеть группы в фоне: локальная группа уже убрана, ошибка сети
     /// не блокирует интерфейс (лишняя сеть подчищается при синхронизации).
-    /// Вызывающий deleteGroup/deleteContainersInBackground не ждёт эту задачу.
-    private func removeGroupNetworkInBackground(_ name: String) {
+    /// 404 «сеть не найдена» — штатная ситуация (сети могло не быть), без
+    /// предупреждения. Вызывающий не ждёт эту задачу.
+    private func removeGroupNetworkInBackground(_ name: String, networkName: String? = nil) {
         guard status.isReady, handle.current != nil else { return }
+        guard let network = networkName ?? Self.existingGroupNetworkName(for: name) else { return }
         let client = dockerClient
-        let network = Self.dockerNetworkName(for: name)
         let log = self.log
         GroupRemovalFlow.scheduleNetworkRemoval(
             networkNames: [network],
@@ -2661,8 +2822,13 @@ final class EngineController: ObservableObject {
                 do {
                     try await client.removeNetwork(idOrName: networkName)
                     return nil
+                } catch let error as DockerClientError {
+                    if case .unexpectedStatus(let code, _) = error, code == 404 {
+                        return nil
+                    }
+                    return error.description
                 } catch {
-                    return (error as? DockerClientError)?.description ?? error.localizedDescription
+                    return error.localizedDescription
                 }
             },
             onFailure: { _, message in
@@ -5374,6 +5540,10 @@ final class EngineController: ObservableObject {
     }
 
     private func beginDockerImagePull(reference: String, host: String) {
+        if !operationBusy {
+            operationBusy = true
+            dockerPullOwnsOperationBusy = true
+        }
         ImageDownloadState.add(reference, active: &downloadingImageReferences)
         if imageDownloadReference != reference {
             imageDownloadReference = reference
@@ -5405,6 +5575,13 @@ final class EngineController: ObservableObject {
             if imageDownloadReference != nil { imageDownloadReference = nil }
             if imageDownloadRegistryHost != nil { imageDownloadRegistryHost = nil }
             if pullProgress != nil { pullProgress = nil }
+            if dockerPullOwnsOperationBusy {
+                dockerPullOwnsOperationBusy = false
+                operationBusy = false
+                if operationStage == "скачиваю \(reference)" {
+                    operationStage = ""
+                }
+            }
         }
     }
 
@@ -6778,6 +6955,12 @@ final class EngineController: ObservableObject {
         // groups.json сразу, не дожидаясь медленного удаления контейнеров/сетей
         // в Docker.
         let closingGroupsLocally = GroupRemovalFlow.uniqueGroupNames(closingGroups)
+        var closingNetworksByName: [String: String] = [:]
+        for group in closingGroupsLocally {
+            if let network = Self.existingGroupNetworkName(for: group) ?? Self.dockerNetworkName(for: group) as String? {
+                closingNetworksByName[group] = network
+            }
+        }
         for group in closingGroupsLocally where containerGroups.contains(where: { $0.name == group }) {
             if let error = removeGroupLocally(name: group) {
                 log.warn("сети", "группа \(group) не удалена локально: \(error)")
@@ -6815,7 +6998,7 @@ final class EngineController: ObservableObject {
             // iPhone), но сеть закрытой группы в готовом Docker могла остаться.
             // Удаляем её так же в фоне, не ожидая ответа сети.
             for group in closingGroupNetworks {
-                removeGroupNetworkInBackground(group)
+                removeGroupNetworkInBackground(group, networkName: closingNetworksByName[group])
             }
             if dockerReady || dockerIDs.isEmpty {
                 for row in rows {
@@ -6899,7 +7082,7 @@ final class EngineController: ObservableObject {
                 log.warn("store", "очередь удалений не сохранилась: \(error)")
             }
             for group in closingGroupNetworks {
-                removeGroupNetworkInBackground(group)
+                removeGroupNetworkInBackground(group, networkName: closingNetworksByName[group])
             }
             let failureText = outcome.isSuccess ? nil : outcome.failures.joined(separator: "; ")
             if let failureText {
@@ -6975,7 +7158,7 @@ final class EngineController: ObservableObject {
             log.warn("store", "очередь удалений не сохранилась: \(error)")
         }
         for group in closingGroupNetworks {
-            removeGroupNetworkInBackground(group)
+            removeGroupNetworkInBackground(group, networkName: closingNetworksByName[group])
         }
         refreshDocker(reason: "после фонового удаления")
         syncWithDocker(reason: "после фонового удаления")
@@ -7646,7 +7829,6 @@ final class EngineController: ObservableObject {
     /// них значение хранится отдельно по Id/имени. При смене правило hostfwd
     /// переоформляется, при выключенной ВМ — при следующем запуске.
     func setContainerLanAccess(_ row: ContainerRow, enabled: Bool) {
-        guard canLocalOperate else { return }
         if let local = localContainer(for: row) {
             let before = localContainers
             let change = ContainerLanAccessFlow.applying(
@@ -7759,7 +7941,6 @@ final class EngineController: ObservableObject {
     /// сразу); после выключения возвращается индивидуальный `lanAccess`
     /// каждого контейнера.
     func setGroupLanAccess(_ group: LocalGroup, enabled: Bool) {
-        guard canLocalOperate else { return }
         var groups = (try? localStore.groups()) ?? containerGroups
         if let index = groups.firstIndex(where: { $0.name == group.name }) {
             groups[index].lanAccess = enabled
