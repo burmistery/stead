@@ -92,7 +92,7 @@ struct BootView: View {
             .steadCard()
 
             if firstRun {
-                Text(loc("Приложения пока нельзя запускать. После подготовки ядро останется выключенным — включите его кнопкой «Включить ядро»."))
+                Text(loc("Приложения пока нельзя запускать."))
                     .font(.system(size: 12))
                     .foregroundStyle(SteadColors.label2)
                     .multilineTextAlignment(.center)

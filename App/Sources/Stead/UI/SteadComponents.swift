@@ -630,7 +630,7 @@ struct FirstRunBanner: View {
                 Text(loc(controller.status.title))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(SteadColors.label)
-                Text(loc("Однократная подготовка системы. Приложения пока нельзя запускать; после неё ядро останется выключенным — включите его кнопкой «Включить ядро»."))
+                Text(loc("Однократная подготовка системы. Приложения пока нельзя запускать."))
                     .font(.system(size: 13))
                     .foregroundStyle(SteadColors.label2)
                     .fixedSize(horizontal: false, vertical: true)

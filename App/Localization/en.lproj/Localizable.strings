@@ -780,8 +780,8 @@
 "Подготовка системы" = "System setup";
 "Готовлю систему" = "Preparing system";
 "Однократная системная подготовка" = "One-time system setup";
-"Однократная подготовка системы. Приложения пока нельзя запускать; после неё ядро останется выключенным — включите его кнопкой «Включить ядро»." = "One-time system setup. Apps cannot be started yet; afterwards the core stays off — turn it on with “Turn on core”.";
-"Приложения пока нельзя запускать. После подготовки ядро останется выключенным — включите его кнопкой «Включить ядро»." = "Apps cannot be started yet. After setup the core stays off — turn it on with “Turn on core”.";
+"Однократная подготовка системы. Приложения пока нельзя запускать." = "One-time system setup. Apps cannot be started yet.";
+"Приложения пока нельзя запускать." = "Apps cannot be started yet.";
 "всего %@ · занято %@" = "total %@ · used %@";
 "всего %@" = "total %@";
 "%.1f ГБ" = "%.1f GB";
