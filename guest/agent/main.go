@@ -810,11 +810,20 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	log.Printf("скачиваю образ %s из реестра", canonical)
+	progress := newPullByteProgress()
 	done := make(chan error, 1)
 	go func() {
 		resolver := docker.NewResolver(docker.ResolverOptions{})
+		// Список слоёв и их размеры нужны для прогресса по байтам; если
+		// разобрать манифест не удалось, скачивание всё равно продолжится.
+		if layers, err := resolvePullLayers(ctx, resolver, canonical); err == nil {
+			progress.setLayers(layers)
+		} else {
+			log.Printf("прогресс образа %s: не удалось получить список слоёв: %v", canonical, err)
+		}
+		wrapped := &progressResolver{inner: resolver, progress: progress}
 		image, pullErr := a.client.Pull(ctx, canonical,
-			containerd.WithResolver(resolver),
+			containerd.WithResolver(wrapped),
 			containerd.WithPullUnpack,
 			containerd.WithPullSnapshotter(snapshotter),
 			containerd.WithPlatform("linux/arm64"),
@@ -825,7 +834,8 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 		done <- pullErr
 	}()
 
-	ticker := time.NewTicker(15 * time.Second)
+	lastWrite := time.Now()
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
 		select {
@@ -838,7 +848,18 @@ func (a *Agent) handlePullImage(w http.ResponseWriter, r *http.Request) {
 			writeLine(map[string]string{"status": "образ скачан: " + display})
 			return
 		case <-ticker.C:
-			writeLine(map[string]string{"status": "скачиваю " + display + " из реестра"})
+			lines := progress.takeLines()
+			for _, line := range lines {
+				writeLine(line)
+			}
+			if len(lines) > 0 {
+				lastWrite = time.Now()
+			} else if time.Since(lastWrite) >= 15*time.Second {
+				// Пульс, чтобы HTTP-таймауты хоста не сработали, пока слои
+				// распаковываются в снапшоты или ждут сеть.
+				writeLine(map[string]string{"status": progress.heartbeatStatus(display)})
+				lastWrite = time.Now()
+			}
 		case <-r.Context().Done():
 			cancel()
 			return

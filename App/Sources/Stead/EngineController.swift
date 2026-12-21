@@ -127,6 +127,15 @@ struct EngineRunResult: Sendable {
 
 /// Токен отмены скачивания образа: потокобезопасно отделяет результат старой
 /// задачи от нового запуска и не даёт отменённой загрузке трогать UI.
+/// Запуск контейнера, который ждёт предварительного скачивания образа на
+/// устройство при выключенной ВМ (чтобы не тянуть образ через TCI-гостя).
+private struct PendingStartImagePreparation {
+    let rowID: String
+    let localID: String?
+    let reference: String
+    let attempt: UUID
+}
+
 final class ImageDownloadToken: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
@@ -1202,6 +1211,7 @@ final class EngineController: ObservableObject {
     private var pullDebugLayers = -1
     private var imageDownloadTask: Task<Void, Never>?
     private var imageDownloadToken: ImageDownloadToken?
+    private var pendingStartImagePreparation: PendingStartImagePreparation?
     let resources: ResourcePlan
 
     let paths: SteadPaths
@@ -4351,6 +4361,7 @@ final class EngineController: ObservableObject {
                     guard let self, self.imageDownloadToken === token else { return }
                     self.imageDownloadTask = nil
                     self.imageDownloadToken = nil
+                    self.pendingStartImagePreparation = nil
                     ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
                     self.loadLocalState()
                     let size = ByteCountFormatter.string(fromByteCount: stored.sizeBytes, countStyle: .file)
@@ -4366,6 +4377,8 @@ final class EngineController: ObservableObject {
                     self.refreshLog()
                     if self.status.isReady, self.handle.current != nil {
                         self.syncWithDocker(reason: "после скачивания образа")
+                    } else if !self.pendingStarts.isEmpty {
+                        self.startEngineIfNeeded()
                     }
                 }
             } catch {
@@ -4381,19 +4394,37 @@ final class EngineController: ObservableObject {
                 let cancelled = token.isCancelled || Self.isCancellationError(error)
                 await MainActor.run {
                     guard let self, self.imageDownloadToken === token else { return }
+                    let preparation = self.pendingStartImagePreparation
+                    self.pendingStartImagePreparation = nil
                     self.imageDownloadTask = nil
                     self.imageDownloadToken = nil
                     ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
                     self.operationBusy = false
                     self.operationStage = ""
                     self.pullProgress = nil
+                    if let preparation {
+                        // Запуск контейнера не должен остаться в «стартует»:
+                        // без образа он не начнётся, повтор — по ▶.
+                        self.pendingStarts.remove(rowID: preparation.rowID, keys: [preparation.localID])
+                        self.startAttemptIDs.removeValue(forKey: preparation.rowID)
+                        self.startingContainerIDs.remove(preparation.rowID)
+                        if let localID = preparation.localID {
+                            self.startAttemptIDs.removeValue(forKey: localID)
+                            self.startingContainerIDs.remove(localID)
+                        }
+                        self.loadLocalState()
+                    }
                     if cancelled {
                         self.operationError = nil
                         self.registrySignIn = nil
                         layout.cleanTemporaryFiles()
                         log.info("образы", "скачивание \(reference) отменено")
                         self.refreshLog()
-                        self.stopEngineWhenIdleIfNeeded()
+                        if !self.pendingStarts.isEmpty {
+                            self.startEngineIfNeeded()
+                        } else {
+                            self.stopEngineWhenIdleIfNeeded()
+                        }
                         return
                     }
                     self.operationError = message
@@ -4406,6 +4437,10 @@ final class EngineController: ObservableObject {
                             message: message,
                             isDockerHub: isDockerHub
                         )
+                    }
+                    self.refreshLog()
+                    if !self.pendingStarts.isEmpty {
+                        self.startEngineIfNeeded()
                     }
                     log.error("образы", "скачивание \(reference) не удалось: \(message)")
                 }
@@ -5225,9 +5260,73 @@ final class EngineController: ObservableObject {
             return
         }
         pendingStarts.enqueue(key: key, rowID: row.id)
+        let local = localContainer(for: row)
+        let reference = (local?.imageReference ?? row.image)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // При выключенной ВМ образ сначала готовится на iPhone: скачивается
+        // напрямую из реестра (с прогрессом) и раскладывается в containerd на
+        // images.img, и только потом включается ВМ. Иначе гость тянул бы образ
+        // под TCI минутами и без всякого прогресса в интерфейсе.
+        if let localID = row.localID, !reference.isEmpty,
+           !busy, localVolumeDiskAvailable,
+           imageDownloadTask == nil, !operationBusy,
+           !isImageAvailableOffline(reference: reference) {
+            pendingStartImagePreparation = PendingStartImagePreparation(
+                rowID: row.id,
+                localID: localID,
+                reference: reference,
+                attempt: attempt
+            )
+            log.debug(
+                "контейнеры",
+                "запуск контейнера \(row.displayName): образа \(reference) нет на устройстве — скачиваю при выключенной ВМ"
+            )
+            refreshLog()
+            downloadImage(reference: reference)
+            return
+        }
         log.debug("контейнеры", "запуск контейнера \(row.displayName): движок выключен — сначала включаю ВМ")
         refreshLog()
         startEngineIfNeeded()
+    }
+
+    /// Обновляет этап и прогресс при скачивании образа гостевым Docker:
+    /// строки NDJSON от агента приходят с транспортного потока, поэтому
+    /// состояние интерфейса меняем на MainActor.
+    private nonisolated static func pullProgressHandler(
+        owner: EngineController?,
+        reference: String
+    ) -> @Sendable (DockerPullProgress) -> Void {
+        { value in
+            Task { @MainActor in
+                guard let owner else { return }
+                let stage = "скачиваю \(reference)"
+                if owner.operationBusy, owner.operationStage != stage {
+                    owner.operationStage = stage
+                }
+                if owner.pullProgress != value {
+                    owner.pullProgress = value
+                }
+            }
+        }
+    }
+
+    /// Есть ли образ уже на устройстве (в OCI-раскладе iPhone или в последнем
+    /// известном списке Docker): тогда при выключенной ВМ скачивать его заново
+    /// не нужно.
+    private func isImageAvailableOffline(reference raw: String) -> Bool {
+        let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return true }
+        let candidates = RegistryPriority.candidates(for: clean, orderedHosts: registryOrder)
+        let refs = candidates.map(\.reference) + [clean]
+        for ref in refs where (try? localStore.layout.image(reference: ref)) != nil {
+            return true
+        }
+        return cachedDockerImages.contains { image in
+            image.references.contains { existing in
+                refs.contains { ImageName.same(existing, $0) }
+            }
+        }
     }
 
     /// Пометить запуск как отложенный (ждёт Docker/ВМ) и сразу показать его
@@ -5260,6 +5359,7 @@ final class EngineController: ObservableObject {
         pendingStarts.removeAll()
         startAttemptIDs.removeAll()
         startingContainerIDs.removeAll()
+        pendingStartImagePreparation = nil
     }
 
     /// Остановить контейнер; если после этого не осталось запущенных
@@ -5389,6 +5489,12 @@ final class EngineController: ObservableObject {
         removePendingStart(for: row)
         startAttemptIDs.removeValue(forKey: row.id)
         startingContainerIDs.remove(row.id)
+        if let preparation = pendingStartImagePreparation, preparation.rowID == row.id {
+            pendingStartImagePreparation = nil
+            if imageDownloadTask != nil {
+                cancelImageDownload()
+            }
+        }
         if let localID = row.localID {
             Self.updateLocalContainer(localID, in: localStore) { container in
                 if container.state != .running {
@@ -5455,8 +5561,14 @@ final class EngineController: ObservableObject {
                         reference: row.image,
                         client: client,
                         registry: registry,
-                        log: log
+                        log: log,
+                        onProgress: Self.pullProgressHandler(owner: self, reference: row.image)
                     )
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        if self.pullProgress != nil { self.pullProgress = nil }
+                        if self.operationStage.hasPrefix("скачиваю ") { self.operationStage = "" }
+                    }
                 }
                 // Запуск могли отменить кнопкой «Остановить», пока качался
                 // образ: тогда не стартуем контейнер.
@@ -7096,7 +7208,8 @@ final class EngineController: ObservableObject {
                         reference: reference,
                         client: client,
                         registry: registry,
-                        log: log
+                        log: log,
+                        onProgress: Self.pullProgressHandler(owner: self, reference: reference)
                     )
                     await MainActor.run { [weak self] in
                         guard let self else { return }
@@ -7247,7 +7360,8 @@ final class EngineController: ObservableObject {
                         reference: reference,
                         client: client,
                         registry: registry,
-                        log: log
+                        log: log,
+                        onProgress: Self.pullProgressHandler(owner: self, reference: reference)
                     )
                 }
                 preparingImage = false
@@ -7909,8 +8023,19 @@ final class EngineController: ObservableObject {
                         reference: container.imageReference,
                         client: client,
                         registry: registry,
-                        log: log
+                        log: log,
+                        onProgress: Self.pullProgressHandler(
+                            owner: self,
+                            reference: container.imageReference
+                        )
                     )
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        if self.pullProgress != nil { self.pullProgress = nil }
+                        if self.operationStage.hasPrefix("скачиваю ") {
+                            self.operationStage = "готовлю приложения в ядре"
+                        }
+                    }
                     let groupLanAccess = groups.first { $0.name == container.groupID }?.lanAccess ?? false
                     let request = Self.dockerCreateRequest(
                         for: container,
@@ -7989,6 +8114,7 @@ final class EngineController: ObservableObject {
                 self.operationBusy = false
                 self.dockerSyncing = false
                 self.operationStage = ""
+                self.pullProgress = nil
                 if let refreshed {
                     self.dockerStateGeneration &+= 1
                     self.applyDockerContainers(.success(refreshed), reason: reason)
@@ -8169,7 +8295,8 @@ final class EngineController: ObservableObject {
         reference: String,
         client: DockerClient,
         registry: RegistrySearchContext,
-        log: EngineLog
+        log: EngineLog,
+        onProgress: (@Sendable (DockerPullProgress) -> Void)? = nil
     ) async throws -> String {
         let clean = reference.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else {
@@ -8208,7 +8335,14 @@ final class EngineController: ObservableObject {
         try await client.pullImage(
             reference: resolved.reference,
             platform: "linux/arm64",
-            registryAuth: registry.dockerAuthHeader(for: resolved.host)
+            registryAuth: registry.dockerAuthHeader(for: resolved.host),
+            progress: { value in
+                onProgress?(value)
+                let text = value.statusText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty {
+                    log.debug("образы", "скачивание \(resolved.reference) в Docker: \(text)")
+                }
+            }
         )
         log.info("образы", "образ скачан в Docker: \(resolved.reference)")
         return resolved.reference
