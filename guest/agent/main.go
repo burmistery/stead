@@ -1048,7 +1048,7 @@ func (a *Agent) handleListContainers(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		// Контейнеру группы список отдаётся отфильтрованным по своей группе.
-		if !scope.admin && !mcInGroup(mc, scope.group) {
+		if !scope.fullAccess() && !mcInGroup(mc, scope.group) {
 			continue
 		}
 		list = append(list, mc)
@@ -1475,7 +1475,7 @@ func (a *Agent) handleCreateContainer(w http.ResponseWriter, r *http.Request) {
 		hostCfg = &CreateHostConfig{}
 	}
 	scope := scopeFromContext(r)
-	if !scope.admin {
+	if !scope.fullAccess() {
 		if err := a.authorizeGroupCreate(&req, hostCfg, scope); err != nil {
 			forbidAPI(w, r, scope, err.Error())
 			return
@@ -1511,7 +1511,7 @@ func (a *Agent) handleCreateContainer(w http.ResponseWriter, r *http.Request) {
 		dockerError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !scope.admin {
+	if !scope.fullAccess() {
 		if err := authorizeGroupMounts(mounts); err != nil {
 			forbidAPI(w, r, scope, err.Error())
 			return
@@ -1569,7 +1569,7 @@ func (a *Agent) handleCreateContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(declaredVolumes) > 0 {
-		if !scope.admin {
+		if !scope.fullAccess() {
 			dockerError(w, http.StatusForbidden,
 				fmt.Sprintf("образ объявляет том %s: контейнер группы может использовать только существующие тома только для чтения", strings.Join(declaredVolumes, ", ")))
 			return

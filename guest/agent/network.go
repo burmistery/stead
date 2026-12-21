@@ -750,7 +750,7 @@ func (a *Agent) handleListNetworks(w http.ResponseWriter, r *http.Request) {
 	scope := scopeFromContext(r)
 	a.netMu.Lock()
 	a.ensureNetworkMapsLocked()
-	if !scope.admin {
+	if !scope.fullAccess() {
 		out := make([]map[string]any, 0, 1)
 		if spec := a.networks[scope.group]; spec != nil {
 			out = append(out, a.networkJSONLocked(spec))
@@ -1078,7 +1078,7 @@ func (a *Agent) handleConnectNetwork(w http.ResponseWriter, r *http.Request, spe
 		dockerError(w, dockerStatusForError(err), err.Error())
 		return
 	}
-	if scope := scopeFromContext(r); !scope.admin && !mcInGroup(mc, scope.group) {
+	if scope := scopeFromContext(r); !scope.fullAccess() && !mcInGroup(mc, scope.group) {
 		forbidAPI(w, r, scope, fmt.Sprintf("контейнер %s принадлежит другой группе", mc.Name))
 		return
 	}
@@ -1118,7 +1118,7 @@ func (a *Agent) handleDisconnectNetwork(w http.ResponseWriter, r *http.Request, 
 		dockerError(w, dockerStatusForError(err), err.Error())
 		return
 	}
-	if scope := scopeFromContext(r); !scope.admin && !mcInGroup(mc, scope.group) {
+	if scope := scopeFromContext(r); !scope.fullAccess() && !mcInGroup(mc, scope.group) {
 		forbidAPI(w, r, scope, fmt.Sprintf("контейнер %s принадлежит другой группе", mc.Name))
 		return
 	}

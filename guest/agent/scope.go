@@ -24,17 +24,38 @@ import (
 
 type callerScopeKey struct{}
 
+// Метка контейнера «Доступ к Docker API» (настройка контейнера в Stead):
+// значение "full" даёт контейнеру полный доступ к Docker API движка, как у
+// приложения (кроме служебных маршрутов /_stead/*), — нужен Portainer и
+// другим клиентам Docker API. По умолчанию контейнер группы управляет только
+// объектами своей группы.
+const (
+	dockerAPIAccessLabel = "stead.dockerApi"
+	dockerAPIAccessFull  = "full"
+)
+
+func isTrustedAPIContainer(labels map[string]string) bool {
+	return strings.EqualFold(strings.TrimSpace(labels[dockerAPIAccessLabel]), dockerAPIAccessFull)
+}
+
 // callerScope — кто обращается к Docker API: приложение или контейнер группы.
 type callerScope struct {
 	admin       bool
 	group       string
 	containerID string
 	ip          string
+	// trusted — контейнеру включена настройка «Доступ к Docker API»:
+	// полный доступ к Docker API движка, кроме /_stead/*.
+	trusted bool
 	// denied — источник принадлежит мосту/контейнеру, но не группе (безгрупповой
 	// контейнер или неизвестный адрес в подсети контейнеров): доступ запрещён.
 	denied bool
 	reason string
 }
+
+// fullAccess — полный доступ к Docker API: приложение (loopback) или
+// контейнер с включённой настройкой «Доступ к Docker API».
+func (s callerScope) fullAccess() bool { return s.admin || s.trusted }
 
 func scopeFromContext(r *http.Request) callerScope {
 	if value, ok := r.Context().Value(callerScopeKey{}).(callerScope); ok {
@@ -88,11 +109,12 @@ func (a *Agent) callerScopeFor(r *http.Request) callerScope {
 	type authContainer struct {
 		netMode string
 		name    string
+		trusted bool
 	}
 	a.mu.Lock()
 	containers := make(map[string]authContainer, len(a.containers))
 	for id, mc := range a.containers {
-		containers[id] = authContainer{netMode: mc.NetMode, name: mc.Name}
+		containers[id] = authContainer{netMode: mc.NetMode, name: mc.Name, trusted: isTrustedAPIContainer(mc.Labels)}
 	}
 	a.mu.Unlock()
 
@@ -109,7 +131,7 @@ func (a *Agent) callerScopeFor(r *http.Request) callerScope {
 			spec := networks[mode]
 			if mode == network && spec != nil && spec.Driver == "bridge" &&
 				mode != "bridge" && mode != "host" && mode != "none" {
-				return callerScope{group: mode, containerID: id, ip: ip}
+				return callerScope{group: mode, containerID: id, ip: ip, trusted: mc.trusted}
 			}
 			// Контейнер без группы (или без известной группы) — API ему закрыт.
 			return callerScope{denied: true, containerID: id, ip: ip,
@@ -188,6 +210,13 @@ func (a *Agent) authorizeAPIRequest(w http.ResponseWriter, r *http.Request, scop
 	deny := func(reason string) bool {
 		forbidAPI(w, r, scope, reason)
 		return false
+	}
+
+	if scope.trusted && !strings.HasPrefix(path, "/_stead/") {
+		// Настройка контейнера «Доступ к Docker API»: полный доступ к Docker
+		// API движка, как у приложения; служебные маршруты Stead — только
+		// приложению.
+		return true
 	}
 
 	switch {

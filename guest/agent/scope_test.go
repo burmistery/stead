@@ -425,3 +425,56 @@ func TestGroupCallerInfoAllowedAndScopedToOwnGroup(t *testing.T) {
 		t.Fatalf("счётчики группы other = %d, ждали 1", total)
 	}
 }
+
+func TestTrustedContainerHasFullDockerAPIAccess(t *testing.T) {
+	a := scopeTestAgent(t)
+	// Настройка контейнера «Доступ к Docker API» — метка stead.dockerApi=full.
+	a.containers["c-web"].Labels = map[string]string{dockerAPIAccessLabel: dockerAPIAccessFull}
+
+	req := httptest.NewRequest(http.MethodGet, "/containers/json", nil)
+	req.RemoteAddr = webIP
+	if scope := a.callerScopeFor(req); !scope.trusted || !scope.fullAccess() {
+		t.Fatalf("метка %s=%s не даёт полного доступа: %+v", dockerAPIAccessLabel, dockerAPIAccessFull, scope)
+	}
+
+	// Доверенный контейнер видит все контейнеры, как приложение.
+	rec := scopeDo(t, a, http.MethodGet, "/containers/json?all=1", webIP, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("список: код %d: %s", rec.Code, rec.Body.String())
+	}
+	var list []apiContainer
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 4 {
+		t.Fatalf("доверенный контейнер видит %d контейнеров, ждали 4", len(list))
+	}
+	// Чужой контейнер доступен не только на чтение.
+	if got := scopeDo(t, a, http.MethodGet, "/containers/c-other/json", webIP, ""); got.Code == http.StatusForbidden {
+		t.Fatalf("доверенному контейнеру запрещён inspect чужого контейнера: %s", got.Body.String())
+	}
+
+	// Снятые с контейнеров группы запреты общих ресурсов и системных маршрутов.
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/system/df"},
+		{http.MethodGet, "/events"},
+		{http.MethodPost, "/containers/prune"},
+		{http.MethodPost, "/volumes/create"},
+		{http.MethodPost, "/images/create"},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		if !a.authorizeAPIRequest(httptest.NewRecorder(), req, callerScope{group: "web", trusted: true, ip: "172.21.1.2"}) {
+			t.Fatalf("доверенному контейнеру запрещён %s %s", tc.method, tc.path)
+		}
+	}
+	// Служебные маршруты Stead остаются только приложению.
+	for _, path := range []string{"/_stead/quiesce", "/_stead/logs", "/_stead/diskspace"} {
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		if a.authorizeAPIRequest(httptest.NewRecorder(), req, callerScope{group: "web", trusted: true, ip: "172.21.1.2"}) {
+			t.Fatalf("служебный маршрут %s доступен доверенному контейнеру", path)
+		}
+	}
+
+	// Сосед по группе без настройки по-прежнему ограничен.
+	expectForbidden(t, a, http.MethodGet, "/containers/c-other/json", "172.21.1.3:40000", "", "другой группе")
+}

@@ -519,7 +519,7 @@ func (a *Agent) containerCounts(scope callerScope) (total, running, paused, stop
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, mc := range a.containers {
-		if !scope.admin && !mcInGroup(mc, scope.group) {
+		if !scope.fullAccess() && !mcInGroup(mc, scope.group) {
 			continue
 		}
 		total++
