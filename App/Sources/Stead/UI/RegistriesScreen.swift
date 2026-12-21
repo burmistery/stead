@@ -78,7 +78,9 @@ struct RegistriesScreen: View {
         .steadSolidNavBar()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                EditButton()
+                Button(editMode.isEditing ? loc("Готово") : loc("Изменить")) {
+                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                }
                 Button {
                     path.append(.registry(nil))
                 } label: {
