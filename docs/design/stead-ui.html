@@ -1258,6 +1258,15 @@ body.light .row .v{color:rgba(60,60,67,.72)}
 body.light .toast{background:rgba(255,255,255,.85);color:#111}
 .reg-row{position:relative}
 .reg-row .tile{flex:none}
+.reg-row .grow{min-width:0}
+.reg-row.dragging{opacity:.5}
+.reg-row.drop-before{box-shadow:inset 0 2px 0 var(--blue)}
+.reg-row.drop-after{box-shadow:inset 0 -2px 0 var(--blue)}
+.reg-handle{flex:none;width:32px;height:38px;display:grid;place-items:center;border-radius:10px;color:var(--label2);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.reg-handle:active{cursor:grabbing;background:rgba(255,255,255,.06)}
+.reg-handle .ic{width:20px;height:20px}
+body.light .reg-handle{color:rgba(60,60,67,.55)}
+body.light .reg-handle:active{background:rgba(0,0,0,.06)}
 </style>
 </head>
 <body>
@@ -1308,6 +1317,7 @@ body.light .toast{background:rgba(255,255,255,.85);color:#111}
   <symbol id="i-group" viewBox="0 0 24 24"><rect x="3.6" y="3.6" width="7.4" height="7.4" rx="2"/><rect x="13" y="3.6" width="7.4" height="7.4" rx="2"/><rect x="8.3" y="13" width="7.4" height="7.4" rx="2"/></symbol>
   <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 5v14M5 16l3 3 3-3M16 19V5M13 8l3-3 3 3"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.4-6.5 9.5-6.5S21.5 12 21.5 12 18.1 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></symbol>
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16"/><path d="M9.9 5.8A9.9 9.9 0 0 1 12 5.5c6.1 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.9 3.8M6.3 7.6C4 9.3 2.5 12 2.5 12s3.4 6.5 9.5 6.5c1.2 0 2.3-.2 3.3-.6"/><path d="M9.8 9.8a3 3 0 0 0 4.4 4.4"/></symbol>
   <filter id="lg-lens" x="-5%" y="-15%" width="110%" height="130%" color-interpolation-filters="sRGB">
     <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="b"/>
@@ -3505,31 +3515,30 @@ CMD ["python3", "app.py"]</textarea>
                 <button class="iconbtn accent" id="regPlusBtn" title="Добавить реестр"><svg class="ic"><use href="#i-plus"/></svg></button>
               </div>
 
-              <p class="caption-line" id="regPriorityHint" style="margin:4px 4px 0">Верхний реестр — приоритетный при поиске образов. Перетаскивайте строки, чтобы изменить порядок.</p>
+              <p class="caption-line" id="regPriorityHint" style="margin:4px 4px 0">Верхний реестр — приоритетный при поиске образов. Перетаскивайте строки за полоски, чтобы изменить порядок.</p>
 
-              <div class="secl">Docker Hub</div>
-              <div class="card flat" style="padding:14px">
-                <div style="display:flex;align-items:center;gap:12px">
-                  <span class="tile g-blue"><svg class="ic"><use href="#i-cloud"/></svg></span>
-                  <div class="grow">
-                    <div class="t" style="font-size:16px">Docker Hub</div>
-                    <div class="sub" id="dhSub">не выполнен вход</div>
-                  </div>
-                </div>
-                <button class="btn secondary small" id="dhLoginBtn" style="margin-top:10px">Войти в Docker Hub</button>
-              </div>
-
-              <div class="secl">Мои реестры</div>
               <div class="list" id="regList">
+                <div class="row tiled tap reg-row" data-dh="1" data-reg="Docker Hub" data-login="">
+                  <span class="tile sm g-blue"><svg class="ic"><use href="#i-cloud"/></svg></span>
+                  <div class="grow">
+                    <div class="t" style="font-size:15px">Docker Hub</div>
+                    <div class="sub" id="dhSub">не выполнен вход</div>
+                    <button class="btn secondary small" id="dhLoginBtn" style="margin-top:8px">Войти в Docker Hub</button>
+                  </div>
+                  <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
+                  <span class="reg-handle" data-act="reg-reorder" role="button" tabindex="0" draggable="true" title="Перетащить реестр" aria-label="Перетащить реестр"><svg class="ic"><use href="#i-grip"/></svg></span>
+                </div>
                 <div class="row tiled tap reg-row" data-reg="registry.example.com" data-login="owner">
                   <span class="tile sm g-purple"><svg class="ic"><use href="#i-layers"/></svg></span>
                   <div class="grow"><div class="t mono" style="font-size:14px">registry.example.com</div><div class="sub">логин owner</div></div>
                   <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
+                  <span class="reg-handle" data-act="reg-reorder" role="button" tabindex="0" draggable="true" title="Перетащить реестр" aria-label="Перетащить реестр"><svg class="ic"><use href="#i-grip"/></svg></span>
                 </div>
                 <div class="row tiled tap reg-row" data-reg="10.0.0.5:5000" data-login="admin">
                   <span class="tile sm g-dark"><svg class="ic"><use href="#i-drive"/></svg></span>
                   <div class="grow"><div class="t mono" style="font-size:14px">10.0.0.5:5000</div><div class="sub">логин admin</div></div>
                   <span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>
+                  <span class="reg-handle" data-act="reg-reorder" role="button" tabindex="0" draggable="true" title="Перетащить реестр" aria-label="Перетащить реестр"><svg class="ic"><use href="#i-grip"/></svg></span>
                 </div>
               </div>
             </div>
@@ -3955,7 +3964,7 @@ CMD ["python3", "app.py"]</textarea>
     portbusy: ["", "Ошибка запуска · порт занят", "Ошибка запуска при занятом порте с кнопкой «Изменить порт»."],
     nospace: ["", "Недостаточно места", "Блокирующая ошибка до старта скачивания при нехватке места на устройстве, переход в «Тома»."],
     ingerror: ["", "Импорт · образ не найден", "Ошибка импорта, когда образа нет локально и скачать его нельзя: переход в Библиотеку или ввод другого образа."],
-    registries: ["", "Реестры образов", "Единый список реестров: Docker Hub всегда в списке (вход или «не выполнен вход» с кнопкой «Войти в Docker Hub»; строку можно перетаскивать вверх/вниз) и свои реестры (registry.example.com, локальный 10.0.0.5:5000); порядок строк меняется перетаскиванием и сохраняется в UserDefaults, верхний реестр — приоритетный при поиске образов без явного реестра; при отсутствии образа во всех реестрах запуск останавливается с ошибкой без автоповторов. Подсказка #regPriorityHint: «Верхний реестр — приоритетный при поиске образов. Перетаскивайте строки, чтобы изменить порядок.»; «+» добавляет реестр, долгое нажатие/контекстное меню — удалить (Docker Hub остаётся в списке)."],
+    registries: ["", "Реестры образов", "Единый список реестров: Docker Hub всегда в списке (вход или «не выполнен вход» с кнопкой «Войти в Docker Hub»; строку можно перетаскивать вверх/вниз) и свои реестры (registry.example.com, локальный 10.0.0.5:5000); строки перетаскиваются только за видимую ручку-полоски справа (.reg-handle, три горизонтальные линии, data-act=reg-reorder); тап по строке открывает форму, порядок сохраняется в UserDefaults, верхний реестр — приоритетный при поиске образов без явного реестра; при отсутствии образа во всех реестрах запуск останавливается с ошибкой без автоповторов. Подсказка #regPriorityHint: «Верхний реестр — приоритетный при поиске образов. Перетаскивайте строки за полоски, чтобы изменить порядок.»; «+» добавляет реестр, долгое нажатие/контекстное меню — удалить (Docker Hub остаётся в списке)."],
     registry: ["", "Реестр · вход", "Форма: адрес (registry.example.com, 10.0.0.5:5000), логин и токен — необязательны (пустые поля = реестр без входа, публичные образы), поле токена скрыто и имеет кнопку-глазик #regTokenEye (переключение password↔text без потери текста, i-eye/i-eye-off, плейсхолдер «необязательно» для новой записи; при редактировании сохранённого реестра — маска «••••1f2e · сохранён» и подпись «Токен уже сохранён — оставьте поле пустым, чтобы не менять»; ? на месте), после сохранения токен показывается только маской ••••1f2e, «Без TLS (http)» для локальных реестров, «?» — нейтральная подсказка про токен, «Сохранить» и «Удалить» с подтверждением."],
     ipad: ["23", "iPad · боковая панель", "Та же модель, адаптивная: сайдбар (ядро всегда внизу), список с группой в цветной рамке и детали рядом. Ложится на iPadOS 18 (sidebarAdaptable)."]
   };
@@ -6727,6 +6736,7 @@ CMD ["python3", "app.py"]</textarea>
       var smodal = document.getElementById('storageDelModal'); if (smodal) smodal.style.display = 'flex';
     }
     else if (a === 'open-ios-settings'){ showToast('Открываем Настройки устройства…'); }
+    else if (a === 'reg-reorder'){ e.preventDefault(); return; }
     else if (a === 'add-app'){ go('create'); }
     else if (a === 'logs-sessions'){ var lg = document.getElementById('s-logs'); if (lg) go('logs'); showToast('Сеанс: 3 · сегодня 14:02'); }
     else if (a === 'engine-stop'){ if (typeof clearFirstRunTimers === 'function') clearFirstRunTimers(); enginePrepared = true; applyEngineState('off'); setEngineChipActive('off'); showToast('Ядро остановлено'); }
@@ -9417,19 +9427,72 @@ CMD ["python3", "app.py"]</textarea>
   var regPlusBtn = document.getElementById('regPlusBtn');
   if (regPlusBtn) regPlusBtn.addEventListener('click', function(){ regOpenForm('', '', null, false); });
   var dhLoginBtn = document.getElementById('dhLoginBtn');
-  if (dhLoginBtn) dhLoginBtn.addEventListener('click', function(){ regOpenForm('', '', null, true); });
+  if (dhLoginBtn) dhLoginBtn.addEventListener('click', function(e){ if (e) e.stopPropagation(); regOpenForm('', '', null, true); });
   document.addEventListener('click', function(e){
     var row = e.target.closest && e.target.closest('.reg-row');
     if (!row) return;
+    if (e.target.closest('#dhLoginBtn')) return;
+    if (e.target.closest('.reg-handle')) return;
+    if (row.getAttribute('data-dh') === '1'){
+      regOpenForm('', '', null, true);
+      return;
+    }
     regOpenForm(row.getAttribute('data-reg'), row.getAttribute('data-login'), row, false);
   });
   document.addEventListener('contextmenu', function(e){
     var row = e.target.closest && e.target.closest('.reg-row');
     if (!row) return;
+    if (e.target.closest('.reg-handle')) return;
+    if (row.getAttribute('data-dh') === '1') return;
     e.preventDefault();
     pendingRegDel = row;
     var dt = document.getElementById('regDelText'); if (dt) dt.textContent = row.getAttribute('data-reg');
     var m = document.getElementById('regDelModal'); if (m) m.style.display = 'flex';
+  });
+  var regDragRow = null;
+  function clearRegDropMarks(){
+    document.querySelectorAll('.reg-row.drop-before,.reg-row.drop-after').forEach(function(r){ r.classList.remove('drop-before', 'drop-after'); });
+  }
+  document.addEventListener('dragstart', function(e){
+    var handle = e.target.closest && e.target.closest('.reg-handle');
+    if (!handle) return;
+    var row = handle.closest('.reg-row');
+    if (!row) return;
+    regDragRow = row;
+    row.classList.add('dragging');
+    try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', row.getAttribute('data-reg') || ''); } catch(_){}
+  });
+  document.addEventListener('dragover', function(e){
+    if (!regDragRow) return;
+    var list = e.target.closest && e.target.closest('#regList');
+    if (!list) return;
+    var target = e.target.closest && e.target.closest('.reg-row');
+    if (!target || target === regDragRow) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    clearRegDropMarks();
+    var r = target.getBoundingClientRect();
+    target.classList.add(e.clientY > r.top + r.height / 2 ? 'drop-after' : 'drop-before');
+  });
+  document.addEventListener('drop', function(e){
+    if (!regDragRow) return;
+    var target = e.target.closest && e.target.closest('#regList .reg-row');
+    if (!target || target === regDragRow) return;
+    e.preventDefault();
+    var list = document.getElementById('regList');
+    var r = target.getBoundingClientRect();
+    var after = e.clientY > r.top + r.height / 2;
+    if (list) list.insertBefore(regDragRow, after ? target.nextSibling : target);
+    clearRegDropMarks();
+    regDragRow.classList.remove('dragging');
+    regDragRow = null;
+    showToast('Порядок реестров изменён');
+  });
+  document.addEventListener('dragend', function(){
+    if (!regDragRow) return;
+    regDragRow.classList.remove('dragging');
+    regDragRow = null;
+    clearRegDropMarks();
   });
   var regDelBtn = document.getElementById('regDelBtn');
   if (regDelBtn) regDelBtn.addEventListener('click', function(){
@@ -9479,7 +9542,8 @@ CMD ["python3", "app.py"]</textarea>
       nr.setAttribute('data-login', login);
       nr.innerHTML = '<span class="tile sm g-dark"><svg class="ic"><use href="#i-layers"/></svg></span>' +
         '<div class="grow"><div class="t mono" style="font-size:14px"></div><div class="sub"></div></div>' +
-        '<span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>';
+        '<span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span>' +
+        '<span class="reg-handle" data-act="reg-reorder" role="button" tabindex="0" draggable="true" title="Перетащить реестр" aria-label="Перетащить реестр"><svg class="ic"><use href="#i-grip"/></svg></span>';
       nr.querySelector('.t').textContent = addr;
       nr.querySelector('.sub').textContent = login ? 'логин ' + login : 'Без входа';
       list.appendChild(nr);
