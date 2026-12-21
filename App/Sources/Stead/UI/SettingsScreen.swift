@@ -99,7 +99,7 @@ struct SettingsScreen: View {
                 Text("Владелец")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(SteadColors.label)
-                Text("Аккаунта нет · всё хранится на iPhone")
+                Text("Аккаунта нет · всё хранится на устройстве")
                     .font(SteadFont.caption)
                     .foregroundStyle(SteadColors.label2)
             }
@@ -289,7 +289,7 @@ struct SettingsScreen: View {
     }
 }
 
-/// Сведения о свободном месте на iPhone (общий системный том).
+/// Сведения о свободном месте на устройстве (общий системный том).
 struct StorageInfo: Equatable {
     let total: Int64
     let free: Int64

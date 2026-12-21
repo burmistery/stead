@@ -174,6 +174,7 @@ struct SwipeDeleteRow<Content: View>: View {
     @State private var offset: CGFloat = 0
     @State private var opened = false
     @State private var dragStart: CGFloat?
+    @State private var blockID = "swipe-delete-\(UUID().uuidString)"
 
     private let revealWidth: CGFloat = 96
     private let fullSwipeWidth: CGFloat = 176
@@ -208,12 +209,14 @@ struct SwipeDeleteRow<Content: View>: View {
                             if dragStart == nil {
                                 guard abs(gesture.translation.width) > abs(gesture.translation.height) else { return }
                                 dragStart = opened ? -revealWidth : 0
+                                PageSwipeDragLock.shared.isDraggingItem = true
                             }
                             let base = dragStart ?? 0
                             offset = min(0, max(-fullSwipeWidth, base + gesture.translation.width))
                         }
                         .onEnded { gesture in
                             dragStart = nil
+                            PageSwipeDragLock.shared.isDraggingItem = false
                             let horizontal = abs(gesture.translation.width) >= abs(gesture.translation.height)
                             if !horizontal {
                                 withAnimation(.easeInOut(duration: 0.16)) {
@@ -241,6 +244,13 @@ struct SwipeDeleteRow<Content: View>: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: SteadMetrics.cardRadius, style: .continuous))
         .contentShape(Rectangle())
+        .pageSwipeBlockMarker(id: blockID)
+        .onDisappear {
+            if dragStart != nil {
+                dragStart = nil
+                PageSwipeDragLock.shared.isDraggingItem = false
+            }
+        }
     }
 }
 
@@ -262,7 +272,7 @@ extension ContainerRestartMode {
         case .no: return "Нет"
         case .onFailure: return "При сбое"
         case .always: return "Всегда"
-        case .unlessStopped: return "Пока запущено"
+        case .unlessStopped: return "Пока не остановлено"
         }
     }
 }
@@ -417,7 +427,7 @@ enum DockerRunParser {
                     let parts = body.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
                     if parts.count == 3 {
                         // 127.0.0.1:8080:80 — привязку к IP форма не хранит,
-                        // но сам порт телефона и порт приложения сохраняем.
+                        // но сам порт устройства и порт приложения сохраняем.
                         result.ports.append((parts[1], parts[2], proto))
                     } else if parts.count == 2 {
                         result.ports.append((parts[0], parts[1], proto))

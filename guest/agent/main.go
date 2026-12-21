@@ -698,7 +698,7 @@ func (a *Agent) findImageInfo(ref string) (imageName string, targetDigest string
 			return info.Name, digest, nil
 		}
 	}
-	return "", "", fmt.Errorf("%w: образ %s не найден в containerd (нужна подготовка на iPhone)", errdefs.ErrNotFound, ref)
+	return "", "", fmt.Errorf("%w: образ %s не найден в containerd (нужна подготовка на устройстве)", errdefs.ErrNotFound, ref)
 }
 
 func (a *Agent) handleRemoveImage(w http.ResponseWriter, rawID string) {

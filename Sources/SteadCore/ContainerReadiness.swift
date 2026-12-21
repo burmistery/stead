@@ -28,7 +28,7 @@ public enum ContainerReadinessState: String, Equatable, Sendable, Codable {
 public struct ContainerReadiness: Equatable, Sendable {
     public var state: ContainerReadinessState
     public var detail: String
-    /// Проверенный опубликованный TCP-порт на телефоне (если есть).
+    /// Проверенный опубликованный TCP-порт на устройстве (если есть).
     public var port: Int?
     public var checkedAt: Date?
 

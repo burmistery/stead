@@ -34,7 +34,7 @@ public struct ContainerEditSnapshot: Equatable, Sendable {
 public enum ContainerEditAction: Equatable, Sendable {
     /// Скачать/подготовить новый образ в Docker (ВМ запущена).
     case prepareImageInDocker
-    /// Скачать новый образ на iPhone (OCI + containerd на images.img, ВМ выключена).
+    /// Скачать новый образ на устройстве (OCI + containerd на images.img, ВМ выключена).
     case downloadImageOnPhone
     /// Снять старый контейнер и пересоздать в Docker.
     case replaceOldContainer

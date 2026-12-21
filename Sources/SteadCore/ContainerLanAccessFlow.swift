@@ -32,8 +32,8 @@ public enum ContainerLanAccessFlow {
         return ContainerLanAccessChange(containers: list, changed: true)
     }
 
-    /// Адрес привязки проброса портов на телефоне: `0.0.0.0` для доступа из
-    /// локальной сети, `127.0.0.1` — только с iPhone.
+    /// Адрес привязки проброса портов на устройстве: `0.0.0.0` для доступа из
+    /// локальной сети, `127.0.0.1` — только с устройства.
     public static func bindAddress(lanAccess: Bool) -> String {
         lanAccess ? "0.0.0.0" : "127.0.0.1"
     }

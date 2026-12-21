@@ -6,7 +6,7 @@ import DockerAPIKit
 // Docker Hub, «Реестры и входы» и выпадающий список установленных образов.
 // Сборка из Dockerfile убрана из v1 (вернём в v2) — «+» здесь нет.
 // Никаких «готовых приложений» из макета: карточки каталога приходят из
-// Docker Hub, установленные образы — из хранилища iPhone и гостевого Docker.
+// Docker Hub, установленные образы — из хранилища устройства и гостевого Docker.
 
 struct LibraryScreen: View {
     @EnvironmentObject private var controller: EngineController

@@ -266,7 +266,7 @@ struct VolumesScreen: View {
               let capacity = values.volumeAvailableCapacityForImportantUsage, capacity > 0 else {
             return loc("Тома данных ваших приложений")
         }
-        return loc("Свободно на iPhone: %@", SteadFormat.bytes(capacity))
+        return loc("Свободно на устройстве: %@", SteadFormat.bytes(capacity))
     }
 
     private func deletePending() {

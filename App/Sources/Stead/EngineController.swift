@@ -145,7 +145,7 @@ final class ImageDownloadToken: @unchecked Sendable {
 }
 
 enum EngineRunner {
-    /// 1536 МБ, а не 2048: на iPhone 16 Pro при 2048 МБ + контейнере с /dev/shm 1 ГБ
+    /// 1536 МБ, а не 2048: на устройстве 16 Pro при 2048 МБ + контейнере с /dev/shm 1 ГБ
     /// приложение убил jetsam (лимит на процесс ≈ 3,3 ГБ, включая TCI-буферы QEMU).
     /// Производительность Doom упирается в интерпретатор TCI, а не в RAM.
     static let memoryMB = SteadConfig.VM.memoryMB
@@ -229,7 +229,7 @@ enum EngineRunner {
         let golden = store.isUsable(guestIdentity: identity, memoryMB: plan.memoryMB, cpus: plan.cpus)
         if golden {
             status.phase = .preparing
-            status.detail = "готовлю образы на диске iPhone"
+            status.detail = "готовлю образы на диске устройства"
             await report(status)
             log.info("образы", "готовлю containerd на images.img (ВМ выключена, гость не запускается)")
             log.debug("memory", "память до подготовки образов: \(EngineController.footprintMB()) МБ")
@@ -246,7 +246,7 @@ enum EngineRunner {
                 )
                 log.info(
                     "образы",
-                    "containerd на диске iPhone готов: образов \(report.images), новых слоёв \(report.addedLayers), удалено образов \(report.removedImages.count)"
+                    "containerd на диске устройства готов: образов \(report.images), новых слоёв \(report.addedLayers), удалено образов \(report.removedImages.count)"
                 )
                 log.debug("memory", "память после подготовки образов: \(EngineController.footprintMB()) МБ (за \(elapsed(since: syncStart)) с)")
             } catch {
@@ -794,7 +794,7 @@ enum EngineRunner {
         return nil
     }
 
-    /// Включить ВМ в текущем процессе: подготовить образы на iPhone (гость
+    /// Включить ВМ в текущем процессе: подготовить образы на устройстве (гость
     /// стоит на паузе), вернуть состояние ВМ к раннему golden через
     /// `snapshot-load` в qcow2-диске состояния и снова довести Docker до
     /// готовности. Рабочие raw-диски при этом не откатываются.
@@ -807,7 +807,7 @@ enum EngineRunner {
         report: @escaping @Sendable (EngineStatus) async -> Void
     ) async -> EngineRunResult {
         let startedAt = Date()
-        var status = EngineStatus(phase: .preparing, detail: "готовлю образы на диске iPhone")
+        var status = EngineStatus(phase: .preparing, detail: "готовлю образы на диске устройства")
         await report(status)
 
         func failed(_ reason: String) async -> EngineRunResult {
@@ -843,7 +843,7 @@ enum EngineRunner {
             )
             log.info(
                 "образы",
-                "containerd на диске iPhone готов: образов \(report.images), новых слоёв \(report.addedLayers), удалено образов \(report.removedImages.count)"
+                "containerd на диске устройства готов: образов \(report.images), новых слоёв \(report.addedLayers), удалено образов \(report.removedImages.count)"
             )
             log.debug("memory", "память после подготовки образов (движок на паузе): \(EngineController.footprintMB()) МБ (за \(elapsed(since: syncStart)) с)")
         } catch {
@@ -1053,7 +1053,7 @@ final class EngineController: ObservableObject {
     @Published var dockerImagesKnown = false
     @Published var dockerContainers: [DockerContainer] = []
     @Published var dockerContainersKnown = false
-    /// Образы, скачанные на iPhone в OCI-хранилище (доступны без Docker).
+    /// Образы, скачанные на устройстве в OCI-хранилище (доступны без Docker).
     @Published var localImages: [StoredImage] = []
     /// Контейнеры, созданные в приложении (доступны без Docker).
     @Published var localContainers: [LocalContainer] = []
@@ -1069,7 +1069,7 @@ final class EngineController: ObservableObject {
     /// Образы, которые прямо сейчас скачиваются/готовятся (строки, как их
     /// запросили). Пока образ качается, запускать контейнер с ним нельзя.
     @Published private(set) var downloadingImageReferences: Set<String> = []
-    /// IPv4 телефона в локальной сети для ссылок приложений (диагностика;
+    /// IPv4 устройства в локальной сети для ссылок приложений (диагностика;
     /// обновляется `refreshDeviceLanAddress()`).
     @Published private(set) var deviceLanAddress: String?
     /// Ошибка скачивания образа, которую можно исправить входом в реестр.
@@ -1154,7 +1154,7 @@ final class EngineController: ObservableObject {
     /// Диск данных: размер, операция расширения и сброса движка.
     @Published var dataDiskSizeBytes: Int64 = 0
     /// Занятое и свободное место файловых систем `data.img`/`images.img`,
-    /// прочитанное с iPhone при выключенном ядре (без Docker).
+    /// прочитанное с устройства при выключенном ядре (без Docker).
     @Published var dataDiskSpace: DiskSpaceInfo?
     @Published var imagesDiskSpace: DiskSpaceInfo?
     @Published var diskSpaceError: String?
@@ -1236,10 +1236,10 @@ final class EngineController: ObservableObject {
     private var readinessLastReachable: [String: Date] = [:]
     private var readinessTick = 0
     private var readinessRefreshing = false
-    /// Порты, которые приложение уже пробросило с телефона в гостя через QEMU.
+    /// Порты, которые приложение уже пробросило с устройства в гостя через QEMU.
     private var forwardedPorts: Set<Int> = []
     /// Адрес привязки для каждого проброшенного порта: `0.0.0.0` (из локальной
-    /// сети) или `127.0.0.1` (только с iPhone). Нужен, чтобы снять правило с
+    /// сети) или `127.0.0.1` (только с устройства). Нужен, чтобы снять правило с
     /// тем же адресом, с которым оно добавлялось, и переоформить при смене
     /// `lanAccess` у контейнера.
     private var forwardedBindAddresses: [Int: String] = [:]
@@ -1330,7 +1330,7 @@ final class EngineController: ObservableObject {
         do {
             try localStore.prepare()
         } catch {
-            log.warn("store", "хранилище iPhone не подготовилось: \(error)")
+            log.warn("store", "хранилище устройства не подготовилось: \(error)")
         }
         if templates == nil {
             log.error("app", "в бандле нет гостевых файлов (vmlinuz/guest.img.zlib)")
@@ -1421,7 +1421,7 @@ final class EngineController: ObservableObject {
 
 
     /// Приложение открылось: ВМ сама не стартует — только по кнопке.
-    /// Локальные образы и контейнеры уже на iPhone; состояние ВМ — выключена.
+    /// Локальные образы и контейнеры уже на устройстве; состояние ВМ — выключена.
     func startOnAppear() {
         guard !started else { return }
         started = true
@@ -1631,7 +1631,7 @@ final class EngineController: ObservableObject {
         status.isReady && handle.current != nil
     }
 
-    /// `data.img` можно читать и править с iPhone: ВМ выключена или остановлена
+    /// `data.img` можно читать и править с устройства: ВМ выключена или остановлена
     /// на паузе после размонтирования дисков, а Docker ещё не готов.
     private var localVolumeDiskAvailable: Bool {
         if status.phase == .idle { return true }
@@ -1744,7 +1744,7 @@ final class EngineController: ObservableObject {
             }
             applyLoadedVolumes(loaded)
         } catch {
-            applyVolumesError(Self.volumeErrorMessage(error), prefix: "список томов на диске iPhone недоступен")
+            applyVolumesError(Self.volumeErrorMessage(error), prefix: "список томов на диске устройства недоступен")
         }
     }
 
@@ -1850,7 +1850,7 @@ final class EngineController: ObservableObject {
                     try store.createVolume(name: internalName, labels: volumeLabels, refCounts: refCounts)
                 }
                 Self.rememberVolumeDisplayName(internalName: created.name, displayName: displayName)
-                log.debug("тома", "том создан на диске iPhone: \(created.name) («\(displayName)»)")
+                log.debug("тома", "том создан на диске устройства: \(created.name) («\(displayName)»)")
             }
             await loadVolumes()
             return nil
@@ -1877,7 +1877,7 @@ final class EngineController: ObservableObject {
                         refCounts: refCounts
                     )
                 }
-                log.debug("тома", "том удалён с диска iPhone: \(name)\(force ? " (force)" : "")")
+                log.debug("тома", "том удалён с диска устройства: \(name)\(force ? " (force)" : "")")
             }
             Self.removeVolumeDisplayNameMapping(name)
             await loadVolumes()
@@ -2267,9 +2267,9 @@ final class EngineController: ObservableObject {
         }
         if let oldDockerID {
             enqueuePendingDelete(containerID: oldDockerID, removeVolumes: false)
-            log.debug("контейнеры", "Docker выключен — контейнер \(displayName) перенесён в группу \(target ?? "без группы") на iPhone; пересоздание при включении ВМ, тома сохранятся")
+            log.debug("контейнеры", "Docker выключен — контейнер \(displayName) перенесён в группу \(target ?? "без группы") на устройстве; пересоздание при включении ВМ, тома сохранятся")
         } else {
-            log.debug("контейнеры", "контейнер \(displayName) перенесён в группу \(target ?? "без группы") на iPhone")
+            log.debug("контейнеры", "контейнер \(displayName) перенесён в группу \(target ?? "без группы") на устройстве")
         }
         loadLocalState()
         refreshLog()
@@ -2477,7 +2477,7 @@ final class EngineController: ObservableObject {
     }
 
     /// Перечитать список групп: при работающем Docker — из `/networks`,
-    /// иначе из локального хранилища iPhone.
+    /// иначе из локального хранилища устройства.
     func refreshGroups() {
         Task { await loadGroups() }
     }
@@ -2936,7 +2936,7 @@ final class EngineController: ObservableObject {
                         ? "(лог пуст — приложение ещё ничего не вывело)"
                         : result.text
                 case .failure(let error):
-                    let message = "Не удалось прочитать журнал с диска iPhone: \(error.localizedDescription)"
+                    let message = "Не удалось прочитать журнал с диска устройства: \(error.localizedDescription)"
                     self.containerLogsError = message
                     if self.containerLogsText.isEmpty {
                         self.containerLogsText = message
@@ -3361,7 +3361,7 @@ final class EngineController: ObservableObject {
         do {
             localImages = try localStore.images()
         } catch {
-            log.warn("store", "образы на iPhone не прочитались: \(error)")
+            log.warn("store", "образы на устройстве не прочитались: \(error)")
         }
         do {
             let engineLive = status.isReady && handle.current != nil
@@ -3371,7 +3371,7 @@ final class EngineController: ObservableObject {
                 localContainers = try localStore.markRunningContainersStopped().containers
             }
         } catch {
-            log.warn("store", "контейнеры на iPhone не прочитались: \(error)")
+            log.warn("store", "контейнеры на устройстве не прочитались: \(error)")
         }
     }
 
@@ -3557,7 +3557,7 @@ final class EngineController: ObservableObject {
                 // следующее включение ВМ не тратит время на распаковку слоёв
                 // и Docker стартует сразу с готовыми снапшотами.
                 await MainActor.run {
-                    self?.operationStage = "готовлю образы на диске iPhone"
+                    self?.operationStage = "готовлю образы на диске устройства"
                 }
                 log.info("образы", "готовлю containerd на images.img при выключении ВМ (гость остановлен)")
                 log.debug("memory", "память до подготовки образов (движок на паузе): \(EngineController.footprintMB()) МБ")
@@ -3574,7 +3574,7 @@ final class EngineController: ObservableObject {
                     let seconds = String(format: "%.1f", Date().timeIntervalSince(syncStart))
                     log.info(
                         "образы",
-                        "containerd на диске iPhone готов: образов \(report.images), новых слоёв \(report.addedLayers), удалено образов \(report.removedImages.count) (за \(seconds) с)"
+                        "containerd на диске устройства готов: образов \(report.images), новых слоёв \(report.addedLayers), удалено образов \(report.removedImages.count) (за \(seconds) с)"
                     )
                     log.debug("memory", "память после подготовки образов (движок на паузе): \(EngineController.footprintMB()) МБ")
                 } catch {
@@ -3616,7 +3616,7 @@ final class EngineController: ObservableObject {
                 var idle = EngineStatus()
                 idle.detail = reason == "остановлен последний контейнер"
                     ? "Ядро выключено — приложения остановлены, нажмите ▶ у приложения, чтобы включить ядро"
-                    : "Ядро выключено — образы и приложения можно готовить на iPhone"
+                    : "Ядро выключено — образы и приложения можно готовить на устройстве"
                 self.status = idle
                 log.info("engine", "ВМ выключена: Docker остановлен, диски сохранены")
                 self.refreshLog()
@@ -3865,12 +3865,12 @@ final class EngineController: ObservableObject {
         syncHostForwards(for: list)
     }
 
-    /// Проброс портов опубликованных контейнеров с телефона в гостя. После
+    /// Проброс портов опубликованных контейнеров с устройства в гостя. После
     /// холодной загрузки и восстановления снапшота таблица hostfwd у QEMU
     /// пустая (кроме служебных портов Docker API), поэтому её нужно собрать
     /// заново по живому списку контейнеров. Пробрасываются только порты
     /// реально запущенных контейнеров: остановленным и ожидающим порты не
-    /// нужны, а лишние слушающие порты на телефоне только мешают.
+    /// нужны, а лишние слушающие порты на устройстве только мешают.
     private func syncHostForwards(for containers: [DockerContainer]) {
         guard let instance = handle.current, QEMU.isAlive(instance) else { return }
         var reserved: Set<Int> = Set([
@@ -3882,10 +3882,10 @@ final class EngineController: ObservableObject {
         // не пробрасываем никогда, даже если контейнер создан в обход приложения:
         // hostfwd на этот порт открыл бы API движка снаружи.
         reserved.formUnion(SteadConfig.Ports.reserved.map(Int.init))
-        // Порт -> адрес привязки на телефоне. Если контейнер есть в локальных
+        // Порт -> адрес привязки на устройстве. Если контейнер есть в локальных
         // записях, адрес берётся из его `lanAccess`; у контейнеров из Docker
         // API/группы — из переключателя (по умолчанию выключен, только
-        // 127.0.0.1). `HostIP` из ответа Docker на телефон не влияет: наружу
+        // 127.0.0.1). `HostIP` из ответа Docker на устройство не влияет: наружу
         // публикуется только при явно включённом `lanAccess` или доступе
         // группы (групповой переключатель приоритетнее индивидуального).
         var wanted: [Int: String] = [:]
@@ -3914,7 +3914,7 @@ final class EngineController: ObservableObject {
                 forwardedPorts.insert(port)
                 forwardedBindAddresses[port] = bind
                 warnedForwardPorts.remove(port)
-                added.append(bind == "127.0.0.1" ? "\(port) (127.0.0.1, только iPhone)" : "\(port) (0.0.0.0, LAN и iPhone)")
+                added.append(bind == "127.0.0.1" ? "\(port) (127.0.0.1, только это устройство)" : "\(port) (0.0.0.0, LAN и это устройство)")
             } else if warnedForwardPorts.insert(port).inserted {
                 log.warn("порты", "проброс порта \(port) не добавлен: \(QEMU.lastError)")
             }
@@ -4108,7 +4108,7 @@ final class EngineController: ObservableObject {
         return nil
     }
 
-    /// Скачать образ напрямую из реестра в OCI-хранилище на iPhone: это не
+    /// Скачать образ напрямую из реестра в OCI-хранилище на устройстве: это не
     /// требует Docker. При выключенной ВМ образ сразу раскладывается в
     /// containerd на images.img силами iPhone; гость для этого не запускается.
     /// Учётные данные берутся из Keychain; если реестр требует вход,
@@ -4178,7 +4178,7 @@ final class EngineController: ObservableObject {
                 }
                 log.info(
                     "memory",
-                    "память после скачивания \(reference) (OCI на iPhone): \(Self.footprintMB()) МБ"
+                    "память после скачивания \(reference) (OCI на устройстве): \(Self.footprintMB()) МБ"
                 )
                 if vmOffline {
                     await MainActor.run {
@@ -4210,7 +4210,7 @@ final class EngineController: ObservableObject {
                     )
                     log.debug("memory", "память после раскладки \(reference) в containerd: \(Self.footprintMB()) МБ")
                 } else {
-                    log.info("образы", "образ сохранён на iPhone; в containerd на images.img попадёт после выключения ВМ")
+                    log.info("образы", "образ сохранён на устройстве; в containerd на images.img попадёт после выключения ВМ")
                 }
                 if token.isCancelled || Task.isCancelled {
                     if !hadImageBefore { try? layout.removeImage(reference: stored.reference) }
@@ -4224,7 +4224,7 @@ final class EngineController: ObservableObject {
                     ImageDownloadState.finish(reference, active: &self.downloadingImageReferences)
                     self.loadLocalState()
                     let size = ByteCountFormatter.string(fromByteCount: stored.sizeBytes, countStyle: .file)
-                    log.info("образы", "образ скачан на iPhone: \(stored.reference) · \(size) · \(stored.digest)")
+                    log.info("образы", "образ скачан на устройстве: \(stored.reference) · \(size) · \(stored.digest)")
                     self.operationBusy = false
                     self.operationStage = ""
                     self.pullProgress = DockerPullProgress(
@@ -4351,8 +4351,8 @@ final class EngineController: ObservableObject {
         operationError = nil
     }
 
-    /// Создать контейнер из локального образа с пробросом порта на телефон
-    /// (порт телефона = порт, опубликованный Docker в госте). Контейнер не
+    /// Создать контейнер из локального образа с пробросом порта на устройство
+    /// (порт устройства = порт, опубликованный Docker в госте). Контейнер не
     /// запускается: запуск — отдельной кнопкой ▶ у строки контейнера.
     func createContainer(
         image rawImage: String,
@@ -4420,7 +4420,7 @@ final class EngineController: ObservableObject {
             let containerPort = Int(containerPortText)
             let hostPort = Int(hostPortText)
             if containerPortText.isEmpty != hostPortText.isEmpty {
-                operationError = "для проброса порта укажите оба порта: приложения и телефона"
+                operationError = "для проброса порта укажите оба порта: приложения и устройства"
                 return
             }
             if let containerPort, containerPort < 1 || containerPort > 65535 {
@@ -4650,7 +4650,7 @@ final class EngineController: ObservableObject {
         } catch {
             let message = String(describing: error)
             operationError = message
-            log.error("контейнеры", "контейнер \(displayName) не сохранился на iPhone: \(message)")
+            log.error("контейнеры", "контейнер \(displayName) не сохранился на устройстве: \(message)")
             return
         }
         operationError = nil
@@ -4666,7 +4666,7 @@ final class EngineController: ObservableObject {
         )
         log.debug(
             "контейнеры",
-            "контейнер создан на iPhone: \(displayName), образ \(image), команда \(command.isEmpty ? "по умолчанию" : command.joined(separator: " ")), аргументы \(arguments.isEmpty ? "—" : arguments.joined(separator: " ")), порты \(portSummary.isEmpty ? "—" : portSummary), сеть \(lanAccess ? "LAN и iPhone" : "только iPhone"), перезапуск \(restartPolicy.mode.rawValue)\(restartPolicy.mode == .onFailure ? ":\(restartPolicy.maxRetries)" : ""), лимит памяти \(memoryLimitMB.map { "\($0) МБ" } ?? "—"), CPU \(nanoCpus.map { String(format: "%.2f", Double($0) / 1_000_000_000) } ?? "—"), томов \(cleanMounts.count)"
+            "контейнер создан на устройстве: \(displayName), образ \(image), команда \(command.isEmpty ? "по умолчанию" : command.joined(separator: " ")), аргументы \(arguments.isEmpty ? "—" : arguments.joined(separator: " ")), порты \(portSummary.isEmpty ? "—" : portSummary), сеть \(lanAccess ? "LAN и это устройство" : "только это устройство"), перезапуск \(restartPolicy.mode.rawValue)\(restartPolicy.mode == .onFailure ? ":\(restartPolicy.maxRetries)" : ""), лимит памяти \(memoryLimitMB.map { "\($0) МБ" } ?? "—"), CPU \(nanoCpus.map { String(format: "%.2f", Double($0) / 1_000_000_000) } ?? "—"), томов \(cleanMounts.count)"
         )
         for message in conflictMessages {
             log.warn("контейнеры", "\(displayName): \(message) — одновременно запустить оба контейнера нельзя")
@@ -4873,7 +4873,7 @@ final class EngineController: ObservableObject {
         return failure("Приложение не запустилось")
     }
 
-    /// Служебные порты телефона, которые нельзя публиковать контейнерам.
+    /// Служебные порты устройства, которые нельзя публиковать контейнерам.
     nonisolated static func reservedHostPorts() -> Set<Int> {
         var result: Set<Int> = [
             Int(SteadConfig.Ports.hostDocker),
@@ -5299,7 +5299,7 @@ final class EngineController: ObservableObject {
         refreshLog()
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
-                // Два контейнера на одном порту телефона одновременно
+                // Два контейнера на одном порту устройства одновременно
                 // запускать нельзя — проверяем до обращения к Docker.
                 if let localID, let local = (try? store.containers())?.first(where: { $0.id == localID }) {
                     let containers = (try? await client.listContainers(all: true)) ?? []
@@ -5569,7 +5569,7 @@ final class EngineController: ObservableObject {
         }
     }
 
-    /// Удалить образ: из хранилища iPhone и/или из Docker. Если Docker
+    /// Удалить образ: из хранилища устройства и/или из Docker. Если Docker
     /// выключен, удаление из Docker ставится в очередь и выполняется при
     /// включении ВМ. Контейнер, созданный из образа, не мешает удалению: если
     /// он запущен, он останавливается, его запись и снапшот остаются в
@@ -5592,7 +5592,7 @@ final class EngineController: ObservableObject {
         return await removeImageRow(row)
     }
 
-    /// Удалить образ: из хранилища iPhone и/или из Docker. Если Docker
+    /// Удалить образ: из хранилища устройства и/или из Docker. Если Docker
     /// выключен, удаление из Docker ставится в очередь и выполняется при
     /// включении ВМ. Контейнер, созданный из образа, не мешает удалению: если
     /// он запущен, он останавливается, его запись и снапшот остаются в
@@ -5613,8 +5613,8 @@ final class EngineController: ObservableObject {
     /// Удалить несколько выбранных образов одним пакетом: занимает
     /// `operationBusy` один раз (ждёт чужую операцию, а не отказывает своим
     /// же вызовам), при готовом Docker параллельно снимает образы в TaskGroup
-    /// и последовательно чистит хранилище iPhone, при выключенной ВМ убирает
-    /// все образы с дисков iPhone одним `ContainerdStore.sync`. В конце один
+    /// и последовательно чистит хранилище устройства, при выключенной ВМ убирает
+    /// все образы с дисков устройства одним `ContainerdStore.sync`. В конце один
     /// `refreshDocker`/`syncWithDocker`. Возвращает `nil` или текст ошибок
     /// через `"; "` (он же публикуется в `operationError`).
     @discardableResult
@@ -5648,7 +5648,7 @@ final class EngineController: ObservableObject {
         var failedReferences = Set<String>()
 
         if dockerReady {
-            logRef.info("образы", "удаляю образы (iPhone и Docker): \(references.joined(separator: ", "))")
+            logRef.info("образы", "удаляю образы (устройство и Docker): \(references.joined(separator: ", "))")
             do {
                 let containers = try await client.listContainers(all: true)
                 let dockerImagesList = try await client.listImages()
@@ -5738,7 +5738,7 @@ final class EngineController: ObservableObject {
                 logRef.error("образы", "удаление образов в Docker не удалось: \(message)")
             }
         } else {
-            logRef.info("образы", "удаляю образы с iPhone без Docker: \(references.joined(separator: ", "))")
+            logRef.info("образы", "удаляю образы с устройства без Docker: \(references.joined(separator: ", "))")
         }
 
         // Хранилище iPhone чистим в фоне и всегда для всех выбранных имён:
@@ -5750,7 +5750,7 @@ final class EngineController: ObservableObject {
             if let error = outcome.error {
                 errors.append("\(outcome.reference): \(error)")
                 failedReferences.insert(outcome.reference)
-                logRef.error("образы", "удаление \(outcome.reference) с iPhone не удалось: \(error)")
+                logRef.error("образы", "удаление \(outcome.reference) с устройства не удалось: \(error)")
             }
         }
 
@@ -5789,7 +5789,7 @@ final class EngineController: ObservableObject {
                     let message = String(describing: error)
                     errors.append(message)
                     failedReferences.formUnion(references)
-                    logRef.error("образы", "удаление образов с диска iPhone не удалось: \(message)")
+                    logRef.error("образы", "удаление образов с диска устройства не удалось: \(message)")
                 }
             }
             let targetIDs = Set(targets.compactMap(\.dockerID))
@@ -5849,7 +5849,7 @@ final class EngineController: ObservableObject {
             let log = self.log
             let store = localStore
             let knownDockerID = row.dockerID
-            log.info("образы", "удаляю образ (iPhone и Docker): \(name)")
+            log.info("образы", "удаляю образ (устройство и Docker): \(name)")
             do {
                 // Если список Docker устарел или образа не было в нём,
                 // всё равно проверяем Docker по имени: удаление должно
@@ -5872,7 +5872,7 @@ final class EngineController: ObservableObject {
                     try await client.removeImage(id: dockerID)
                 }
                 // iPhone всегда убирает образ у себя: при включённой ВМ
-                // образ удаляют и ВМ, и локальное хранилище iPhone.
+                // образ удаляют и ВМ, и локальное хранилище устройства.
                 try store.removeImage(reference: name)
                 operationBusy = false
                 operationStage = ""
@@ -5895,7 +5895,7 @@ final class EngineController: ObservableObject {
         if row.inStore {
             do {
                 try localStore.removeImage(reference: row.reference)
-                log.info("образы", "образ удалён с iPhone: \(name)")
+                log.info("образы", "образ удалён с устройства: \(name)")
             } catch {
                 let message = String(describing: error)
                 operationError = message
@@ -5912,7 +5912,7 @@ final class EngineController: ObservableObject {
         let pendingRemovals = pendingCleanup.imageReferences
         let pendingContainerRemovals = pendingCleanup.containerIDs
         operationBusy = true
-        operationStage = "убираю образ с диска iPhone"
+        operationStage = "убираю образ с диска устройства"
         let layout = localStore.layout
         let paths = self.paths
         // Править images.img можно только когда ВМ точно не исполняется и не
@@ -5941,7 +5941,7 @@ final class EngineController: ObservableObject {
         operationStage = ""
         if let failure {
             operationError = failure
-            log.error("образы", "удаление \(name) с диска iPhone не удалось: \(failure)")
+            log.error("образы", "удаление \(name) с диска устройства не удалось: \(failure)")
         }
         if let dockerID = row.dockerID {
             dockerImages.removeAll { $0.id == dockerID }
@@ -5955,7 +5955,7 @@ final class EngineController: ObservableObject {
         return failure
     }
 
-    /// Итог удаления контейнеров прямо на дисках iPhone (без запущенной ВМ).
+    /// Итог удаления контейнеров прямо на дисках устройства (без запущенной ВМ).
     private struct OfflineContainerRemovalOutcome: Sendable {
         var removedContainers = 0
         var removedStates = 0
@@ -6045,7 +6045,7 @@ final class EngineController: ObservableObject {
     /// и тома, которые не используются другими приложениями, затем
     /// пересоздать контейнер из образа с прежними настройками. Приложение
     /// остаётся остановленным; работает и при выключенном ядре (контейнер
-    /// убирается с дисков iPhone и пересоздастся при включении ядра), и при
+    /// убирается с дисков устройства и пересоздастся при включении ядра), и при
     /// готовом Docker. Общие тома других приложений не удаляются.
     /// `nil` — успех, иначе текст ошибки.
     @discardableResult
@@ -6072,7 +6072,7 @@ final class EngineController: ObservableObject {
         operationStage = "очищаю данные приложения \(displayName)"
         log.debug(
             "контейнеры",
-            "очистка данных \(displayName): \(dockerReady ? "Docker" : "диски iPhone"), dockerID \(dockerID?.prefix(12) ?? "—")"
+            "очистка данных \(displayName): \(dockerReady ? "Docker" : "диски устройства"), dockerID \(dockerID?.prefix(12) ?? "—")"
         )
         refreshLog()
         let client = dockerClient
@@ -6244,12 +6244,12 @@ final class EngineController: ObservableObject {
             } catch {
                 let message = String(describing: error)
                 operationError = message
-                log.error("контейнеры", "контейнер \(displayName) не удалился с iPhone: \(message)")
+                log.error("контейнеры", "контейнер \(displayName) не удалился с устройства: \(message)")
                 return
             }
         }
         guard let dockerID = row.dockerID else {
-            log.debug("контейнеры", "контейнер удалён с iPhone: \(displayName)")
+            log.debug("контейнеры", "контейнер удалён с устройства: \(displayName)")
             refreshLog()
             if groupBefore != nil {
                 Task { @MainActor [weak self] in await self?.collapseLoneGroups() }
@@ -6284,7 +6284,7 @@ final class EngineController: ObservableObject {
             let layout = localStore.layout
             let logRef = log
             operationBusy = true
-            operationStage = "удаляю приложение \(displayName) с дисков iPhone"
+            operationStage = "удаляю приложение \(displayName) с дисков устройства"
             logRef.debug("контейнеры", "убираю контейнер \(displayName) из containerd и с data.img без ВМ\(removeVolumes ? " вместе с томами" : "")")
             Task.detached(priority: .userInitiated) {
                 let outcome = EngineController.removeContainersOffline(
@@ -6318,12 +6318,12 @@ final class EngineController: ObservableObject {
                     if outcome.isSuccess {
                         self.log.debug(
                             "контейнеры",
-                            "контейнер удалён с iPhone: \(displayName) — убран из containerd (\(outcome.removedContainers)) и data.img (\(outcome.removedStates))\(outcome.removedVolumes.isEmpty ? "" : ", томов \(outcome.removedVolumes.joined(separator: ", "))")"
+                            "контейнер удалён с устройства: \(displayName) — убран из containerd (\(outcome.removedContainers)) и data.img (\(outcome.removedStates))\(outcome.removedVolumes.isEmpty ? "" : ", томов \(outcome.removedVolumes.joined(separator: ", "))")"
                         )
                     } else {
                         let message = outcome.failures.joined(separator: "; ")
                         self.operationError = message
-                        self.log.error("контейнеры", "удаление \(displayName) с дисков iPhone не удалось: \(message)")
+                        self.log.error("контейнеры", "удаление \(displayName) с дисков устройства не удалось: \(message)")
                     }
                     self.refreshLog()
                     if groupBefore != nil {
@@ -6375,7 +6375,7 @@ final class EngineController: ObservableObject {
 
     /// Фоновое удаление нескольких контейнеров: локальные записи и строки
     /// исчезают сразу; при готовом Docker удаление идёт через Docker API, при
-    /// выключенной ВМ контейнеры убираются сразу на дисках iPhone (containerd
+    /// выключенной ВМ контейнеры убираются сразу на дисках устройства (containerd
     /// и `data.img`). Удаление в Docker — параллельно в `TaskGroup` (без
     /// `operationBusy` по одному), в конце один раз обновляется Docker.
     /// Возвращает `nil` или текст ошибок (он же публикуется в `operationError`).
@@ -6409,7 +6409,7 @@ final class EngineController: ObservableObject {
         } catch {
             let message = String(describing: error)
             operationError = message
-            log.error("контейнеры", "фоновое удаление не сохранилось на iPhone: \(message)")
+            log.error("контейнеры", "фоновое удаление не сохранилось на устройстве: \(message)")
             return message
         }
         let dockerIDs = plannedDockerIDs
@@ -6459,7 +6459,7 @@ final class EngineController: ObservableObject {
             }
             if dockerReady || dockerIDs.isEmpty {
                 for row in rows {
-                    log.debug("контейнеры", "контейнер удалён с iPhone: \(row.displayName)")
+                    log.debug("контейнеры", "контейнер удалён с устройства: \(row.displayName)")
                 }
                 if !affectedGroups.isEmpty {
                     Task { @MainActor [weak self] in
@@ -6507,7 +6507,7 @@ final class EngineController: ObservableObject {
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
             operationBusy = true
-            operationStage = "убираю приложения с дисков iPhone"
+            operationStage = "убираю приложения с дисков устройства"
             logRef.debug("контейнеры", "убираю \(dockerIDs.count) контейнер(ов) из containerd и с data.img без ВМ\(removeVolumes ? " вместе с томами" : "")")
             let outcome = await Task.detached(priority: .userInitiated) {
                 EngineController.removeContainersOffline(
@@ -6531,7 +6531,7 @@ final class EngineController: ObservableObject {
                     dockerID: id,
                     succeeded: true
                 )
-                log.debug("контейнеры", "контейнер удалён с iPhone: \(namesByID[id] ?? String(id.prefix(12)))")
+                log.debug("контейнеры", "контейнер удалён с устройства: \(namesByID[id] ?? String(id.prefix(12)))")
             }
             do {
                 try store.savePendingDeletes(jobsPending)
@@ -6544,11 +6544,11 @@ final class EngineController: ObservableObject {
             let failureText = outcome.isSuccess ? nil : outcome.failures.joined(separator: "; ")
             if let failureText {
                 operationError = failureText
-                log.error("контейнеры", "удаление контейнеров с дисков iPhone не удалось: \(failureText)")
+                log.error("контейнеры", "удаление контейнеров с дисков устройства не удалось: \(failureText)")
             } else {
                 log.debug(
                     "контейнеры",
-                    "контейнеры убраны с дисков iPhone: containerd \(outcome.removedContainers), каталогов \(outcome.removedStates)\(outcome.removedVolumes.isEmpty ? "" : ", томов \(outcome.removedVolumes.count)")"
+                    "контейнеры убраны с дисков устройства: containerd \(outcome.removedContainers), каталогов \(outcome.removedStates)\(outcome.removedVolumes.isEmpty ? "" : ", томов \(outcome.removedVolumes.count)")"
                 )
             }
             refreshLog()
@@ -6967,7 +6967,7 @@ final class EngineController: ObservableObject {
                             _ = self.finishLocalEditedContainerSave(
                                 newLocal,
                                 oldDockerID: nil,
-                                logMessage: "приложение \(newLocal.displayName) изменено на iPhone"
+                                logMessage: "приложение \(newLocal.displayName) изменено на устройстве"
                             )
                             self.syncWithDocker(
                                 reason: "после изменения контейнера",
@@ -6992,7 +6992,7 @@ final class EngineController: ObservableObject {
             }
             return
         case .downloadImageOnPhone:
-            // ВМ выключена: готовим образ на iPhone (OCI + containerd на
+            // ВМ выключена: готовим образ на устройстве (OCI + containerd на
             // images.img), старый контейнер снимаем только после успеха.
             let reference = updated.imageReference
             let newLocal = updated
@@ -7030,8 +7030,8 @@ final class EngineController: ObservableObject {
                         newLocal,
                         oldDockerID: oldDockerID,
                         logMessage: oldDockerID == nil
-                            ? "приложение \(newLocal.displayName) изменено на iPhone"
-                            : "Ядро выключено — приложение \(newLocal.displayName) изменено на iPhone; оно пересоздастся при включении ядра, тома сохранятся"
+                            ? "приложение \(newLocal.displayName) изменено на устройстве"
+                            : "Ядро выключено — приложение \(newLocal.displayName) изменено на устройстве; оно пересоздастся при включении ядра, тома сохранятся"
                     )
                 }
             }
@@ -7052,9 +7052,9 @@ final class EngineController: ObservableObject {
         case .saveLocallyAndQueueDelete, .saveLocally:
             let message: String
             if oldDockerID != nil {
-                message = "Ядро выключено — приложение \(updated.displayName) изменено на iPhone; оно пересоздастся при включении ядра, тома сохранятся"
+                message = "Ядро выключено — приложение \(updated.displayName) изменено на устройстве; оно пересоздастся при включении ядра, тома сохранятся"
             } else {
-                message = "приложение \(updated.displayName) изменено на iPhone"
+                message = "приложение \(updated.displayName) изменено на устройстве"
             }
             _ = finishLocalEditedContainerSave(updated, oldDockerID: oldDockerID, logMessage: message)
             if wasRunning, dockerReady {
@@ -7246,8 +7246,8 @@ final class EngineController: ObservableObject {
     }
 
     /// Доступ к контейнеру из локальной сети: `false` (по умолчанию) —
-    /// слушать только 127.0.0.1 (проброс hostfwd на iPhone), `true` — 0.0.0.0
-    /// (LAN и iPhone). Работает и для контейнеров из Docker API/групп: для
+    /// слушать только 127.0.0.1 (проброс hostfwd на устройстве), `true` — 0.0.0.0
+    /// (LAN и это устройство). Работает и для контейнеров из Docker API/групп: для
     /// них значение хранится отдельно по Id/имени. При смене правило hostfwd
     /// переоформляется, при выключенной ВМ — при следующем запуске.
     func setContainerLanAccess(_ row: ContainerRow, enabled: Bool) {
@@ -7277,9 +7277,9 @@ final class EngineController: ObservableObject {
             syncHostForwards(for: dockerContainers)
             let address = refreshDeviceLanAddress()
             let changed = before.first { $0.id == local.id }?.lanAccess != enabled
-            log.info("порты", "доступ из локальной сети для \(row.displayName): \(enabled ? "включён (LAN и iPhone)" : "выключен (только iPhone)") — \(changed ? "сохранено без пересоздания" : "без изменений")")
+            log.info("порты", "доступ из локальной сети для \(row.displayName): \(enabled ? "включён (LAN и это устройство)" : "выключен (только это устройство)") — \(changed ? "сохранено без пересоздания" : "без изменений")")
             if enabled {
-                log.info("порты", "IPv4 телефона для ссылок приложений: \(address ?? "не определён (UI покажет 127.0.0.1)")")
+                log.info("порты", "IPv4 устройства для ссылок приложений: \(address ?? "не определён (UI покажет 127.0.0.1)")")
             }
             refreshLog()
             return
@@ -7296,14 +7296,14 @@ final class EngineController: ObservableObject {
         saveLanAccessOverrides()
         syncHostForwards(for: dockerContainers)
         let address = refreshDeviceLanAddress()
-        log.info("порты", "доступ из локальной сети для \(row.displayName): \(enabled ? "включён (LAN и iPhone)" : "выключен (только iPhone)")")
+        log.info("порты", "доступ из локальной сети для \(row.displayName): \(enabled ? "включён (LAN и это устройство)" : "выключен (только это устройство)")")
         if enabled {
-            log.info("порты", "IPv4 телефона для ссылок приложений: \(address ?? "не определён (UI покажет 127.0.0.1)")")
+            log.info("порты", "IPv4 устройства для ссылок приложений: \(address ?? "не определён (UI покажет 127.0.0.1)")")
         }
         refreshLog()
     }
 
-    /// IPv4 телефона в локальной сети — тот же, что UI берёт для ссылок «Всем в
+    /// IPv4 устройства в локальной сети — тот же, что UI берёт для ссылок «Всем в
     /// локальной сети»; `nil` значит, что адрес не определён и UI покажет
     /// 127.0.0.1. Доступно как published-свойство для диагностики.
     @discardableResult
@@ -7387,7 +7387,7 @@ final class EngineController: ObservableObject {
         syncHostForwards(for: dockerContainers)
         log.info(
             "порты",
-            "доступ из локальной сети для группы \(group.name): \(enabled ? "включён (LAN и iPhone)" : "выключен (индивидуальные настройки контейнеров)")"
+            "доступ из локальной сети для группы \(group.name): \(enabled ? "включён (LAN и это устройство)" : "выключен (индивидуальные настройки контейнеров)")"
         )
         refreshLog()
     }
@@ -7450,7 +7450,7 @@ final class EngineController: ObservableObject {
             }
         }
         guard let dockerID = row.dockerID else {
-            log.debug("контейнеры", "контейнер переименован на iPhone: \(row.displayName) → \(newName)")
+            log.debug("контейнеры", "контейнер переименован на устройстве: \(row.displayName) → \(newName)")
             refreshLog()
             return
         }
@@ -7536,7 +7536,7 @@ final class EngineController: ObservableObject {
             // `stead.name`. Очередь переименований нужна только как запасной
             // путь, если записи в containerd уже нет.
             operationBusy = true
-            operationStage = "переименовываю приложение на диске iPhone"
+            operationStage = "переименовываю приложение на диске устройства"
             let layoutStore = localStore
             let paths = self.paths
             let log = self.log
@@ -7557,7 +7557,7 @@ final class EngineController: ObservableObject {
                         self.operationBusy = false
                         self.operationStage = ""
                         if changed {
-                            log.debug("контейнеры", "контейнер переименован на iPhone: \(previousName) → \(newName)")
+                            log.debug("контейнеры", "контейнер переименован на устройстве: \(previousName) → \(newName)")
                         } else {
                             self.enqueuePendingRename(containerID: dockerID, name: labelName)
                             log.debug("контейнеры", "записи \(dockerID.prefix(12)) нет в containerd — переименование в Docker отложено до включения ВМ")
@@ -7579,7 +7579,7 @@ final class EngineController: ObservableObject {
                         self.operationStage = ""
                         self.operationError = message
                         self.loadLocalState()
-                        log.error("контейнеры", "переименование на iPhone \(previousName) → \(newName) не удалось: \(message)")
+                        log.error("контейнеры", "переименование на устройстве \(previousName) → \(newName) не удалось: \(message)")
                         self.refreshLog()
                     }
                 }
@@ -7588,7 +7588,7 @@ final class EngineController: ObservableObject {
     }
 
     /// Выполнить отложенные удаления и создать в Docker контейнеры, созданные
-    /// на iPhone при выключенной ВМ. Образы к этому моменту уже разложены в
+    /// на устройстве при выключенной ВМ. Образы к этому моменту уже разложены в
     /// containerd на `images.img` при выключенной ВМ; гостю остаётся только
     /// запустить контейнеры.
     func syncWithDocker(reason: String, onlyContainerID: String? = nil) {
@@ -7710,7 +7710,7 @@ final class EngineController: ObservableObject {
                     withDockerIDs: ids,
                     namesByID: namesByID
                 ), reconciled.changed {
-                    log.debug("контейнеры", "записи iPhone синхронизированы с Docker")
+                    log.debug("контейнеры", "записи устройства синхронизированы с Docker")
                 }
             }
 
@@ -7977,7 +7977,7 @@ final class EngineController: ObservableObject {
     /// Убедиться, что образ есть в Docker. Если образа нет — он скачивается из
     /// реестра в containerd гостя вместе с распаковкой слоёв в снапшоты
     /// (`POST /images/create`): так контейнер запускается и после удаления его
-    /// образа, и после скачивания образа на iPhone при работающей ВМ.
+    /// образа, и после скачивания образа на устройстве при работающей ВМ.
     private nonisolated static func ensureImageInDocker(
         reference: String,
         client: DockerClient,
@@ -9128,7 +9128,7 @@ extension EngineController {
     }
 
     /// Сводка для экрана «Система» без запущенного ядра: ресурсы из плана,
-    /// приложения и образы — из локального хранилища iPhone.
+    /// приложения и образы — из локального хранилища устройства.
     private func localSystemInfo() -> DockerSystemInfo {
         let memoryMB = plannedMemoryMB > 0 ? plannedMemoryMB : SteadConfig.VM.memoryMB
         let cpus = plannedCPUs > 0 ? plannedCPUs : SteadConfig.VM.cpus

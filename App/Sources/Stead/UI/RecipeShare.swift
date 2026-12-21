@@ -50,7 +50,7 @@ struct QRShareSheet: View {
                 VStack(spacing: 14) {
                     if let local, !local.lanAccess, let row = containerRow {
                         VStack(spacing: 10) {
-                            Text("Доступ только с этого iPhone")
+                            Text("Доступ только с этого устройства")
                                 .font(SteadFont.sub)
                                 .foregroundStyle(SteadColors.label)
                                 .multilineTextAlignment(.center)

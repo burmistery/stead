@@ -4,7 +4,7 @@ import DockerAPIKit
 import CodecKit
 
 /// Состояние контейнера, созданного в приложении. Создание не зависит от
-/// Docker: запись живёт на iPhone, а в Docker контейнер попадает при первой
+/// Docker: запись живёт на устройстве, а в Docker контейнер попадает при первой
 /// возможности (после запуска или разморозки ВМ).
 public enum LocalContainerState: String, Codable, Sendable {
     case pending
@@ -29,8 +29,8 @@ public struct ContainerMount: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// Публикация порта контейнера на телефоне. `hostPort == nil` — порт только
-/// объявлен внутри контейнера, без проброса на телефон.
+/// Публикация порта контейнера на устройстве. `hostPort == nil` — порт только
+/// объявлен внутри контейнера, без проброса на устройство.
 public struct PortMapping: Codable, Equatable, Hashable, Sendable {
     public var hostPort: Int?
     public var containerPort: Int
@@ -147,7 +147,7 @@ public struct ContainerLogConfig: Codable, Equatable, Sendable {
 }
 
 /// Контейнер, которым владеет приложение. Даже когда Docker выключен, запись
-/// о контейнере хранится на iPhone и видна в списке; `dockerID` появляется
+/// о контейнере хранится на устройстве и видна в списке; `dockerID` появляется
 /// после импорта образа и создания контейнера в Docker.
 public struct LocalContainer: Codable, Equatable, Sendable, Identifiable {
     public var id: String
@@ -170,7 +170,7 @@ public struct LocalContainer: Codable, Equatable, Sendable, Identifiable {
     /// Опубликованные порты контейнера (несколько на контейнер).
     public var ports: [PortMapping]
     /// Доступ к опубликованным портам из локальной сети (`0.0.0.0`);
-    /// `false` — только с этого iPhone (`127.0.0.1`).
+    /// `false` — только с этого устройства (`127.0.0.1`).
     public var lanAccess: Bool
     /// Запускать приложение при открытии Stead (после готовности Docker).
     public var autoStart: Bool
@@ -215,7 +215,7 @@ public struct LocalContainer: Codable, Equatable, Sendable, Identifiable {
     public var healthcheck: ContainerHealthcheck?
     /// Запускать процесс-инициализатор PID1 (как `docker run --init`).
     public var initProcess: Bool
-    /// Порты, открытые для сети контейнера без публикации на телефоне
+    /// Порты, открытые для сети контейнера без публикации на устройстве
     /// (`--expose`); `hostPort` не задаётся.
     public var exposedPorts: [PortMapping]
     /// Интерактивный режим/TTY (`docker run -t`): Tty и OpenStdin в Docker API.
@@ -423,7 +423,7 @@ public enum ContainerPortRules {
             }
             guard let hostPort = mapping.hostPort else { continue }
             guard (1024...65535).contains(hostPort) else {
-                return "порт телефона должен быть от 1024 до 65535"
+                return "порт устройства должен быть от 1024 до 65535"
             }
             if reservedPorts.contains(hostPort) {
                 if let reservedDescription, !reservedDescription.isEmpty {
@@ -650,7 +650,7 @@ public enum LocalStoreError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .io(let reason):
-            return "хранилище iPhone: \(reason)"
+            return "хранилище устройства: \(reason)"
         }
     }
 }
@@ -721,7 +721,7 @@ public struct LocalStore: Sendable {
         }
     }
 
-    /// Удалить образ из хранилища iPhone. Контейнеры, созданные из образа,
+    /// Удалить образ из хранилища устройства. Контейнеры, созданные из образа,
     /// остаются: их снапшоты живут в containerd отдельно, а недостающий образ
     /// скачается заново при запуске контейнера.
     public func removeImage(reference: String) throws {
@@ -782,7 +782,7 @@ public struct LocalStore: Sendable {
         }
     }
 
-    /// Группы контейнеров, сохранённые на iPhone. При выключенной ВМ список
+    /// Группы контейнеров, сохранённые на устройстве. При выключенной ВМ список
     /// групп ведётся локально и переносится в Docker при его появлении.
     public func groups() throws -> [LocalGroup] {
         try withLock {
@@ -826,7 +826,7 @@ public struct LocalStore: Sendable {
         }
     }
 
-    /// Свести записи iPhone с контейнерами живого Docker: если контейнер,
+    /// Свести записи устройства с контейнерами живого Docker: если контейнер,
     /// который приложение считает запущенным, в Docker отсутствует (после
     /// восстановления снимка старше изменений или Docker потерял контейнер),
     /// запись возвращается в `pending`, чтобы синхронизация создала его заново.
@@ -992,8 +992,8 @@ public struct ImageRow: Equatable, Sendable, Identifiable {
 
     public var presence: String {
         switch (inStore, inDocker) {
-        case (true, true): return "на iPhone · в ядре"
-        case (true, false): return "на iPhone"
+        case (true, true): return "на устройстве · в ядре"
+        case (true, false): return "на устройстве"
         case (false, true): return "в ядре"
         case (false, false): return "нет"
         }

@@ -22,7 +22,7 @@ public enum LocalVolumeError: Error, LocalizedError, CustomStringConvertible, Eq
         case .invalidPath(let message): return message
         case .tooLarge(let message): return message
         case .unavailable(let message): return message
-        case .io(let message): return "тома на диске iPhone: \(message)"
+        case .io(let message): return "тома на диске устройства: \(message)"
         }
     }
 }

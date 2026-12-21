@@ -111,9 +111,9 @@ struct RegistriesScreen: View {
         } message: { account in
             let title = account.displayHost
             if account.login.isEmpty {
-                Text(loc("Реестр %@ будет удалён. Образы останутся на iPhone.", title))
+                Text(loc("Реестр %@ будет удалён. Образы останутся на устройстве.", title))
             } else {
-                Text(loc("Вход для %@ будет удалён. Образы останутся на iPhone.", title))
+                Text(loc("Вход для %@ будет удалён. Образы останутся на устройстве.", title))
             }
         }
     }
@@ -332,9 +332,9 @@ struct RegistryFormScreen: View {
             Button("Отмена", role: .cancel) {}
         } message: {
             if existing?.login.isEmpty == true {
-                Text("Реестр будет удалён. Образы останутся на iPhone.")
+                Text("Реестр будет удалён. Образы останутся на устройстве.")
             } else {
-                Text("Вход будет удалён. Образы останутся на iPhone.")
+                Text("Вход будет удалён. Образы останутся на устройстве.")
             }
         }
     }

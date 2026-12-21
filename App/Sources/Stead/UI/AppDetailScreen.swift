@@ -315,7 +315,7 @@ struct AppDetailScreen: View {
                             .padding(.top, 4)
                         Text(controller.containerLanAccess(for: item.row)
                              ? loc("доступно с других устройств")
-                             : loc("только с этого iPhone"))
+                             : loc("только с этого устройства"))
                             .font(SteadFont.small)
                             .foregroundStyle(SteadColors.label2)
                     }
@@ -626,15 +626,15 @@ struct AppDetailScreen: View {
                             controller.setContainerLanAccess(item.row, enabled: false)
                         } label: {
                             if !controller.containerLanAccess(for: item.row) {
-                                Label("Только с этого iPhone", systemImage: Glyph.check.systemName)
+                                Label("Только с этого устройства", systemImage: Glyph.check.systemName)
                             } else {
-                                Text("Только с этого iPhone")
+                                Text("Только с этого устройства")
                             }
                         }
                     } label: {
                         KeyValueRow(
                             key: "Доступ",
-                            value: controller.containerLanAccess(for: item.row) ? "всем в локальной сети" : "только с этого iPhone",
+                            value: controller.containerLanAccess(for: item.row) ? "всем в локальной сети" : "только с этого устройства",
                             chevron: true
                         )
                     }

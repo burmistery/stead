@@ -409,7 +409,7 @@ public enum ContainerRunRules {
         return errors
     }
 
-    /// Проверка списка `--expose`: порты контейнера без публикации на телефоне.
+    /// Проверка списка `--expose`: порты контейнера без публикации на устройстве.
     public static func exposeValidationError(_ ports: [PortMapping]) -> String? {
         if ports.count > 64 {
             return "портов expose должно быть не больше 64"
@@ -417,7 +417,7 @@ public enum ContainerRunRules {
         var seen = Set<String>()
         for port in ports {
             if port.hostPort != nil {
-                return "expose не публикует порт на телефоне: укажите только порт приложения"
+                return "expose не публикует порт на устройстве: укажите только порт приложения"
             }
             if port.containerPort < 1 || port.containerPort > 65_535 {
                 return "порт expose должен быть от 1 до 65535"
