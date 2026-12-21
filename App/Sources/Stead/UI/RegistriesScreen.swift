@@ -194,6 +194,12 @@ struct RegistryFormScreen: View {
         existing?.isDockerHub == true || server.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "docker.io"
     }
 
+    /// У сохранённого реестра токен уже лежит в Keychain, но в форму не
+    /// возвращается: показываем маску и разрешаем сохранить без повторного ввода.
+    private var hasStoredToken: Bool {
+        existing.map { !$0.login.isEmpty } ?? false
+    }
+
     private var canSave: Bool {
         let serverText = server.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !serverText.isEmpty, !busy else { return false }
@@ -202,8 +208,9 @@ struct RegistryFormScreen: View {
         // Логин и токен необязательны: для реестра без входа (например ghcr.io
         // для публичных образов) сохраняется только адрес и «Без TLS». Если
         // заполнено одно поле — второе тоже нужно; Docker Hub без входа не
-        // сохраняется.
-        if hasLogin || hasToken { return hasLogin && hasToken }
+        // сохраняется. При редактировании сохранённого входа пустое поле
+        // токена означает «оставить текущий токен».
+        if hasLogin || hasToken { return hasLogin && (hasToken || hasStoredToken) }
         return !isDockerHubTarget
     }
 
@@ -225,6 +232,7 @@ struct RegistryFormScreen: View {
                     }
                     fieldRow(key: "Логин") {
                         TextField("необязательно", text: $login)
+                            .textContentType(nil)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .steadField()
@@ -232,35 +240,47 @@ struct RegistryFormScreen: View {
                     }
                     ListDivider()
                     fieldRow(key: "Токен или пароль", help: "registry-token") {
-                        HStack(spacing: 6) {
-                            Group {
-                                if showToken {
-                                    TextField("необязательно", text: $token)
-                                } else {
-                                    SecureField("необязательно", text: $token)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                let placeholder = hasStoredToken
+                                    ? (existing?.maskedToken ?? "••••")
+                                    : "необязательно"
+                                Group {
+                                    if showToken {
+                                        TextField(placeholder, text: $token)
+                                    } else {
+                                        SecureField(placeholder, text: $token)
+                                    }
                                 }
+                                .font(SteadFont.body)
+                                .foregroundStyle(SteadColors.label)
+                                .textContentType(nil)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                Button {
+                                    showToken.toggle()
+                                    Haptics.tap()
+                                } label: {
+                                    Image(systemName: showToken ? "eye.slash" : "eye")
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundStyle(SteadColors.label2)
+                                        .frame(width: 28, height: 28)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(showToken ? "Скрыть пароль" : "Показать пароль")
                             }
-                            .font(SteadFont.body)
-                            .foregroundStyle(SteadColors.label)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            Button {
-                                showToken.toggle()
-                                Haptics.tap()
-                            } label: {
-                                Image(systemName: showToken ? "eye.slash" : "eye")
-                                    .font(.system(size: 15, weight: .medium))
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 11)
+                            .background(SteadColors.searchField, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .disabled(busy)
+                            if hasStoredToken {
+                                Text(loc("Токен уже сохранён — оставьте поле пустым, чтобы не менять."))
+                                    .font(SteadFont.caption)
                                     .foregroundStyle(SteadColors.label2)
-                                    .frame(width: 28, height: 28)
-                                    .contentShape(Rectangle())
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(showToken ? "Скрыть пароль" : "Показать пароль")
                         }
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 11)
-                        .background(SteadColors.searchField, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .disabled(busy)
                     }
                     ListDivider()
                     Toggle(isOn: Binding(get: { allowInsecure }, set: { value in

@@ -357,7 +357,7 @@ struct LibraryScreen: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             if let prompt = controller.registrySignIn {
                                 Button(loc(prompt.title)) {
-                                    path.append(.registries)
+                                    path.append(.registry(prompt.displayHost))
                                 }
                                 .buttonStyle(SoftSmallButtonStyle())
                             }

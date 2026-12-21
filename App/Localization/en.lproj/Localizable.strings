@@ -800,3 +800,5 @@
 "Место для приложений, образов и данных увеличится до %lld ГБ. Приложения и данные сохранятся, но на время расширения приложения будут недоступны — это может занять несколько минут. После завершения запустите их заново." = "Space for apps, images, and data will increase to %lld GB. Apps and data will be kept, but apps will be unavailable during expansion — this may take a few minutes. Start them again when it finishes.";
 "Приложение вылетело" = "App quit unexpectedly";
 "Код выхода %lld — приложение завершилось само. Подробности в журнале." = "Exit code %lld — the app stopped on its own. See the log for details.";
+"Токен уже сохранён — оставьте поле пустым, чтобы не менять." = "The token is already saved — leave the field empty to keep it.";
+"Укажите логин — или удалите вход кнопкой «Удалить»" = "Enter a login — or remove the sign-in with Delete";

@@ -4015,13 +4015,19 @@ final class EngineController: ObservableObject {
             return "Укажите адрес реестра, например ghcr.io или 10.0.0.5:5000"
         }
         let loginText = login.trimmingCharacters(in: .whitespacesAndNewlines)
-        let tokenText = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        var tokenText = token.trimmingCharacters(in: .whitespacesAndNewlines)
         let host = RegistryCredentials.host(for: serverText)
+        let storedCredential = registryCredentials.credentials(for: host)
         // Логин и токен необязательны: реестр без входа сохраняем как запись
         // «адрес + Без TLS», образы из него качаются анонимно (так работает
         // ghcr.io для публичных образов). Docker Hub без входа не сохраняем —
         // у него своя карточка и вход нужен только ради лимита.
         if loginText.isEmpty && tokenText.isEmpty {
+            // Сохранённый вход не затираем пустой формой: удалить его можно
+            // только явной кнопкой «Удалить».
+            if let storedCredential, !storedCredential.login.isEmpty {
+                return "Укажите логин — или удалите вход кнопкой «Удалить»"
+            }
             if RegistryCredentials.isDockerHub(host) {
                 return "Для Docker Hub укажите логин и токен"
             }
@@ -4043,6 +4049,13 @@ final class EngineController: ObservableObject {
             return nil
         }
         guard !loginText.isEmpty else { return "Укажите логин — или оставьте оба поля входа пустыми" }
+        // Пустое поле токена при редактировании сохранённого входа означает
+        // «оставить прежний токен»: в UI токен не возвращается, только маска.
+        var reusedStoredToken = false
+        if tokenText.isEmpty, let storedCredential, !storedCredential.token.isEmpty {
+            tokenText = storedCredential.token
+            reusedStoredToken = true
+        }
         guard !tokenText.isEmpty else { return "Укажите токен или пароль" }
         let credentials = RegistryCredentials(
             server: serverText,
@@ -4050,15 +4063,20 @@ final class EngineController: ObservableObject {
             token: tokenText,
             allowInsecure: allowInsecure
         )
-        do {
-            try await RegistryCredentialVerifier(
-                transport: URLSessionRegistryTransport()
-            ).verify(credentials)
-        } catch let error as RegistryVerificationError {
-            log.warn("реестры", "проверка входа в \(credentials.host) не прошла: \(error.description)")
-            return error.description
-        } catch {
-            return "не удалось проверить вход: \(error.localizedDescription)"
+        // Если логин и токен не менялись, повторно проверять вход не нужно
+        // (например, при смене только «Без TLS»). Сменили логин со старым
+        // токеном — проверяем новую пару.
+        if !(reusedStoredToken && storedCredential?.login == loginText) {
+            do {
+                try await RegistryCredentialVerifier(
+                    transport: URLSessionRegistryTransport()
+                ).verify(credentials)
+            } catch let error as RegistryVerificationError {
+                log.warn("реестры", "проверка входа в \(credentials.host) не прошла: \(error.description)")
+                return error.description
+            } catch {
+                return "не удалось проверить вход: \(error.localizedDescription)"
+            }
         }
         do {
             try registryCredentials.save(credentials)
