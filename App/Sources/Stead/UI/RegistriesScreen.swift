@@ -1,19 +1,17 @@
-import CoreTransferable
 import SwiftUI
 import SteadCore
-import UniformTypeIdentifiers
 
 // Экран «Реестры и входы» (макет `s-registries`, требования §1.18, §2.21)
 // и форма реестра (`s-registry`). Учётные данные хранит EngineController в
 // Keychain; токен после сохранения в UI не возвращается — только маска.
 
-/// Внутренний payload перетаскивания строки реестра. Кодируем только для
-/// внутреннего drop внутри Stead; обычный текст наружу не отдаём.
-struct RegistryDragPayload: Transferable, Codable, Sendable {
-    let host: String
+/// Рамки строк реестров в координатах карточки — по ним определяется, на какую
+/// строку пользователь тянет полоску-ручку.
+private struct RegistryRowFrameKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
 
-    static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(for: RegistryDragPayload.self, contentType: .json)
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
 
@@ -22,7 +20,9 @@ struct RegistriesScreen: View {
     @Binding var path: [AppRoute]
     @State private var pendingDelete: RegistryAccount?
     @State private var reorderError: String?
+    @State private var draggingHost: String?
     @State private var dropTargetHost: String?
+    @State private var rowFrames: [String: CGRect] = [:]
 
     private struct RegistryRow: Identifiable {
         let host: String
@@ -60,7 +60,7 @@ struct RegistriesScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(loc("Верхний реестр — приоритетный при поиске образов. Перетаскивайте строки, чтобы изменить порядок."))
+                Text(loc("Верхний реестр — приоритетный при поиске образов. Перетаскивайте строки за полоски, чтобы изменить порядок."))
                     .font(SteadFont.caption)
                     .foregroundStyle(SteadColors.label2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -82,6 +82,10 @@ struct RegistriesScreen: View {
                             if index > 0 { ListDivider() }
                             registryRow(row)
                         }
+                    }
+                    .coordinateSpace(name: "registryList")
+                    .onPreferenceChange(RegistryRowFrameKey.self) { frames in
+                        if frames != rowFrames { rowFrames = frames }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: SteadMetrics.cardRadius, style: .continuous))
                     .steadCard()
@@ -137,65 +141,121 @@ struct RegistriesScreen: View {
     private func registryRow(_ row: RegistryRow) -> some View {
         Group {
             if let account = row.account {
-                Button {
-                    path.append(.registry(account.displayHost))
-                } label: {
-                    TiledRow(
-                        glyph: .cloud,
-                        tint: row.isDockerHub ? .blue : .indigo,
-                        title: account.displayHost,
-                        subtitle: subtitle(for: account),
-                        chevron: true
-                    ) { EmptyView() }
+                HStack(spacing: 0) {
+                    Button {
+                        path.append(.registry(account.displayHost))
+                    } label: {
+                        TiledRow(
+                            glyph: .cloud,
+                            tint: row.isDockerHub ? .blue : .indigo,
+                            title: account.displayHost,
+                            subtitle: subtitle(for: account),
+                            chevron: true
+                        ) { EmptyView() }
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            pendingDelete = account
+                        } label: {
+                            Label("Удалить", systemImage: "trash")
+                        }
+                    }
+                    dragHandle(for: row.host)
+                        .padding(.trailing, 4)
                 }
-                .buttonStyle(.plain)
             } else if row.isDockerHub {
-                dockerHubSignedOutRow
+                dockerHubSignedOutRow(host: row.host)
             } else {
-                Button {
-                    path.append(.registry(row.host))
-                } label: {
-                    TiledRow(
-                        glyph: .cloud,
-                        tint: .indigo,
-                        title: row.host,
-                        subtitle: "Без входа",
-                        chevron: true
-                    ) { EmptyView() }
+                HStack(spacing: 0) {
+                    Button {
+                        path.append(.registry(row.host))
+                    } label: {
+                        TiledRow(
+                            glyph: .cloud,
+                            tint: .indigo,
+                            title: row.host,
+                            subtitle: "Без входа",
+                            chevron: true
+                        ) { EmptyView() }
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    dragHandle(for: row.host)
+                        .padding(.trailing, 4)
                 }
-                .buttonStyle(.plain)
             }
         }
-        .contentShape(Rectangle())
         .background(
-            dropTargetHost == row.host
-                ? SteadColors.blue.opacity(0.08)
-                : Color.clear
-        )
-        .contextMenu {
-            if let account = row.account {
-                Button(role: .destructive) {
-                    pendingDelete = account
-                } label: {
-                    Label("Удалить", systemImage: "trash")
+            ZStack {
+                if dropTargetHost == row.host, draggingHost != row.host {
+                    SteadColors.blue.opacity(0.08)
+                }
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: RegistryRowFrameKey.self,
+                        value: [row.host: proxy.frame(in: .named("registryList"))]
+                    )
                 }
             }
+        )
+        .opacity(draggingHost == row.host ? 0.55 : 1)
+    }
+
+    /// Полоски-ручка для перетаскивания реестра: тянется сразу, без
+    /// долгого нажатия на строку; тап по строке по-прежнему открывает форму.
+    private func dragHandle(for host: String) -> some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(draggingHost == host ? SteadColors.blue : SteadColors.label3)
+            .frame(width: 38, height: 44)
+            .contentShape(Rectangle())
+            .accessibilityLabel("Переставить реестр")
+            .accessibilityHint("Потяните, чтобы изменить порядок реестров")
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 3, coordinateSpace: .named("registryList"))
+                    .onChanged { value in
+                        handleDragChanged(host: host, location: value.location)
+                    }
+                    .onEnded { value in
+                        handleDragEnded(host: host, location: value.location)
+                    }
+            )
+    }
+
+    private func handleDragChanged(host: String, location: CGPoint) {
+        if draggingHost == nil { draggingHost = host }
+        let target = targetHost(at: location.y)
+        let newTarget = target == host ? nil : target
+        if dropTargetHost != newTarget { dropTargetHost = newTarget }
+    }
+
+    private func handleDragEnded(host: String, location: CGPoint) {
+        let target = targetHost(at: location.y)
+        let source = host
+        draggingHost = nil
+        dropTargetHost = nil
+        guard let target, target != source else { return }
+        _ = moveRegistry(from: source, onto: target)
+    }
+
+    /// Строка под пальцем (по вертикали), а если палец вышел за список —
+    /// ближайшая по центру строка.
+    private func targetHost(at y: CGFloat) -> String? {
+        let frames = rows.compactMap { row -> (String, CGRect)? in
+            guard let frame = rowFrames[row.host], !frame.isNull, frame.height > 0 else { return nil }
+            return (row.host, frame)
         }
-        .draggable(RegistryDragPayload(host: row.host))
-        .dropDestination(for: RegistryDragPayload.self) { payloads, _ in
-            guard let payload = payloads.first else { return false }
-            return moveRegistry(from: payload.host, onto: row.host)
-        } isTargeted: { targeted in
-            if targeted {
-                dropTargetHost = row.host
-            } else if dropTargetHost == row.host {
-                dropTargetHost = nil
-            }
+        guard !frames.isEmpty else { return nil }
+        if let hit = frames.first(where: { y >= $0.1.minY && y <= $0.1.maxY }) {
+            return hit.0
         }
+        return frames.min { abs($0.1.midY - y) < abs($1.1.midY - y) }?.0
     }
 
     @ViewBuilder
-    private var dockerHubSignedOutRow: some View {
+    private func dockerHubSignedOutRow(host: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 GlyphTile(glyph: .cloud, tint: .blue, size: .sm)
@@ -208,6 +268,7 @@ struct RegistriesScreen: View {
                         .foregroundStyle(SteadColors.label2)
                 }
                 Spacer(minLength: 0)
+                dragHandle(for: host)
             }
             Button("Войти в Docker Hub") {
                 path.append(.registry("docker.io"))
