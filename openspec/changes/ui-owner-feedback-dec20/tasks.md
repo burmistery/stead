@@ -213,6 +213,6 @@
 - [x] Форма реестра: маска сохранённого токена + подпись, пустое поле сохраняет прежний токен; вход из ошибки закрытого образа ведёт в форму реестра
 - [x] ghcr.io: исправить проверку входа (placeholder scope в `RegistryCredentialVerifier`, `.packages/OCIKit`) — сделано (dev `4a649e8`), проверено `make test-packages PACKAGES="OCIKit"` (83/83) и `FORCE=1 make build`
 - [x] dev: ускорить добавление/удаление приложений из групп при запущенном ядре (быстрый путь network connect/disconnect без пересоздания контейнера; сделано `762dd21`)
-- [x] dev: все автоматические тома в формате `image-XXXXXXXX`, миграция существующих `filebrowser` / `filebrowser-edfdc939` без потери данных (`guest/agent/imagevolumes.go`; сделано `762dd21`)
+- [x] dev: все автоматические тома в формате `<образ>-XXXXXXXX` (исправлено 21.12: имя образа + 8 hex, например `memos-b1f11511`), миграция существующих `filebrowser` / `filebrowser-edfdc939` и прежнего `image-XXXXXXXX` без потери данных (`guest/agent/imagevolumes.go`, `Sources/SteadCore/ImageVolumeNames.swift`)
 - [x] `designer`: в `docs/design/stead-ui.html` секция «Запуск» с выпадающим списком `#engineStartModeSelect` в `s-enginesettings`; в `ui-concept.md` поведение режимов и заметка о `image-XXXXXXXX` (`2703d19`)
 - [ ] Проверка на iPhone: «Запуск ядра» — при «Вместе со Stead» ядро стартует при открытии и не гаснет после остановки приложений; сообщение про журналы не появляется при запуске ядра; тома автотомов `image-XXXXXXXX`; перенос в группу и выход из неё при запущенном ядре быстрые

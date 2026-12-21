@@ -3,15 +3,16 @@ import CodecKit
 
 /// Имена автоматических томов образов (`VOLUME` в Dockerfile).
 ///
-/// Каждый автоматический том называется `image-XXXXXXXX`, где `XXXXXXXX` —
+/// Каждый автоматический том называется `<образ>-XXXXXXXX`, где `<образ>` —
+/// базовое имя образа (`neosmemo/memos:stable` → `memos`), а `XXXXXXXX` —
 /// первые 8 символов lowercase hex SHA-256 от канонического имени образа и
 /// пути монтирования. Правило совпадает с `guest/agent/imagevolumes.go`:
 /// одинаковый образ и путь всегда дают одно имя (данные переиспользуются при
 /// пересоздании контейнера), разные образы или пути — разные имена.
 ///
 /// Здесь же — распознавание прежних имён (`filebrowser`,
-/// `filebrowser-<8hex>`) и перевод локальных записей контейнеров на новый
-/// формат, чтобы данные, созданные старыми версиями, не потерялись.
+/// `filebrowser-<8hex>`, `image-<8hex>`) и перевод локальных записей
+/// контейнеров на новый формат, чтобы данные не потерялись.
 public enum ImageVolumeNames {
     /// Каноническое имя образа — копия `normalizeImageRef` из гостевого агента:
     /// реестр, репозиторий и тег приводятся к `registry/repo:tag` (или
@@ -70,7 +71,7 @@ public enum ImageVolumeNames {
         return path
     }
 
-    /// Имя автоматического тома `image-XXXXXXXX` для образа и пути.
+    /// Имя автоматического тома `<образ>-XXXXXXXX` для образа и пути.
     public static func autoName(imageReference: String, target: String) -> String {
         var canonical = canonicalImageReference(imageReference)
         if canonical.isEmpty {
@@ -78,7 +79,20 @@ public enum ImageVolumeNames {
         }
         let key = canonical + "\u{0}" + cleanTarget(target)
         let hex = SHA256.hex(Data(key.utf8))
-        return "image-" + String(hex.prefix(8))
+        let base = autoNameBase(imageReference)
+        return base + "-" + String(hex.prefix(8))
+    }
+
+    /// Базовое имя образа для автотома, обрезанное так, чтобы вместе с
+    /// `-XXXXXXXX` имя не превышало 64 символов.
+    public static func autoNameBase(_ imageReference: String) -> String {
+        var base = legacyBaseName(imageReference: imageReference)
+        if base.utf8.count > 55 {
+            base = String(base.prefix(55))
+            base = base.trimmingCharacters(in: CharacterSet(charactersIn: "-_."))
+            if base.isEmpty { base = "volume" }
+        }
+        return base
     }
 
     /// Прежнее базовое имя тома по образу (`neosmemo/memos:stable` → `memos`).
@@ -105,14 +119,21 @@ public enum ImageVolumeNames {
         return name
     }
 
-    /// Имена, под которыми старый агент мог создать автоматический том для
-    /// данного образа и пути (`<образ>-<8hex пути>`, затем `<образ>`).
+    /// Имена, под которыми прежние версии могли создать автоматический том
+    /// для данного образа и пути: `<образ>-<8hex пути>`, `<образ>` и
+    /// `image-<8hex образа+пути>`.
     public static func legacyCandidates(imageReference: String, target: String) -> [String] {
         let base = legacyBaseName(imageReference: imageReference)
         let sum = SHA256.hex(Data(cleanTarget(target).utf8))
         let hashed = base + "-" + String(sum.prefix(8))
+        var canonical = canonicalImageReference(imageReference)
+        if canonical.isEmpty {
+            canonical = imageReference.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let key = canonical + "\u{0}" + cleanTarget(target)
+        let literal = "image-" + String(SHA256.hex(Data(key.utf8)).prefix(8))
         var out: [String] = []
-        for name in [hashed, base] where !out.contains(name) {
+        for name in [hashed, base, literal] where !out.contains(name) {
             out.append(name)
         }
         return out
@@ -124,7 +145,7 @@ public enum ImageVolumeNames {
     }
 
     /// Перевести тома локальной записи контейнера со старых автоматических имён
-    /// на `image-XXXXXXXX`. Явные пользовательские тома (`stead-vol-…`) и любые
+    /// на `<образ>-XXXXXXXX`. Явные пользовательские тома (`stead-vol-…`) и любые
     /// другие имена не трогаются. Возвращает обновлённый список и пары
     /// `старое → новое` для переноса каталогов томов.
     public static func migratedMounts(
@@ -136,12 +157,11 @@ public enum ImageVolumeNames {
         for index in result.indices {
             let mount = result[index]
             guard !mount.volumeName.isEmpty else { continue }
-            if mount.volumeName.hasPrefix("image-") { continue }
+            let newName = autoName(imageReference: imageReference, target: mount.containerPath)
+            guard newName != mount.volumeName else { continue }
             guard isLegacyAutoName(mount.volumeName, imageReference: imageReference, target: mount.containerPath) else {
                 continue
             }
-            let newName = autoName(imageReference: imageReference, target: mount.containerPath)
-            guard newName != mount.volumeName else { continue }
             let pair = (from: mount.volumeName, to: newName)
             if !renames.contains(where: { $0.from == pair.from && $0.to == pair.to }) {
                 renames.append(pair)

@@ -131,7 +131,7 @@ public final class LocalVolumeStore: @unchecked Sendable {
 
     /// Переименовать том на `data.img` (каталог и метаданные), сохранив все
     /// файлы и метки. Нужно для переноса старых автоматических томов образов
-    /// (`filebrowser`, `filebrowser-<8hex>`) в формат `image-XXXXXXXX`.
+    /// (`filebrowser`, `filebrowser-<8hex>`, `image-<8hex>`) в формат `<образ>-XXXXXXXX` (например `memos-b1f11511`).
     /// Новый том уже существует или старого нет — `false`, без ошибки, если
     /// переносить нечего (идемпотентно при повторном запуске).
     @discardableResult

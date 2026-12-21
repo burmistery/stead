@@ -3306,7 +3306,7 @@ final class EngineController: ObservableObject {
             }
             // Восстановление после сбоя: запись уже в новом формате, а старый
             // каталог на data.img мог остаться — тоже пробуем перенести.
-            for mount in list[index].mounts where mount.volumeName.hasPrefix("image-") {
+            for mount in list[index].mounts where !mount.volumeName.isEmpty {
                 let auto = ImageVolumeNames.autoName(
                     imageReference: list[index].imageReference,
                     target: mount.containerPath
@@ -3342,7 +3342,7 @@ final class EngineController: ObservableObject {
             if mapChanged {
                 UserDefaults.standard.set(map, forKey: VolumeNames.defaultsKey)
             }
-            log.debug("тома", "автоматические тома переведены в формат image-XXXXXXXX: \(recordRenames.count)")
+            log.debug("тома", "автоматические тома переведены в формат <образ>-XXXXXXXX: \(recordRenames.count)")
         }
         guard localVolumeDiskAvailable,
               !diskPairs.isEmpty,

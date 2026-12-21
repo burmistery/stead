@@ -378,6 +378,9 @@ func (a *Agent) startContainer(mc *managedContainer) (bool, error) {
 	if err := ensureMountDirs(mc.Mounts); err != nil {
 		return false, err
 	}
+	if err := a.syncContainerSpecMounts(mc); err != nil {
+		log.Printf("контейнер %s: обновление монтирований в spec: %v", mc.Name, err)
+	}
 
 	container, err := a.client.LoadContainer(a.ctx, mc.ID)
 	if err != nil {

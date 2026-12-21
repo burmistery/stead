@@ -21,3 +21,9 @@
 - [ ] Свайп по плитке для смены вкладки не открывает настройки приложения
 - [ ] Перетаскивание плитки в Telegram вставляет текст настроек
 - [ ] Меню «Поделиться»: новые названия, нет пунктов копирования, QR-код адреса, копирование в системном листе
+
+## Автотома `<образ>-XXXXXXXX` и запуск после миграции (dev, 21.12)
+
+- [x] Имя автотома — базовое имя образа + 8 hex хеша образа и пути (`memos-b1f11511`), а не буквальный префикс `image-`; прежние имена (`memos`, `memos-<hash>`, `image-<hash>`) распознаются и переносятся без потери данных (`Sources/SteadCore/ImageVolumeNames.swift`, `guest/agent/imagevolumes.go`)
+- [x] После переименования тома обновляется сохранённый OCI spec контейнера в containerd, иначе запуск падает `failed to fulfil mount request: open /var/lib/stead/volumes/<старое имя>: no such file or directory` (`guest/agent/imagevolumes.go`, `guest/agent/runtime.go`)
+- [ ] `designer`: заменить в `docs/design/ui-concept.md`, `ui-requirements.md` и `stead-ui.html` формат `image-XXXXXXXX` на `<образ>-XXXXXXXX` (пример `memos-XXXXXXXX`), убрав формулировку про буквальный префикс `image-`

@@ -7,15 +7,15 @@ final class ImageVolumeNamesTests: XCTestCase {
         // хеша у iPhone и гостя должно совпадать.
         XCTAssertEqual(
             ImageVolumeNames.autoName(imageReference: "neosmemo/memos:stable", target: "/var/opt/memos"),
-            "image-b1f11511"
+            "memos-b1f11511"
         )
         XCTAssertEqual(
             ImageVolumeNames.autoName(imageReference: "registry.example/team/app:1", target: "/cache"),
-            "image-bf2101a2"
+            "app-bf2101a2"
         )
         XCTAssertEqual(
             ImageVolumeNames.autoName(imageReference: "registry.example/team/app:1", target: "/data"),
-            "image-a32fd31a"
+            "app-a32fd31a"
         )
         // Короткая ссылка и ссылка с latest — один и тот же образ.
         XCTAssertEqual(
@@ -73,5 +73,13 @@ final class ImageVolumeNamesTests: XCTestCase {
         )
         XCTAssertEqual(migrated.mounts[2].volumeName, "stead-vol-user")
         XCTAssertEqual(migrated.mounts[3].volumeName, "image-01234567")
+        // Прежний формат буквального префикса `image-XXXXXXXX` тоже переносится.
+        let literal = ImageVolumeNames.autoName(imageReference: "neosmemo/memos:stable", target: "/var/opt/memos")
+            .replacingOccurrences(of: "memos-", with: "image-")
+        let legacyLiteral = [ContainerMount(volumeName: literal, containerPath: "/var/opt/memos")]
+        let migratedLiteral = ImageVolumeNames.migratedMounts(legacyLiteral, imageReference: "neosmemo/memos:stable")
+        XCTAssertEqual(migratedLiteral.renames.count, 1)
+        XCTAssertEqual(migratedLiteral.renames[0].from, literal)
+        XCTAssertEqual(migratedLiteral.mounts[0].volumeName, "memos-b1f11511")
     }
 }

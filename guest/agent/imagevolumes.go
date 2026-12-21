@@ -12,6 +12,7 @@ import (
 	"time"
 
 	containerd "github.com/containerd/containerd/v2/client"
+	specs "github.com/opencontainers/runtime-spec/specs-go"
 )
 
 // missingImageVolumeTargets возвращает пути из image.Config.Volumes (VOLUME в
@@ -107,12 +108,38 @@ func cleanImageVolumeTarget(target string) string {
 	return clean
 }
 
+// imageAutoBase — базовое имя образа для автотома (`neosmemo/memos:stable` →
+// `memos`), обрезанное так, чтобы вместе с `-XXXXXXXX` имя не превышало 64
+// символов.
+func imageAutoBase(imageRef string) string {
+	base := imageVolumeBaseName(imageRef)
+	if len(base) > 55 {
+		base = strings.TrimRight(base[:55], "-_.")
+		if base == "" {
+			base = "volume"
+		}
+	}
+	return base
+}
+
 // imageVolumeName — имя автоматического тома для объявленного образом VOLUME:
-// `image-XXXXXXXX`, где XXXXXXXX — первые 8 lowercase hex SHA-256 от
-// канонического имени образа и пути монтирования. Одинаковый образ и путь
-// всегда дают одно имя (данные переиспользуются при пересоздании), разные
-// образы или пути — разные имена.
+// `<образ>-XXXXXXXX`, где `<образ>` — базовое имя образа (`memos`), а
+// XXXXXXXX — первые 8 lowercase hex SHA-256 от канонического имени образа и
+// пути монтирования. Одинаковый образ и путь всегда дают одно имя (данные
+// переиспользуются при пересоздании), разные образы или пути — разные имена.
 func imageVolumeName(imageRef, target string) string {
+	canonical := normalizeImageRef(imageRef)
+	if canonical == "" {
+		canonical = strings.TrimSpace(imageRef)
+	}
+	key := canonical + "\x00" + cleanImageVolumeTarget(target)
+	sum := sha256.Sum256([]byte(key))
+	return imageAutoBase(imageRef) + "-" + fmt.Sprintf("%x", sum[:4])
+}
+
+// literalImageVolumeName — прежнее имя `image-XXXXXXXX` (буквальный префикс
+// `image-` с тем же хешем): нужно только для поиска и переноса таких томов.
+func literalImageVolumeName(imageRef, target string) string {
 	canonical := normalizeImageRef(imageRef)
 	if canonical == "" {
 		canonical = strings.TrimSpace(imageRef)
@@ -154,7 +181,11 @@ func legacyImageVolumeNames(imageRef string, targets []string) []string {
 func legacyImageVolumeCandidates(imageRef, target string) []string {
 	base := imageVolumeBaseName(imageRef)
 	sum := sha256.Sum256([]byte(cleanImageVolumeTarget(target)))
-	candidates := []string{base + "-" + fmt.Sprintf("%x", sum[:4]), base}
+	candidates := []string{
+		base + "-" + fmt.Sprintf("%x", sum[:4]),
+		base,
+		literalImageVolumeName(imageRef, target),
+	}
 	out := make([]string, 0, len(candidates))
 	seen := map[string]bool{}
 	for _, name := range candidates {
@@ -316,6 +347,73 @@ func addImageVolumeMounts(imageRef string, declared []string, mounts []MountSpec
 	return out, nil
 }
 
+// refreshMountSources переписывает в OCI spec контейнера источники
+// bind-монтирований томов на актуальные пути из mount-записей. Нужно после
+// переименования тома: containerd хранит spec с абсолютным путём источника
+// (`/var/lib/stead/volumes/<имя>`), и без обновления spec запуск задачи падает
+// на runc `open /var/lib/stead/volumes/<старое имя>: no such file or
+// directory`.
+func refreshMountSources(spec *specs.Spec, mounts []MountSpec) bool {
+	if spec == nil {
+		return false
+	}
+	desired := make(map[string]string, len(mounts))
+	for _, m := range mounts {
+		target := strings.TrimSpace(m.Target)
+		if target == "" {
+			continue
+		}
+		switch m.Type {
+		case "volume":
+			if m.Name == "" {
+				continue
+			}
+			desired[filepath.Clean(target)] = filepath.Join(volumesDir, m.Name)
+		case "bind":
+			if m.Source == "" {
+				continue
+			}
+			desired[filepath.Clean(target)] = m.Source
+		}
+	}
+	changed := false
+	for i := range spec.Mounts {
+		m := &spec.Mounts[i]
+		if m.Type != "bind" {
+			continue
+		}
+		src, ok := desired[filepath.Clean(m.Destination)]
+		if ok && src != m.Source {
+			m.Source = src
+			changed = true
+		}
+	}
+	return changed
+}
+
+// syncContainerSpecMounts обновляет сохранённый в containerd OCI spec
+// контейнера под текущие монтирования (после переноса имени тома).
+func (a *Agent) syncContainerSpecMounts(mc *managedContainer) error {
+	if a == nil || a.client == nil || mc == nil {
+		return nil
+	}
+	a.mu.Lock()
+	mounts := append([]MountSpec{}, mc.Mounts...)
+	a.mu.Unlock()
+	container, err := a.client.LoadContainer(a.ctx, mc.ID)
+	if err != nil {
+		return err
+	}
+	spec, err := container.Spec(a.ctx)
+	if err != nil {
+		return err
+	}
+	if !refreshMountSources(spec, mounts) {
+		return nil
+	}
+	return container.Update(a.ctx, containerd.UpdateContainerOpts(containerd.WithSpec(spec)))
+}
+
 // updateContainerConfigLabels сохраняет изменённую конфигурацию контейнера
 // (например, переименованные автоматические тома) в метках containerd.
 func (a *Agent) updateContainerConfigLabels(mc *managedContainer) error {
@@ -406,6 +504,9 @@ func (a *Agent) migrateLegacyImageVolumes() {
 		a.mu.Unlock()
 		if err := a.updateContainerConfigLabels(mc); err != nil {
 			log.Printf("контейнер %s: сохранение новых имён томов: %v", mc.Name, err)
+		}
+		if err := a.syncContainerSpecMounts(mc); err != nil {
+			log.Printf("контейнер %s: обновление монтирований в spec: %v", mc.Name, err)
 		}
 	}
 }

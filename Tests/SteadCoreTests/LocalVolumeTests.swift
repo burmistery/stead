@@ -200,8 +200,8 @@ final class LocalVolumeTests: XCTestCase {
         _ = try store.writeFile(volume: old, path: "/db.sqlite", data: Data("files".utf8))
 
         let new = ImageVolumeNames.autoName(imageReference: "filebrowser/filebrowser", target: "/database")
-        XCTAssertTrue(new.hasPrefix("image-"))
-        XCTAssertEqual(new.count, 14)
+        XCTAssertTrue(new.hasPrefix("filebrowser-"))
+        XCTAssertEqual(new.count, "filebrowser-".count + 8)
         XCTAssertTrue(try store.renameVolume(from: old, to: new))
         // Повторный вызов идемпотентен.
         XCTAssertFalse(try store.renameVolume(from: old, to: new))

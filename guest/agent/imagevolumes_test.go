@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	specs "github.com/opencontainers/runtime-spec/specs-go"
 )
 
 func TestMissingImageVolumeTargetsSkipsExplicitMounts(t *testing.T) {
@@ -55,10 +57,10 @@ func TestAddImageVolumeMountsUsesImageNameAndReusesVolume(t *testing.T) {
 		t.Fatalf("ожидали один том, получили %+v", mounts)
 	}
 	m := mounts[0]
-	if m.Type != "volume" || m.Target != "/var/opt/memos" || m.ReadOnly || m.Name != "image-b1f11511" {
+	if m.Type != "volume" || m.Target != "/var/opt/memos" || m.ReadOnly || m.Name != "memos-b1f11511" {
 		t.Fatalf("неверное монтирование: %+v", m)
 	}
-	root := filepath.Join(volumesDir, "image-b1f11511")
+	root := filepath.Join(volumesDir, "memos-b1f11511")
 	if info, err := os.Stat(root); err != nil || !info.IsDir() {
 		t.Fatalf("каталог тома %s не создан: %v", root, err)
 	}
@@ -66,7 +68,7 @@ func TestAddImageVolumeMountsUsesImageNameAndReusesVolume(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listVolumeNames: %v", err)
 	}
-	if len(names) != 1 || names[0] != "image-b1f11511" {
+	if len(names) != 1 || names[0] != "memos-b1f11511" {
 		t.Fatalf("том не виден в списке томов: %v", names)
 	}
 	// Данные тома сохраняются при повторном подключении к новому контейнеру.
@@ -78,8 +80,8 @@ func TestAddImageVolumeMountsUsesImageNameAndReusesVolume(t *testing.T) {
 	if err != nil {
 		t.Fatalf("повторный addImageVolumeMounts: %v", err)
 	}
-	if len(again) != 1 || again[0].Name != "image-b1f11511" {
-		t.Fatalf("ожидали тот же том image-b1f11511, получили %+v", again)
+	if len(again) != 1 || again[0].Name != "memos-b1f11511" {
+		t.Fatalf("ожидали тот же том memos-b1f11511, получили %+v", again)
 	}
 	if data, err := os.ReadFile(marker); err != nil || string(data) != "data" {
 		t.Fatalf("данные тома потеряны при повторном подключении: %v", err)
@@ -88,14 +90,14 @@ func TestAddImageVolumeMountsUsesImageNameAndReusesVolume(t *testing.T) {
 
 func TestImageVolumeNamesForMultiplePaths(t *testing.T) {
 	names := imageVolumeNames("registry.example/team/app:1", []string{"/cache", "/data"})
-	if len(names) != 2 || names[0] != "image-bf2101a2" || names[1] != "image-a32fd31a" {
+	if len(names) != 2 || names[0] != "app-bf2101a2" || names[1] != "app-a32fd31a" {
 		t.Fatalf("imageVolumeNames = %v", names)
 	}
 	for _, name := range names {
-		if !strings.HasPrefix(name, "image-") || len(name) != len("image-")+8 {
-			t.Fatalf("имя тома не в формате image-XXXXXXXX: %q", name)
+		if !strings.HasPrefix(name, "app-") || len(name) != len("app-")+8 {
+			t.Fatalf("имя тома не в формате <образ>-XXXXXXXX: %q", name)
 		}
-		for _, r := range strings.TrimPrefix(name, "image-") {
+		for _, r := range strings.TrimPrefix(name, "app-") {
 			if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f')) {
 				t.Fatalf("хеш имени тома не lowercase hex: %q", name)
 			}
@@ -206,5 +208,65 @@ func TestSortedImageVolumes(t *testing.T) {
 	got := sortedImageVolumes(map[string]struct{}{"/b": {}, "/a": {}, "  ": {}})
 	if len(got) != 2 || got[0] != "/a" || got[1] != "/b" {
 		t.Fatalf("sortedImageVolumes = %v", got)
+	}
+}
+
+func TestLiteralImagePrefixVolumeIsMigrated(t *testing.T) {
+	saved := volumesDir
+	volumesDir = filepath.Join(t.TempDir(), "volumes")
+	t.Cleanup(func() { volumesDir = saved })
+
+	imageRef := "neosmemo/memos:stable"
+	target := "/var/opt/memos"
+	literal := literalImageVolumeName(imageRef, target)
+	if literal != "image-b1f11511" {
+		t.Fatalf("literalImageVolumeName = %q", literal)
+	}
+	legacyRoot := filepath.Join(volumesDir, literal)
+	if err := os.MkdirAll(legacyRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacyRoot, "memos.db"), []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mounts, err := addImageVolumeMounts(imageRef, []string{target}, nil)
+	if err != nil {
+		t.Fatalf("addImageVolumeMounts: %v", err)
+	}
+	want := "memos-b1f11511"
+	if len(mounts) != 1 || mounts[0].Name != want {
+		t.Fatalf("ожидали том %s, получили %+v", want, mounts)
+	}
+	data, err := os.ReadFile(filepath.Join(volumesDir, want, "memos.db"))
+	if err != nil || string(data) != "data" {
+		t.Fatalf("данные тома потеряны: %q, %v", data, err)
+	}
+	if _, err := os.Stat(legacyRoot); !os.IsNotExist(err) {
+		t.Fatalf("старый каталог остался: %v", err)
+	}
+}
+
+func TestRefreshMountSourcesRewritesVolumeBind(t *testing.T) {
+	saved := volumesDir
+	volumesDir = "/var/lib/stead/volumes"
+	t.Cleanup(func() { volumesDir = saved })
+
+	spec := &specs.Spec{Mounts: []specs.Mount{
+		{Type: "bind", Source: "/var/lib/stead/volumes/memos", Destination: "/var/opt/memos", Options: []string{"rbind", "rw"}},
+		{Type: "bind", Source: "/etc/hosts", Destination: "/etc/hosts"},
+		{Type: "tmpfs", Source: "tmpfs", Destination: "/tmp"},
+	}}
+	mounts := []MountSpec{{Type: "volume", Name: "memos-b1f11511", Target: "/var/opt/memos"}}
+	if !refreshMountSources(spec, mounts) {
+		t.Fatal("ожидали изменение spec")
+	}
+	if spec.Mounts[0].Source != "/var/lib/stead/volumes/memos-b1f11511" {
+		t.Fatalf("источник тома не обновлён: %q", spec.Mounts[0].Source)
+	}
+	if spec.Mounts[1].Source != "/etc/hosts" || spec.Mounts[2].Type != "tmpfs" {
+		t.Fatalf("посторонние монтирования изменены: %+v", spec.Mounts)
+	}
+	if refreshMountSources(spec, mounts) {
+		t.Fatal("повторный вызов не должен менять spec")
 	}
 }
