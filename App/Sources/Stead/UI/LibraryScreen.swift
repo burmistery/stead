@@ -806,6 +806,18 @@ struct LibraryScreen: View {
                     .foregroundStyle(SteadColors.label)
                     .lineLimit(2)
                 Spacer(minLength: 0)
+                if downloading {
+                    Button {
+                        controller.cancelImageDownload()
+                    } label: {
+                        Text(loc("Отменить"))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(SteadColors.blue)
+                            .padding(.vertical, 6)
+                            .padding(.horizontal, 8)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             if let progress = controller.pullProgress {
                 pullProgressBar(progress)

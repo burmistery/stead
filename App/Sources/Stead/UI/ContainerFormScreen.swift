@@ -89,6 +89,18 @@ struct ContainerFormScreen: View {
                                 .font(SteadFont.caption)
                                 .foregroundStyle(SteadColors.label2)
                             Spacer()
+                            if controller.imageDownloadReference != nil {
+                                Button {
+                                    controller.cancelImageDownload()
+                                } label: {
+                                    Text(loc("Отменить"))
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(SteadColors.blue)
+                                        .padding(.vertical, 6)
+                                        .padding(.horizontal, 8)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                         if let progress = controller.pullProgress {
                             if progress.totalBytes > 0 {
