@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="497" height="617" viewBox="0 0 497 617">
   <image href="sunfish-photo-bg.png" x="0" y="0" width="497" height="617" preserveAspectRatio="xMidYMid slice"/>
   <circle id="body-circle" cx="245" cy="314.94" r="134.46" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95"/>
-  <polygon id="nose-mouth-triangle" points="32,250 158,250 95,435.44" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95"/>
+  <polygon id="nose-mouth-triangle" points="74,250 200,250 137,429.88" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95"/>
 </svg>
