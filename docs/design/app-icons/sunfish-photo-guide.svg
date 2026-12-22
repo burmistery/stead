@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="497" height="617" viewBox="0 0 497 617">
   <image href="sunfish-photo-bg.png" x="0" y="0" width="497" height="617" preserveAspectRatio="xMidYMid slice"/>
   <circle id="body-circle" cx="245" cy="314.94" r="134.46" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95"/>
-  <path id="nose-mouth-triangle" d="M 74.0,270.56 C 116.0,237.01 158.0,237.01 200.0,270.56 C 217.68,337.0 196.68,387.28 137.0,421.4 C 77.32,387.28 56.32,337.0 74.0,270.56 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="miter" stroke-linecap="butt" opacity="0.95"/>
+  <path id="nose-mouth-triangle" d="M 74.0,263.52 C 116.0,236.68 158.0,236.68 200.0,263.52 C 209.95,326.72 188.95,377.0 137.0,414.36 C 85.05,377.0 64.05,326.72 74.0,263.52 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="miter" stroke-linecap="butt" opacity="0.95"/>
 </svg>
