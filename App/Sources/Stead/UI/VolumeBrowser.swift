@@ -241,18 +241,14 @@ struct VolumesScreen: View {
                     Label(loc("Импортировать том из файла"), systemImage: Glyph.drive.systemName)
                 }
             } label: {
-                Image(systemName: Glyph.ellipsis.systemName)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(SteadColors.label2)
-                    .frame(width: 36, height: 36)
+                Image(systemName: Glyph.plus.systemName)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(SteadColors.label)
+                    .frame(width: 40, height: 40)
+                    .glassPill(radius: 20)
             }
             .buttonStyle(.plain)
             .disabled(!controller.canLocalOperate || archivingText != nil)
-            .accessibilityLabel(loc("Меню томов"))
-            IconButton(glyph: .plus, accent: true) {
-                showCreate = true
-            }
-            .disabled(!controller.canLocalOperate)
             .accessibilityLabel(loc("Новый том"))
         }
     }

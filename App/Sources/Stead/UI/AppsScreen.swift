@@ -416,7 +416,6 @@ struct AppsScreen: View {
     @State private var query = ""
     @AppStorage("stead.apps.sort") private var appsSortRaw: String = AppsSort.name.rawValue
     @State private var lastOpened: [String: Double] = AppOpenHistory.load()
-    @State private var showPlus = false
     @State private var showScanner = false
     @State private var browser: BrowserTarget?
     @State private var toast: String?
@@ -663,18 +662,6 @@ struct AppsScreen: View {
             .safeAreaPadding(.top, 8)
             .steadScreenBackground()
             .steadHideTopEdgeEffect()
-            .overlay {
-                if showPlus {
-                    Color.black.opacity(0.001)
-                        .ignoresSafeArea()
-                        .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { showPlus = false } }
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                if showPlus {
-                    plusMenu
-                }
-            }
             .overlay(alignment: .bottom) {
                 if let toast { ToastView(text: toast) }
             }
@@ -779,7 +766,6 @@ struct AppsScreen: View {
             .onChange(of: resetToken) { _, _ in
                 withTransaction(Transaction(animation: nil)) { path.removeAll() }
                 query = ""
-                showPlus = false
                 showScanner = false
                 selection = nil
                 openGroupName = nil
@@ -844,7 +830,6 @@ struct AppsScreen: View {
     }
 
     private func importFromClipboard() {
-        showPlus = false
         let text = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !text.isEmpty else {
             showToast("Буфер пуст")
@@ -926,9 +911,21 @@ struct AppsScreen: View {
                 .buttonStyle(.plain)
                 .disabled(selection != nil)
                 .accessibilityLabel("Сортировка")
-                Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                        showPlus.toggle()
+                Menu {
+                    Button {
+                        showScanner = true
+                    } label: {
+                        Label(loc("Сканировать QR"), systemImage: Glyph.qr.systemName)
+                    }
+                    Button {
+                        importFromClipboard()
+                    } label: {
+                        Label(loc("Из буфера"), systemImage: Glyph.clip.systemName)
+                    }
+                    Button {
+                        path.append(.create(image: "", name: ""))
+                    } label: {
+                        Label(loc("Вручную"), systemImage: Glyph.pencil.systemName)
                     }
                 } label: {
                     Image(systemName: Glyph.plus.systemName)
@@ -939,7 +936,7 @@ struct AppsScreen: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(selection != nil)
-                .accessibilityLabel("Добавить приложение")
+                .accessibilityLabel(loc("Добавить приложение"))
             }
         }
     }
@@ -1554,33 +1551,6 @@ struct AppsScreen: View {
         .padding(.horizontal, 6)
     }
 
-    private var plusMenu: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MenuRow(glyph: .qr, tint: .purple, title: "Сканировать QR") {
-                showPlus = false
-                showScanner = true
-            }
-            MenuRow(glyph: .clip, tint: .blue, title: "Из буфера") {
-                importFromClipboard()
-            }
-            MenuRow(glyph: .pencil, tint: .gray, title: "Вручную") {
-                showPlus = false
-                path.append(.create(image: "", name: ""))
-            }
-        }
-        .padding(5)
-        .frame(width: 228, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5)
-        )
-        .shadow(color: .black.opacity(0.45), radius: 22, y: 10)
-        .padding(.top, 50)
-        .padding(.trailing, 4)
-        .transition(.scale(scale: 0.85, anchor: .topTrailing).combined(with: .opacity))
-    }
-
     // MARK: - Перетаскивание: группы создаются только здесь
 
     private enum DropTarget {
@@ -1904,36 +1874,6 @@ private struct AppsSearchBar: View {
             query = ""
             focused = false
         }
-    }
-}
-
-struct MenuRow: View {
-    let glyph: Glyph
-    let tint: GlyphTint
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(tint.gradient)
-                    .frame(width: 26, height: 26)
-                    .overlay(
-                        Image(systemName: glyph.systemName)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                    )
-                Text(loc(title))
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(SteadColors.label)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 

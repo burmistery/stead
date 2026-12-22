@@ -3412,23 +3412,26 @@ final class EngineController: ObservableObject {
                     else { return false }
                     switch outcome {
                     case .success(let result):
-                        self.containerLogsError = nil
-                        self.containerLogSessions = result.sessions
+                        if self.containerLogsError != nil { self.containerLogsError = nil }
+                        if self.containerLogSessions != result.sessions {
+                            self.containerLogSessions = result.sessions
+                        }
                         if let selected = self.containerLogsSelectedSession,
                            !result.sessions.contains(where: { $0.id == selected }) {
                             self.containerLogsSelectedSession = nil
                         }
-                        self.containerLogsText = result.text.isEmpty
+                        let newText = result.text.isEmpty
                             ? "(лог пуст — приложение ещё ничего не вывело)"
                             : result.text
+                        if self.containerLogsText != newText { self.containerLogsText = newText }
                     case .failure(let error):
                         let message = "Не удалось получить лог: \(error.localizedDescription)"
-                        self.containerLogsError = message
+                        if self.containerLogsError != message { self.containerLogsError = message }
                         if self.containerLogsText.isEmpty {
                             self.containerLogsText = message
                         }
                     }
-                    self.containerLogsLoading = false
+                    if self.containerLogsLoading { self.containerLogsLoading = false }
                     return true
                 }
                 if !keepGoing { return }

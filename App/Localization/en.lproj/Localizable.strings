@@ -183,7 +183,6 @@
 "Новый том" = "New volume";
 "Импортировать том из файла" = "Import volume from file";
 "Экспортировать том" = "Export volume";
-"Меню томов" = "Volumes menu";
 "Собираю архив тома…" = "Creating volume archive…";
 "Импортирую том…" = "Importing volume…";
 "Том импортирован: %@" = "Volume imported: %@";
