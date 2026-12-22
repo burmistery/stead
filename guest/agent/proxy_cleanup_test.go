@@ -99,3 +99,74 @@ func TestCloseProxiesDropsActiveConnectionsAndFreesPort(t *testing.T) {
 	}
 	a.closeProxies(mc2.ID)
 }
+
+func freeUDPPort(t *testing.T) int {
+	t.Helper()
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatalf("не удалось занять свободный UDP-порт: %v", err)
+	}
+	port := conn.LocalAddr().(*net.UDPAddr).Port
+	_ = conn.Close()
+	return port
+}
+
+func TestUDPProxyForwardsDatagramsAndFreesPort(t *testing.T) {
+	// upstream — «контейнер», отвечающий эхом на UDP.
+	upstream, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatalf("upstream: %v", err)
+	}
+	defer upstream.Close()
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			n, addr, rerr := upstream.ReadFromUDP(buf)
+			if rerr != nil {
+				return
+			}
+			_, _ = upstream.WriteToUDP(buf[:n], addr)
+		}
+	}()
+	upstreamPort := upstream.LocalAddr().(*net.UDPAddr).Port
+	hostPort := freeUDPPort(t)
+
+	a := &Agent{proxies: make(map[string]*proxySet)}
+	mc := &managedContainer{
+		ID:      "u1",
+		NetMode: "host",
+		Ports: []PortSpec{{
+			PrivatePort: upstreamPort,
+			PublicPort:  &hostPort,
+			Type:        "udp",
+		}},
+	}
+	if err := a.startProxies(mc); err != nil {
+		t.Fatalf("startProxies: %v", err)
+	}
+	client, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: hostPort})
+	if err != nil {
+		t.Fatalf("dial proxy: %v", err)
+	}
+	defer client.Close()
+	if _, err := client.Write([]byte("ping")); err != nil {
+		t.Fatalf("write client: %v", err)
+	}
+	_ = client.SetReadDeadline(time.Now().Add(2 * time.Second))
+	buf := make([]byte, 16)
+	n, err := client.Read(buf)
+	if err != nil {
+		t.Fatalf("ответ через UDP-прокси не пришёл: %v", err)
+	}
+	if string(buf[:n]) != "ping" {
+		t.Fatalf("прокси вернул %q, ждали ping", buf[:n])
+	}
+
+	// Остановка контейнера освобождает UDP-порт.
+	a.closeProxies(mc.ID)
+	rebound, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: hostPort})
+	if err != nil {
+		t.Fatalf("UDP-порт %d не освобождён после closeProxies: %v", hostPort, err)
+	}
+	_ = rebound.Close()
+}

@@ -102,12 +102,49 @@ final class ContainerModelTests: XCTestCase {
             reservedPorts: reserved
         ))
         XCTAssertNotNil(ContainerPortRules.validationError(
-            ports: [PortMapping(hostPort: 8080, containerPort: 80, protocol: "udp")],
+            ports: [PortMapping(hostPort: 8080, containerPort: 80, protocol: "sctp")],
             reservedPorts: reserved
         ))
         XCTAssertNotNil(ContainerPortRules.validationError(
             ports: [PortMapping(hostPort: 8080, containerPort: 70000)],
             reservedPorts: reserved
+        ))
+    }
+
+    func testUDPPortIsValidAndDoesNotClashWithTCP() {
+        let reserved: Set<Int> = [2375, 23750]
+        // UDP-порт допустим (кнопка TCP/UDP в форме), в т.ч. на служебных
+        // номерах: служебные порты Stead — TCP, резерв идёт по номеру порта.
+        XCTAssertNil(ContainerPortRules.validationError(
+            ports: [PortMapping(hostPort: 8080, containerPort: 53, protocol: "udp")],
+            reservedPorts: reserved
+        ))
+        XCTAssertNil(ContainerPortRules.validationError(
+            ports: [PortMapping(hostPort: 8080, containerPort: 53, protocol: "UDP")],
+            reservedPorts: reserved
+        ))
+        // Один и тот же порт устройства с разными протоколами — не дубль.
+        XCTAssertNil(ContainerPortRules.validationError(
+            ports: [
+                PortMapping(hostPort: 8080, containerPort: 80, protocol: "tcp"),
+                PortMapping(hostPort: 8080, containerPort: 53, protocol: "udp"),
+            ],
+            reservedPorts: reserved
+        ))
+        // Два одинаковых UDP-порта — ошибка.
+        let duplicate = ContainerPortRules.validationError(
+            ports: [
+                PortMapping(hostPort: 8080, containerPort: 53, protocol: "udp"),
+                PortMapping(hostPort: 8080, containerPort: 54, protocol: "udp"),
+            ],
+            reservedPorts: reserved
+        )
+        XCTAssertEqual(duplicate, "порт 8080/udp указан дважды")
+        // Служебный порт Stead закрыт для обоих протоколов.
+        XCTAssertNotNil(ContainerPortRules.validationError(
+            ports: [PortMapping(hostPort: 2375, containerPort: 53, protocol: "udp")],
+            reservedPorts: reserved,
+            reservedDescription: "2375–2377, 23750–23752"
         ))
     }
 
@@ -128,6 +165,18 @@ final class ContainerModelTests: XCTestCase {
             excludingID: "a"
         )
         XCTAssertTrue(excluded.isEmpty)
+        // UDP-порт у другого контейнера тому же TCP-порту не помеха, и наоборот.
+        XCTAssertTrue(ContainerPortRules.conflicts(
+            ports: [PortMapping(hostPort: 8080, containerPort: 53, protocol: "udp")],
+            against: [(id: "a", name: "web", ports: [PortMapping(hostPort: 8080, containerPort: 80, protocol: "tcp")])]
+        ).isEmpty)
+        let udpMessages = ContainerPortRules.conflicts(
+            ports: [PortMapping(hostPort: 5353, containerPort: 53, protocol: "udp")],
+            against: [(id: "a", name: "dns", ports: [PortMapping(hostPort: 5353, containerPort: 53, protocol: "udp")])]
+        )
+        XCTAssertEqual(udpMessages.count, 1)
+        XCTAssertTrue(udpMessages[0].contains("5353/udp"))
+        XCTAssertTrue(udpMessages[0].contains("dns"))
     }
 
     func testStartConflictUsesRunningContainers() {
@@ -150,6 +199,27 @@ final class ContainerModelTests: XCTestCase {
         XCTAssertNil(ContainerPortRules.startConflict(
             ports: [PortMapping(hostPort: 9090, containerPort: 80)],
             occupied: occupied
+        ))
+        // Занятый TCP-порт не мешает UDP на том же номере.
+        XCTAssertNil(ContainerPortRules.startConflict(
+            ports: [PortMapping(hostPort: 8080, containerPort: 53, protocol: "udp")],
+            occupied: occupied
+        ))
+        let udpRunning = DockerContainer(
+            id: "dns", names: ["/dns"], image: "coredns", state: "running",
+            ports: [DockerPort(privatePort: 53, publicPort: 5353, type: "udp")]
+        )
+        let udpOccupied = ContainerPortRules.occupiedHostPorts(containers: [udpRunning])
+        XCTAssertEqual(udpOccupied.count, 1)
+        XCTAssertEqual(udpOccupied[0].proto, "udp")
+        let udpConflict = ContainerPortRules.startConflict(
+            ports: [PortMapping(hostPort: 5353, containerPort: 53, protocol: "udp")],
+            occupied: udpOccupied
+        )
+        XCTAssertEqual(udpConflict, "порт 5353/udp уже занят приложением «dns»")
+        XCTAssertNil(ContainerPortRules.startConflict(
+            ports: [PortMapping(hostPort: 5353, containerPort: 53, protocol: "tcp")],
+            occupied: udpOccupied
         ))
     }
 

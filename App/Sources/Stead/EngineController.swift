@@ -1288,13 +1288,33 @@ final class EngineController: ObservableObject {
     private var readinessLastReachable: [String: Date] = [:]
     private var readinessTick = 0
     private var readinessRefreshing = false
+    /// Ключ проброса порта на устройстве: протокол и номер порта. `8080/tcp`
+    /// и `8080/udp` — разные пробросы и друг друга не заменяют.
+    private struct HostForwardKey: Hashable, Comparable {
+        let port: Int
+        let proto: String
+
+        init(port: Int, proto: String) {
+            self.port = port
+            let lower = proto.lowercased()
+            self.proto = lower.isEmpty ? "tcp" : lower
+        }
+
+        /// Как показать порт в журнале: `8080` для TCP, `5353/udp` для UDP.
+        var label: String { proto == "tcp" ? "\(port)" : "\(port)/\(proto)" }
+
+        static func < (lhs: HostForwardKey, rhs: HostForwardKey) -> Bool {
+            lhs.port != rhs.port ? lhs.port < rhs.port : lhs.proto < rhs.proto
+        }
+    }
+
     /// Порты, которые приложение уже пробросило с устройства в гостя через QEMU.
-    private var forwardedPorts: Set<Int> = []
+    private var forwardedPorts: Set<HostForwardKey> = []
     /// Адрес привязки для каждого проброшенного порта: `0.0.0.0` (из локальной
     /// сети) или `127.0.0.1` (только с устройства). Нужен, чтобы снять правило с
     /// тем же адресом, с которым оно добавлялось, и переоформить при смене
     /// `lanAccess` у контейнера.
-    private var forwardedBindAddresses: [Int: String] = [:]
+    private var forwardedBindAddresses: [HostForwardKey: String] = [:]
     /// Переключатель «Доступ из локальной сети» для контейнеров, созданных
     /// через Docker API или в группе (у них нет локальной записи): ключ
     /// `id:<dockerID>` или `name:<имя>` → включён ли LAN. По умолчанию
@@ -1329,7 +1349,7 @@ final class EngineController: ObservableObject {
     /// (например, скачанные гостем), не пропадали до запуска движка.
     private var cachedDockerImages: [DockerImage] = []
     private static let cachedDockerImagesKey = "stead.cachedDockerImages.v1"
-    private var warnedForwardPorts: Set<Int> = []
+    private var warnedForwardPorts: Set<HostForwardKey> = []
     /// Очередь запусков, нажатых при выключенной ВМ или до готовности Docker:
     /// каждый запуск выполнится в порядке нажатия, второй ▶ не затирает первый.
     private var pendingStarts = ContainerPendingStartQueue()
@@ -2056,6 +2076,102 @@ final class EngineController: ObservableObject {
         } else {
             try await offlineVolumeWork { try $0.deletePath(volume: volume, path: path, recursive: recursive) }
         }
+    }
+
+    // MARK: - Экспорт и импорт тома архивом
+
+    /// Упаковать весь том `name` в `tar.gz` и вернуть URL архива во временной
+    /// папке приложения: `<временная папка>/stead-volume-export/<имя>.tar.gz`.
+    /// Работает при выключенном ядре/ВМ (том лежит на `data.img`); пока ВМ
+    /// запущена — ошибка `LocalVolumeError.unavailable`. `name` — внутреннее
+    /// имя тома (как в списке томов), файл архива называется отображаемым.
+    func exportVolumeArchive(name: String) async throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stead-volume-export", isDirectory: true)
+        let fileURL = directory.appendingPathComponent(
+            Self.archiveFileName(for: volumeDisplayName(forDockerName: name)) + ".tar.gz"
+        )
+        let exportPath = fileURL.path
+        let exportURL = fileURL
+        try await offlineVolumeWork { store in
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try store.exportArchive(name: name, to: exportURL)
+        }
+        log.debug("тома", "том \(name) экспортирован в \(exportPath)")
+        return fileURL
+    }
+
+    /// Импортировать архив тома (`tar.gz`/`tgz`/`tar`) в **новый** том. Имя
+    /// тома — `name`, иначе из имени файла (без `.tar.gz`/`.tgz`/`.tar`); если
+    /// такое имя уже есть — добавляется `-2`, `-3`… Возвращает внутреннее имя
+    /// созданного тома. Файл читается с учётом security-scoped доступа
+    /// `.fileImporter` (`startAccessingSecurityScopedResource` делает этот
+    /// метод, UI открывать доступ не нужно). При ошибке созданный том
+    /// удаляется — «полутома» не остаётся. Работает при выключенном ядре/ВМ.
+    func importVolumeArchive(from url: URL, name: String? = nil) async throws -> String {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        let sourceName = url.lastPathComponent
+        let preferred = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let displayName: String
+        if preferred.isEmpty {
+            displayName = LocalVolumeStore.displayName(fromArchiveFile: sourceName)
+        } else {
+            if let error = VolumeNames.displayNameError(preferred) {
+                throw LocalVolumeError.invalidName(error)
+            }
+            displayName = preferred
+        }
+
+        // Копия архива во временной папке приложения: распаковка идёт в
+        // фоновой задаче и не зависит от того, остался ли доступ к файлу из
+        // «Файлов» (iCloud, security-scoped URL).
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stead-volume-import", isDirectory: true)
+        let copyURL = directory.appendingPathComponent(UUID().uuidString + ".archive")
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: copyURL)
+            try FileManager.default.copyItem(at: url, to: copyURL)
+        } catch {
+            throw LocalVolumeError.io("не удалось прочитать выбранный файл: \(error.localizedDescription)")
+        }
+        defer { try? FileManager.default.removeItem(at: copyURL) }
+
+        let created: DockerVolume
+        do {
+            created = try await offlineVolumeWork { store in
+                try store.importArchive(from: copyURL, preferredName: displayName)
+            }
+        } catch {
+            let message = Self.volumeErrorMessage(error)
+            log.warn("тома", "том из архива «\(sourceName)» не импортирован: \(message)")
+            throw error
+        }
+        if let label = VolumeNames.displayName(inLabels: created.labels) {
+            Self.rememberVolumeDisplayName(internalName: created.name, displayName: label)
+        }
+        log.debug("тома", "том импортирован из архива «\(sourceName)»: \(created.name)")
+        await loadVolumes()
+        return created.name
+    }
+
+    /// Имя файла архива тома: отображаемое имя, очищенное от слэшей и
+    /// управляющих символов (используется и для экспорта, и для подсказки
+    /// имени при импорте).
+    nonisolated static func archiveFileName(for name: String) -> String {
+        var cleaned = ""
+        for scalar in name.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars {
+            if scalar.value < 32 || scalar == "/" || scalar == "\\" || scalar == ":" {
+                cleaned.append("-")
+            } else {
+                cleaned.unicodeScalars.append(scalar)
+            }
+        }
+        while cleaned.hasPrefix(".") { cleaned.removeFirst() }
+        let trimmed = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "volume" : trimmed
     }
 
     // MARK: - Группы контейнеров (сети Docker)
@@ -3852,9 +3968,9 @@ final class EngineController: ObservableObject {
         log.info("engine", "выключение ядра: \(reason)")
         refreshLog()
         Task.detached(priority: .userInitiated) { [weak self] in
-            for port in ports.sorted() {
-                let bind = portBinds[port] ?? "0.0.0.0"
-                _ = QEMU.removeForward(engine, rule: "tcp:\(bind):\(port)")
+            for key in ports.sorted() {
+                let bind = portBinds[key] ?? "0.0.0.0"
+                _ = QEMU.removeForward(engine, rule: "\(key.proto):\(bind):\(key.port)")
             }
             let failure = await EngineRunner.suspendGuest(instance: engine, log: log)
             var imageFailure: String?
@@ -4216,7 +4332,10 @@ final class EngineController: ObservableObject {
         // 127.0.0.1). `HostIP` из ответа Docker на устройство не влияет: наружу
         // публикуется только при явно включённом `lanAccess` или доступе
         // группы (групповой переключатель приоритетнее индивидуального).
-        var wanted: [Int: String] = [:]
+        // Протокол учитывается: `8080/tcp` и `8080/udp` — разные пробросы,
+        // оба могут существовать одновременно (UDP — для DNS, игровых и
+        // прочих серверов; протокол в hostfwd QEMU: `tcp:`/`udp:`).
+        var wanted: [HostForwardKey: String] = [:]
         for container in containers where container.isRunning {
             let local = localContainers.first { item in
                 item.dockerID == container.id
@@ -4228,58 +4347,61 @@ final class EngineController: ObservableObject {
             let lan = ContainerNetworkAccess.effective(individual: individual, group: group)
             for port in container.ports {
                 guard let publicPort = port.publicPort, !reserved.contains(publicPort) else { continue }
-                guard port.type.lowercased() == "tcp" else { continue }
-                wanted[publicPort] = ContainerLanAccessFlow.bindAddress(lanAccess: lan)
+                let proto = port.type.lowercased()
+                guard proto == "tcp" || proto == "udp" else { continue }
+                wanted[HostForwardKey(port: publicPort, proto: proto)] = ContainerLanAccessFlow.bindAddress(lanAccess: lan)
             }
         }
         var added: [String] = []
-        var removed: [Int] = []
+        var removed: [String] = []
         var rebound: [String] = []
-        for port in Set(wanted.keys).subtracting(forwardedPorts).sorted() {
-            let bind = wanted[port] ?? "0.0.0.0"
-            let rule = "tcp:\(bind):\(port)-:\(port)"
+        for key in Set(wanted.keys).subtracting(forwardedPorts).sorted() {
+            let bind = wanted[key] ?? "0.0.0.0"
+            let rule = "\(key.proto):\(bind):\(key.port)-:\(key.port)"
             if QEMU.addForward(instance, rule: rule) == 0 {
-                forwardedPorts.insert(port)
-                forwardedBindAddresses[port] = bind
-                warnedForwardPorts.remove(port)
-                added.append(bind == "127.0.0.1" ? "\(port) (127.0.0.1, только это устройство)" : "\(port) (0.0.0.0, LAN и это устройство)")
-            } else if warnedForwardPorts.insert(port).inserted {
-                log.warn("порты", "проброс порта \(port) не добавлен: \(QEMU.lastError)")
+                forwardedPorts.insert(key)
+                forwardedBindAddresses[key] = bind
+                warnedForwardPorts.remove(key)
+                added.append(bind == "127.0.0.1"
+                    ? "\(key.label) (127.0.0.1, только это устройство)"
+                    : "\(key.label) (0.0.0.0, LAN и это устройство)")
+            } else if warnedForwardPorts.insert(key).inserted {
+                log.warn("порты", "проброс порта \(key.label) не добавлен: \(QEMU.lastError)")
             }
         }
         let stale = forwardedPorts.subtracting(wanted.keys)
-        for port in stale.sorted() {
-            let bind = forwardedBindAddresses[port] ?? "0.0.0.0"
-            let rule = "tcp:\(bind):\(port)"
+        for key in stale.sorted() {
+            let bind = forwardedBindAddresses[key] ?? "0.0.0.0"
+            let rule = "\(key.proto):\(bind):\(key.port)"
             if QEMU.removeForward(instance, rule: rule) == 0 {
-                removed.append(port)
+                removed.append(key.label)
             }
-            forwardedPorts.remove(port)
-            forwardedBindAddresses.removeValue(forKey: port)
-            warnedForwardPorts.remove(port)
+            forwardedPorts.remove(key)
+            forwardedBindAddresses.removeValue(forKey: key)
+            warnedForwardPorts.remove(key)
         }
-        for port in Set(wanted.keys).intersection(forwardedPorts).sorted() {
-            let newBind = wanted[port] ?? "0.0.0.0"
-            let oldBind = forwardedBindAddresses[port] ?? "0.0.0.0"
+        for key in Set(wanted.keys).intersection(forwardedPorts).sorted() {
+            let newBind = wanted[key] ?? "0.0.0.0"
+            let oldBind = forwardedBindAddresses[key] ?? "0.0.0.0"
             guard oldBind != newBind else { continue }
-            _ = QEMU.removeForward(instance, rule: "tcp:\(oldBind):\(port)")
-            let rule = "tcp:\(newBind):\(port)-:\(port)"
+            _ = QEMU.removeForward(instance, rule: "\(key.proto):\(oldBind):\(key.port)")
+            let rule = "\(key.proto):\(newBind):\(key.port)-:\(key.port)"
             if QEMU.addForward(instance, rule: rule) == 0 {
-                forwardedBindAddresses[port] = newBind
-                rebound.append("\(port) (\(oldBind)→\(newBind))")
+                forwardedBindAddresses[key] = newBind
+                rebound.append("\(key.label) (\(oldBind)→\(newBind))")
             } else {
                 // Старое правило стараемся вернуть, чтобы не потерять проброс.
-                if QEMU.addForward(instance, rule: "tcp:\(oldBind):\(port)-:\(port)") != 0 {
-                    forwardedPorts.remove(port)
-                    forwardedBindAddresses.removeValue(forKey: port)
+                if QEMU.addForward(instance, rule: "\(key.proto):\(oldBind):\(key.port)-:\(key.port)") != 0 {
+                    forwardedPorts.remove(key)
+                    forwardedBindAddresses.removeValue(forKey: key)
                 }
-                log.warn("порты", "переоформление проброса \(port) на \(newBind) не удалось: \(QEMU.lastError)")
+                log.warn("порты", "переоформление проброса \(key.label) на \(newBind) не удалось: \(QEMU.lastError)")
             }
         }
         if !added.isEmpty || !removed.isEmpty || !rebound.isEmpty {
             var parts: [String] = []
             if !added.isEmpty { parts.append("добавлены \(added.joined(separator: ", "))") }
-            if !removed.isEmpty { parts.append("сняты \(removed.map(String.init).joined(separator: ", "))") }
+            if !removed.isEmpty { parts.append("сняты \(removed.joined(separator: ", "))") }
             if !rebound.isEmpty { parts.append("переоформлены \(rebound.joined(separator: ", "))") }
             log.info("порты", "пробросы портов (\(parts.joined(separator: "; ")))")
             refreshLog()
@@ -4989,9 +5111,22 @@ final class EngineController: ObservableObject {
         let hostPortText = rawHostPort.trimmingCharacters(in: .whitespacesAndNewlines)
         var ports = rawPorts
         if ports.isEmpty {
-            let containerPort = Int(containerPortText)
+            // Протокол можно указать суффиксом, как в docker run: `53/udp`;
+            // без суффикса порт TCP. UI передаёт готовый `PortMapping` в
+            // `rawPorts`, а суффикс держит совместимость строкового вызова.
+            var portNumber = containerPortText
+            var portProtocol = "tcp"
+            if let slash = containerPortText.firstIndex(of: "/") {
+                portNumber = String(containerPortText[..<slash]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let suffix = String(containerPortText[containerPortText.index(after: slash)...])
+                    .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if !suffix.isEmpty {
+                    portProtocol = suffix
+                }
+            }
+            let containerPort = Int(portNumber)
             let hostPort = Int(hostPortText)
-            if containerPortText.isEmpty != hostPortText.isEmpty {
+            if portNumber.isEmpty != hostPortText.isEmpty {
                 operationError = "для проброса порта укажите оба порта: приложения и устройства"
                 return
             }
@@ -5004,7 +5139,7 @@ final class EngineController: ObservableObject {
                 return
             }
             if let containerPort {
-                ports = [PortMapping(hostPort: hostPort, containerPort: containerPort, protocol: "tcp")]
+                ports = [PortMapping(hostPort: hostPort, containerPort: containerPort, protocol: portProtocol)]
             }
         }
         if let error = ContainerPortRules.validationError(
@@ -9586,9 +9721,9 @@ final class EngineController: ObservableObject {
     private func repairHostForwardsAfterForeground(_ instance: OpaquePointer) {
         let old = forwardedPorts
         let oldBinds = forwardedBindAddresses
-        for port in old.sorted() {
-            let bind = oldBinds[port] ?? "0.0.0.0"
-            _ = QEMU.removeForward(instance, rule: "tcp:\(bind):\(port)")
+        for key in old.sorted() {
+            let bind = oldBinds[key] ?? "0.0.0.0"
+            _ = QEMU.removeForward(instance, rule: "\(key.proto):\(bind):\(key.port)")
         }
         forwardedPorts.removeAll()
         forwardedBindAddresses.removeAll()

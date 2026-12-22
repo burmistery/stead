@@ -403,7 +403,7 @@ public struct LocalContainer: Codable, Equatable, Sendable, Identifiable {
 
 /// Проверка портов и конфликтов между контейнерами.
 public enum ContainerPortRules {
-    public static let allowedProtocols: Set<String> = ["tcp"]
+    public static let allowedProtocols: Set<String> = ["tcp", "udp"]
 
     /// Проверить порты одного контейнера: диапазоны, протокол, служебные
     /// порты и дубли внутри контейнера. `nil` — всё верно.
@@ -419,7 +419,7 @@ public enum ContainerPortRules {
             }
             let proto = mapping.protocol.lowercased()
             guard allowedProtocols.contains(proto) else {
-                return "протокол порта \(mapping.protocol) пока не поддерживается (только tcp)"
+                return "протокол порта \(mapping.protocol) не поддерживается (только tcp или udp)"
             }
             guard let hostPort = mapping.hostPort else { continue }
             guard (1024...65535).contains(hostPort) else {
@@ -447,16 +447,19 @@ public enum ContainerPortRules {
         excludingID: String? = nil
     ) -> [String] {
         var messages: [String] = []
-        let wanted = ports.compactMap { mapping -> (key: String, port: Int)? in
+        let wanted = ports.compactMap { mapping -> (key: String, port: Int, proto: String)? in
             guard let hostPort = mapping.hostPort else { return nil }
-            return ("\(hostPort)/\(mapping.protocol.lowercased())", hostPort)
+            let proto = mapping.protocol.lowercased()
+            return ("\(hostPort)/\(proto)", hostPort, proto)
         }
         for other in containers where other.id != excludingID {
             for mapping in other.ports {
                 guard let hostPort = mapping.hostPort else { continue }
-                let key = "\(hostPort)/\(mapping.protocol.lowercased())"
+                let proto = mapping.protocol.lowercased()
+                let key = "\(hostPort)/\(proto)"
                 if let match = wanted.first(where: { $0.key == key }) {
-                    messages.append("порт \(match.port) уже занят приложением «\(other.name.isEmpty ? String(other.id.prefix(12)) : other.name)»")
+                    let portText = match.proto == "tcp" ? "\(match.port)" : "\(match.port)/\(match.proto)"
+                    messages.append("порт \(portText) уже занят приложением «\(other.name.isEmpty ? String(other.id.prefix(12)) : other.name)»")
                 }
             }
         }
@@ -464,14 +467,17 @@ public enum ContainerPortRules {
     }
 
     /// Занятые опубликованные порты по Docker-контейнерам: `(hostPort, proto)`.
+    /// Порт `8080/tcp` и `8080/udp` — разные порты и друг другу не мешают.
     public static func occupiedHostPorts(
         containers: [DockerContainer],
         excludingID: String? = nil
-    ) -> [(port: Int, name: String)] {
-        var result: [(port: Int, name: String)] = []
+    ) -> [(port: Int, proto: String, name: String)] {
+        var result: [(port: Int, proto: String, name: String)] = []
         for container in containers where container.isRunning && container.id != excludingID {
-            for port in container.publicPorts {
-                result.append((port, container.displayName))
+            for port in container.ports {
+                guard let publicPort = port.publicPort else { continue }
+                let proto = port.type.lowercased()
+                result.append((publicPort, proto.isEmpty ? "tcp" : proto, container.displayName))
             }
         }
         return result
@@ -480,12 +486,16 @@ public enum ContainerPortRules {
     /// Понятная ошибка занятости порта для запуска контейнера.
     public static func startConflict(
         ports: [PortMapping],
-        occupied: [(port: Int, name: String)]
+        occupied: [(port: Int, proto: String, name: String)]
     ) -> String? {
         for mapping in ports {
             guard let hostPort = mapping.hostPort else { continue }
-            if let clash = occupied.first(where: { $0.port == hostPort && $0.name != "" }) {
-                return "порт \(hostPort) уже занят приложением «\(clash.name)»"
+            let proto = mapping.protocol.lowercased()
+            if let clash = occupied.first(where: {
+                $0.port == hostPort && ($0.proto.isEmpty ? "tcp" : $0.proto) == proto && $0.name != ""
+            }) {
+                let portText = proto == "tcp" ? "\(hostPort)" : "\(hostPort)/\(proto)"
+                return "порт \(portText) уже занят приложением «\(clash.name)»"
             }
         }
         return nil

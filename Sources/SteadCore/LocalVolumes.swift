@@ -53,6 +53,10 @@ public final class LocalVolumeStore: @unchecked Sendable {
     public func listVolumes(refCounts: [String: Int] = [:]) throws -> [DockerVolume] {
         let volume = try open()
         defer { try? volume.unmount() }
+        return try listVolumes(volume: volume, refCounts: refCounts)
+    }
+
+    private func listVolumes(volume: Ext4Volume, refCounts: [String: Int] = [:]) throws -> [DockerVolume] {
         guard volume.exists(Self.volumesRoot), volume.isDirectory(Self.volumesRoot) else {
             return []
         }
@@ -217,6 +221,121 @@ public final class LocalVolumeStore: @unchecked Sendable {
         if volume.exists(metaPath) {
             try? volume.removeFile(metaPath)
         }
+    }
+
+    // MARK: - Архив тома (tar.gz)
+
+    /// Упаковать весь том `name` в `tar.gz` по пути `url` (работает при
+    /// выключенном Docker — данные тома лежат на `data.img`). Пути в архиве —
+    /// от корня тома, служебные каталоги стора в него не попадают.
+    public func exportArchive(name: String, to url: URL) throws {
+        let volume = try open()
+        defer { try? volume.unmount() }
+        let root = try volumeRoot(volume: volume, name: name)
+        try VolumeArchive.write(volume: volume, root: root, to: url)
+    }
+
+    /// Развернуть архив (`tar.gz`/`tgz`/`tar`) в **новый** том. Отображаемое
+    /// имя — `preferredName`, иначе из имени файла архива; совпадение с уже
+    /// существующим именем даёт суффикс `-2`, `-3`… Внутреннее имя —
+    /// `stead-vol-<id>` (как у `createVolume`). При любой ошибке созданный том
+    /// удаляется: «полутома» не остаётся.
+    @discardableResult
+    public func importArchive(
+        from url: URL,
+        preferredName: String? = nil
+    ) throws -> DockerVolume {
+        let volume = try open()
+        defer { try? volume.unmount() }
+        try volume.ensureDirectory(Self.volumesRoot)
+        try volume.ensureDirectory(Self.metaRoot)
+
+        let listed = try listVolumes(volume: volume)
+        let takenDisplayNames = Set(listed.map { item -> String in
+            VolumeNames.displayName(inLabels: item.labels) ?? item.name
+        })
+        let base = try Self.importDisplayName(preferredName: preferredName, fileURL: url)
+        var display = base
+        var suffix = 2
+        while takenDisplayNames.contains(display) {
+            display = Self.displayNameWithSuffix(base, index: suffix)
+            suffix += 1
+        }
+        let internalName = VolumeNames.newInternalName(existing: Set(listed.map(\.name)))
+        let root = Self.volumesRoot + "/" + internalName
+        try volume.mkdir(root)
+        try? volume.setMode(root, mode: 0o755)
+        var meta = readMeta(volume: volume, name: internalName)
+        meta.name = internalName
+        meta.createdAt = Self.isoString(unix: UInt32(Date().timeIntervalSince1970))
+        meta.labels = VolumeNames.labels(addingDisplayName: display)
+        do {
+            try VolumeArchive.unpack(archiveAt: url, into: volume, root: root)
+        } catch {
+            try? Self.removeRecursive(volume: volume, path: root)
+            let metaPath = Self.metaRoot + "/" + internalName + ".json"
+            if volume.exists(metaPath) { try? volume.removeFile(metaPath) }
+            throw error
+        }
+        try writeMeta(volume: volume, meta: meta)
+        return DockerVolume(
+            name: internalName,
+            driver: "local",
+            mountpoint: Self.mountRoot + "/" + internalName,
+            createdAt: meta.createdAt,
+            labels: meta.labels,
+            options: [:],
+            scope: "local",
+            usage: DockerVolume.UsageData(sizeBytes: Self.directorySize(volume: volume, path: root), refCount: 0)
+        )
+    }
+
+    /// Отображаемое имя нового тома при импорте: заданное или из имени файла
+    /// архива (без расширений `.tar.gz`/`.tgz`/`.tar`).
+    static func importDisplayName(preferredName: String?, fileURL: URL) throws -> String {
+        if let raw = preferredName, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let error = VolumeNames.displayNameError(raw) {
+                throw LocalVolumeError.invalidName(error)
+            }
+            return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let derived = VolumeNames.normalizedDisplayName(displayName(fromArchiveFile: fileURL.lastPathComponent))
+        guard let name = derived else { throw LocalVolumeError.invalidName(fileURL.lastPathComponent) }
+        return name
+    }
+
+    /// Имя файла архива → отображаемое имя тома: снять `.tar.gz`/`.tgz`/`.tar`,
+    /// управляющие символы и слэши заменить на `-`, обрезать до предела имени.
+    public static func displayName(fromArchiveFile fileName: String) -> String {
+        var text = fileName
+        let lower = text.lowercased()
+        for suffix in [".tar.gz", ".tgz", ".tar"] where lower.hasSuffix(suffix) {
+            text = String(text.dropLast(suffix.count))
+            break
+        }
+        var cleaned = ""
+        for scalar in text.unicodeScalars {
+            if scalar.value < 32 || scalar == "/" || scalar == "\\" || scalar == ":" {
+                cleaned.append("-")
+            } else {
+                cleaned.unicodeScalars.append(scalar)
+            }
+        }
+        cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        while cleaned.hasPrefix(".") { cleaned.removeFirst() }
+        if cleaned.isEmpty { cleaned = "Том" }
+        if cleaned.count > VolumeNames.maxDisplayLength {
+            cleaned = String(cleaned.prefix(VolumeNames.maxDisplayLength)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return cleaned.isEmpty ? "Том" : cleaned
+    }
+
+    /// Суффикс `-2`, `-3`… при занятом отображаемом имени (в пределах предела).
+    static func displayNameWithSuffix(_ base: String, index: Int) -> String {
+        let suffix = "-\(index)"
+        let room = VolumeNames.maxDisplayLength - suffix.count
+        let head = base.count > room ? String(base.prefix(room)) : base
+        return head + suffix
     }
 
     // MARK: - Файлы тома

@@ -284,3 +284,32 @@ func TestContainerConfigLabelsUpdateAlwaysChunkedAndUTF8(t *testing.T) {
 		t.Fatalf("конфиг с кириллицей не собрался обратно: ok=%v env=%v", ok, parsed.Env)
 	}
 }
+
+func TestFormatPortBindingsKeepsProtocol(t *testing.T) {
+	hostTCP, hostUDP := 8080, 5353
+	ports := []PortSpec{
+		{PrivatePort: 80, PublicPort: &hostTCP, Type: "tcp", HostIP: "127.0.0.1"},
+		{PrivatePort: 53, PublicPort: &hostUDP, Type: "udp", HostIP: "127.0.0.1"},
+	}
+	bindings := formatPortBindings(ports)
+	// Один и тот же номер порта в разных протоколах — разные ключи.
+	if _, ok := bindings["80/tcp"]; !ok {
+		t.Fatalf("нет ключа 80/tcp: %v", bindings)
+	}
+	entry, ok := bindings["53/udp"]
+	if !ok {
+		t.Fatalf("нет ключа 53/udp: %v", bindings)
+	}
+	list, ok := entry.([]map[string]string)
+	if !ok || len(list) != 1 || list[0]["HostPort"] != "5353" {
+		t.Fatalf("53/udp: %v", entry)
+	}
+	if _, ok := bindings["53/tcp"]; ok {
+		t.Fatalf("UDP-порт попал в ключ tcp: %v", bindings)
+	}
+	// Объявленный без публикации UDP-порт остаётся ключом 53/udp без адреса.
+	only := formatPortBindings([]PortSpec{{PrivatePort: 53, Type: "udp"}})
+	if entry, ok := only["53/udp"]; !ok || entry != nil {
+		t.Fatalf("expose 53/udp: %v", only)
+	}
+}

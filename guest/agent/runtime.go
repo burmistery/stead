@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -97,6 +98,7 @@ func proxyTargetHost(mc *managedContainer) string {
 type proxySet struct {
 	mu        sync.Mutex
 	listeners []net.Listener
+	packets   []*net.UDPConn
 	conns     map[net.Conn]struct{}
 	closed    bool
 }
@@ -112,6 +114,16 @@ func (p *proxySet) addListener(listener net.Listener) bool {
 		return false
 	}
 	p.listeners = append(p.listeners, listener)
+	return true
+}
+
+func (p *proxySet) addPacketListener(conn *net.UDPConn) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return false
+	}
+	p.packets = append(p.packets, conn)
 	return true
 }
 
@@ -145,9 +157,14 @@ func (p *proxySet) close() {
 		conns = append(conns, conn)
 	}
 	p.conns = make(map[net.Conn]struct{})
+	packets := p.packets
+	p.packets = nil
 	p.mu.Unlock()
 	for _, listener := range listeners {
 		_ = listener.Close()
+	}
+	for _, conn := range packets {
+		_ = conn.Close()
 	}
 	for _, conn := range conns {
 		_ = conn.Close()
@@ -202,6 +219,88 @@ func (p *proxySet) serve(listener net.Listener, target string) {
 	}
 }
 
+// serveUDP пробрасывает UDP-порт контейнера: датаграммы каждого клиента идут
+// через его собственный upstream-сокет к контейнеру, ответы возвращаются тому
+// же клиенту. Поток без обмена закрывается по таймауту (60 с).
+func (p *proxySet) serveUDP(listener *net.UDPConn, target string) {
+	type udpFlow struct {
+		conn *net.UDPConn
+		last int64 // unix nano последнего обмена, атомарно
+	}
+	var mu sync.Mutex
+	flows := map[string]*udpFlow{}
+	closeFlow := func(key string, flow *udpFlow) {
+		mu.Lock()
+		if current, ok := flows[key]; ok && current == flow {
+			delete(flows, key)
+		}
+		mu.Unlock()
+		p.untrack(flow.conn)
+		_ = flow.conn.Close()
+	}
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			now := time.Now()
+			mu.Lock()
+			var idle []*udpFlow
+			var idleKeys []string
+			for key, flow := range flows {
+				if now.Sub(time.Unix(0, atomic.LoadInt64(&flow.last))) > 60*time.Second {
+					idle = append(idle, flow)
+					idleKeys = append(idleKeys, key)
+				}
+			}
+			mu.Unlock()
+			for i, flow := range idle {
+				closeFlow(idleKeys[i], flow)
+			}
+		}
+	}()
+	buf := make([]byte, 65535)
+	for {
+		n, addr, err := listener.ReadFromUDP(buf)
+		if err != nil {
+			return
+		}
+		key := addr.String()
+		mu.Lock()
+		flow := flows[key]
+		if flow == nil {
+			if raddr, rerr := net.ResolveUDPAddr("udp4", target); rerr == nil {
+				if upstream, derr := net.DialUDP("udp4", nil, raddr); derr == nil {
+					if p.track(upstream) {
+						flow = &udpFlow{conn: upstream, last: time.Now().UnixNano()}
+						flows[key] = flow
+						go func(client *net.UDPAddr, fl *udpFlow) {
+							reply := make([]byte, 65535)
+							for {
+								_ = fl.conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+								rn, rerr := fl.conn.Read(reply)
+								if rerr != nil {
+									break
+								}
+								atomic.StoreInt64(&fl.last, time.Now().UnixNano())
+								_, _ = listener.WriteToUDP(reply[:rn], client)
+							}
+							closeFlow(client.String(), fl)
+						}(addr, flow)
+					} else {
+						_ = upstream.Close()
+					}
+				}
+			}
+		}
+		mu.Unlock()
+		if flow == nil {
+			continue
+		}
+		atomic.StoreInt64(&flow.last, time.Now().UnixNano())
+		_, _ = flow.conn.Write(buf[:n])
+	}
+}
+
 func (a *Agent) startProxies(mc *managedContainer) error {
 	a.closeProxies(mc.ID)
 	set := newProxySet()
@@ -222,17 +321,34 @@ func (a *Agent) startProxies(mc *managedContainer) error {
 			// В сети гостя контейнер сам слушает этот порт; отдельный прокси не нужен.
 			continue
 		}
+		proto := strings.ToLower(port.Type)
+		if proto == "" {
+			proto = "tcp"
+		}
 		targetHost := proxyTargetHost(mc)
 		target := net.JoinHostPort(targetHost, strconv.Itoa(privatePort))
-		listener, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", hostPort))
-		if err != nil {
-			return fail(fmt.Errorf("порт %d: %w", hostPort, err))
+		switch proto {
+		case "udp":
+			conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: hostPort})
+			if err != nil {
+				return fail(fmt.Errorf("порт %d/udp: %w", hostPort, err))
+			}
+			if !set.addPacketListener(conn) {
+				_ = conn.Close()
+				return fail(fmt.Errorf("порт %d/udp: прокси остановлен", hostPort))
+			}
+			go set.serveUDP(conn, target)
+		case "tcp":
+			listener, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", hostPort))
+			if err != nil {
+				return fail(fmt.Errorf("порт %d: %w", hostPort, err))
+			}
+			if !set.addListener(listener) {
+				_ = listener.Close()
+				return fail(fmt.Errorf("порт %d: прокси остановлен", hostPort))
+			}
+			go set.serve(listener, target)
 		}
-		if !set.addListener(listener) {
-			_ = listener.Close()
-			return fail(fmt.Errorf("порт %d: прокси остановлен", hostPort))
-		}
-		go set.serve(listener, target)
 	}
 	a.proxyLocks.Lock()
 	if a.proxies == nil {
