@@ -823,7 +823,7 @@
 - **Скорость добавления/удаления из групп при запущенном ядре.** Сделано (`dev 762dd21`): `EngineController.setContainerGroup` использует быстрый путь без пересоздания — `connectContainer`/`disconnectContainer` к сети группы (`dockerNetworkName`), обновляет `groupID`/`networkMode` без `dockerID = nil`, работающий контейнер не перезапускается; fallback на прежнее пересоздание при ошибке/кастомной сети. Исходная постановка: сейчас `EngineController.setContainerGroup` удаляет и пересоздаёт контейнер (`inspectContainer` → `removeContainer` → `syncWithDocker`), а UI переносит/убирает элементы по одному последовательно (`AppsScreen.handleDrop`/удаление из группы, `GroupFolderView`) — каждый перенос занимает секунды, несколько приложений идут долго и может возникать «Дождитесь завершения текущей операции». Проверено: `make build`, `make test-fast` (209/209).
 - **Автоматические тома `<образ>-XXXXXXXX`.** Сделано (`dev 762dd21`), формат уточнён 21.12: `guest/agent/imagevolumes.go` и `Sources/SteadCore/ImageVolumeNames.swift` дают всем автоматическим томам имя `<образ>-XXXXXXXX` — базовое имя образа + 8 lowercase hex хеша образа и пути (детерминированно; пример `memos-b1f11511` для `neosmemo/memos:stable`), без буквального префикса `image-`. Прежние имена (`memos`, `memos-<hash>`, `image-<hash>`, `filebrowser`, `filebrowser-edfdc939`) распознаются и переносятся на `data.img` без потери данных; обновлены тесты (`imagevolumes_test.go`, `ImageVolumeNamesTests`, `LocalVolumeTests`). Исходная постановка: всем автоматическим томам (объявленные образом `VOLUME`) давать детерминированное имя по образу и пути (одинаковый образ+путь → одно имя, разные пути/образы → разные), старые тома на устройстве владельца переиспользовать/переименовать без потери данных, чтобы в «Томах» они отображались в новом формате `<образ>-XXXXXXXX`.
 
-### 2.42. Задача dev — UDP-порты (`PortMapping.protocol = "udp"`)
+### 2.42. Задача dev — UDP-порты (`PortMapping.protocol = "udp"`) — Сделано (dev `d72b959`)
 
 Владелец: «Добавь поддержку udp портов». UI-часть сделана в SwiftUI: кнопка TCP/UDP в форме даёт `PortMapping(hostPort:containerPort:protocol:)` с `protocol = "udp"` (основной порт и дополнительные строки, создание и редактирование). Нужно снять ограничение и довести до Docker:
 
@@ -835,7 +835,7 @@
 - **Тесты**: `Tests/SteadCoreTests/ContainerModelTests.swift` — udp валиден, дубль `8080/udp` ошибка, `8080/tcp` + `8080/udp` вместе ок, конфликт только в одном протоколе; `guest/agent/config_test.go` — `formatPortBindings` с `Type: "udp"`; `make test-go` и `make test-fast`.
 - **Вернуть**: список изменённых файлов/коммит, решение по служебным портам для UDP, итог `make test-fast`/`make test-go`, и проверено ли на устройстве `-p 8080:53/udp` (например, DNS-запрос на 53/udp).
 
-### 2.43. Задача dev — экспорт и импорт тома (tar-архив)
+### 2.43. Задача dev — экспорт и импорт тома (tar-архив) — Сделано (dev `d72b959`)
 
 Владелец: «Добавь поддержку экспорта и импорта томов». Нужен бэкенд: сейчас есть только операции с файлами тома (`EngineController.swift:1952-2053`: `listVolumeFiles`, `readVolumeFile`, `streamVolumeFile`, `writeVolumeFile`, `uploadVolumeFile`, `createVolumeDirectory`, `moveOrCopyVolumePath`, `deleteVolumePath`, `offlineVolumeWork` 1717, `LocalVolumeStore` в `Sources/SteadCore/LocalVolumes.swift`), целиком том в архив не пакуется и из архива не разворачивается. Требуемые методы `EngineController` (`@MainActor`, работают и при выключенном Docker — данные тома локальный ext4-стор):
 

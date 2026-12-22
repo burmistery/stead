@@ -143,17 +143,25 @@ struct AppItem: Identifiable, Equatable {
 
     var hostPorts: [Int] {
         if let local {
-            let ports = local.ports.compactMap { $0.hostPort }
+            let ports = local.ports
+                .filter { $0.protocol.isEmpty || $0.protocol.lowercased() == "tcp" }
+                .compactMap { $0.hostPort }
             if !ports.isEmpty { return ports }
         }
         // Контейнер известен только по Docker: порты есть в строке деталей
-        // («порты 8080→80/tcp, ...»).
+        // («порты 8080→80/tcp, ...»). UDP-порты веб-адресом не считаем.
         guard let range = row.details.range(of: "порты ") else { return [] }
         let tail = row.details[range.upperBound...]
         let chunk = tail.split(separator: "·").first.map(String.init) ?? String(tail)
         var result: [Int] = []
         for piece in chunk.split(separator: ",") {
-            let left = piece.split(separator: "→").first?.trimmingCharacters(in: .whitespaces) ?? ""
+            let parts = piece.split(separator: "→")
+            let left = parts.first?.trimmingCharacters(in: .whitespaces) ?? ""
+            let right = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : ""
+            if right.contains("/") {
+                let proto = right.split(separator: "/").last.map { $0.lowercased() } ?? ""
+                if proto != "tcp" { continue }
+            }
             if let port = Int(left), !result.contains(port) { result.append(port) }
         }
         return result

@@ -70,6 +70,11 @@ struct VolumesScreen: View {
     @State private var pendingDelete: DockerVolume?
     @State private var searchQuery = ""
     @State private var deviceFreeCaptionText: String?
+    @State private var toast: String?
+    @State private var archivingText: String?
+    @State private var exportedVolume: ExportedVolumeArchive?
+    @State private var showVolumeExportSheet = false
+    @State private var showVolumeImporter = false
 
     private let columns = [
         GridItem(.adaptive(minimum: 70, maximum: 86), spacing: 12, alignment: .top)
@@ -110,6 +115,16 @@ struct VolumesScreen: View {
                         .padding(.top, 8)
                 }
 
+                if let archivingText {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(loc(archivingText))
+                            .font(SteadFont.caption)
+                            .foregroundStyle(SteadColors.label2)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.top, 10)
+                }
                 if controller.volumesLoading && volumes.isEmpty {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
@@ -179,6 +194,20 @@ struct VolumesScreen: View {
                 await controller.createVolume(name: name)
             }
         }
+        .fileImporter(
+            isPresented: $showVolumeImporter,
+            allowedContentTypes: [.archive, .gzip, .data],
+            allowsMultipleSelection: false,
+            onCompletion: handleVolumeImport
+        )
+        .sheet(isPresented: $showVolumeExportSheet, onDismiss: {
+            if let exportedVolume { try? FileManager.default.removeItem(at: exportedVolume.url) }
+            exportedVolume = nil
+        }) {
+            if let exportedVolume {
+                VolumeExportSheet(url: exportedVolume.url)
+            }
+        }
         .confirmationDialog(
             loc("Удалить том «%@»?", pendingDelete.map { controller.volumeDisplayName(for: $0) } ?? ""),
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -189,10 +218,37 @@ struct VolumesScreen: View {
         } message: {
             Text(loc("Данные в томе будут потеряны. Если том использует запущенное приложение, удаление не пройдёт."))
         }
+        .overlay(alignment: .bottom) {
+            if let toast {
+                ToastView(text: toast)
+                    .padding(.bottom, 112)
+                    .transition(.opacity)
+            }
+        }
     }
 
     private var header: some View {
         LargeHeader(title: rootTitle, compact: true, subtitle: "Тома данных ваших приложений") {
+            Menu {
+                Button {
+                    showCreate = true
+                } label: {
+                    Label(loc("Новый том"), systemImage: Glyph.plus.systemName)
+                }
+                Button {
+                    showVolumeImporter = true
+                } label: {
+                    Label(loc("Импортировать том из файла"), systemImage: Glyph.drive.systemName)
+                }
+            } label: {
+                Image(systemName: Glyph.ellipsis.systemName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(SteadColors.label2)
+                    .frame(width: 36, height: 36)
+            }
+            .buttonStyle(.plain)
+            .disabled(!controller.canLocalOperate || archivingText != nil)
+            .accessibilityLabel(loc("Меню томов"))
             IconButton(glyph: .plus, accent: true) {
                 showCreate = true
             }
@@ -240,6 +296,12 @@ struct VolumesScreen: View {
             } label: {
                 Label(loc("Открыть"), systemImage: Glyph.folder.systemName)
             }
+            Button {
+                exportVolume(volume)
+            } label: {
+                Label(loc("Экспортировать том"), systemImage: Glyph.share.systemName)
+            }
+            .disabled(!controller.canLocalOperate || archivingText != nil)
             Button(role: .destructive) {
                 pendingDelete = volume
             } label: {
@@ -277,6 +339,54 @@ struct VolumesScreen: View {
             if let error = await controller.deleteVolume(name: volume.name), !error.isEmpty {
                 actionError = error
             }
+        }
+    }
+
+    /// Собрать `.tar.gz` всего тома и открыть системный лист «Поделиться».
+    private func exportVolume(_ volume: DockerVolume) {
+        guard archivingText == nil else { return }
+        Task {
+            actionError = nil
+            archivingText = "Собираю архив тома…"
+            defer { archivingText = nil }
+            do {
+                let url = try await controller.exportVolumeArchive(name: volume.name)
+                exportedVolume = ExportedVolumeArchive(url: url)
+                showVolumeExportSheet = true
+            } catch {
+                actionError = error.localizedDescription
+            }
+        }
+    }
+
+    private func handleVolumeImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .failure(let error):
+            if (error as NSError).code != NSUserCancelledError {
+                actionError = error.localizedDescription
+            }
+        case .success(let urls):
+            guard let url = urls.first, archivingText == nil else { return }
+            Task {
+                actionError = nil
+                archivingText = "Импортирую том…"
+                defer { archivingText = nil }
+                do {
+                    let created = try await controller.importVolumeArchive(from: url)
+                    await controller.loadVolumes()
+                    showToast(loc("Том импортирован: %@", controller.volumeDisplayName(forDockerName: created)))
+                } catch {
+                    actionError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func showToast(_ text: String) {
+        withAnimation(.easeOut(duration: 0.15)) { toast = text }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if toast == text { withAnimation(.easeIn(duration: 0.2)) { toast = nil } }
         }
     }
 
@@ -1552,6 +1662,11 @@ private struct VolumeNameSheet: View {
 }
 
 // MARK: - Экспорт файла
+
+private struct ExportedVolumeArchive: Identifiable {
+    let url: URL
+    var id: String { url.path }
+}
 
 private struct VolumeExportSheet: UIViewControllerRepresentable {
     let url: URL
