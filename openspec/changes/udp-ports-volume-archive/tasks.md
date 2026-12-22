@@ -5,9 +5,9 @@
       протокол в `PortMapping.protocol` при создании/редактировании/загрузке,
       подсказки `port`/`extraports`, `en.lproj`
 - [x] 3. `make build` без `warning:`
-- [ ] 4. `dev` (§2.42): `udp` в `ContainerPortRules`, `createContainer` без
+- [x] 4. `dev` (§2.42): `udp` в `ContainerPortRules`, `createContainer` без
       жёсткого `tcp`, expose `53/udp`, гость/формат/тесты
-- [ ] 5. `dev` (§2.43): `exportVolumeArchive(name:)` и
+- [x] 5. `dev` (§2.43): `exportVolumeArchive(name:)` и
       `importVolumeArchive(from:name:)` + тесты
 - [ ] 6. SwiftUI «Тома»: «Экспортировать том» в меню плитки, меню шапки
       «Новый том / Импортировать том из файла», fileImporter, share sheet,
