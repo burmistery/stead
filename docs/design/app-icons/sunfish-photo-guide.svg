@@ -2,5 +2,5 @@
   <image href="sunfish-photo-bg.png" x="0" y="0" width="497" height="617" preserveAspectRatio="xMidYMid slice"/>
   <circle id="body-circle" cx="245" cy="314.94" r="134.46" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95"/>
   <path id="nose-mouth-triangle" d="M 74.0,263.52 C 116.0,236.68 158.0,236.68 200.0,263.52 C 209.95,326.72 188.95,377.0 137.0,414.36 C 85.05,377.0 64.05,326.72 74.0,263.52 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="miter" stroke-linecap="butt" opacity="0.95"/>
-  <path id="tangent-guides" d="M 74,263.52 L 173.52,201.06 M 137,414.36 L 117.85,358.66 M 137,414.36 L 190.92,438.05" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linecap="round" opacity="0.95"/>
+  <path id="tangent-guides" d="M 74,263.52 L 173.52,201.06 M 137,414.36 L 190.92,438.05" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linecap="round" opacity="0.95"/>
 </svg>
