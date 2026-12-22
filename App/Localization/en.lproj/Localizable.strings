@@ -580,7 +580,7 @@
 "том указывается как имя:/путь[:ro], путь должен начинаться с /" = "volume format: name:/path[:ro], the path must start with /";
 "Журнал приложения" = "App log";
 "Имя приложения: латинские буквы, цифры, «_», «.» и «-»." = "App name: Latin letters, digits, \"_\", \".\" and \"-\".";
-"Проброс порта: порт на устройстве открывает порт внутри приложения. Слева — порт устройства (localhost:8080), справа — порт приложения (80)." = "Port mapping: a device port opens a port inside the app. Left — device port (localhost:8080), right — app port (80).";
+"Проброс порта: порт на устройстве открывает порт внутри приложения. Слева — порт устройства (localhost:8080), справа — порт приложения (80). Кнопка TCP/UDP переключает протокол порта." = "Port mapping: a device port opens a port inside the app. Left — device port (localhost:8080), right — app port (80). The TCP/UDP button switches the port protocol.";
 "Переменные окружения передаются приложению при запуске в виде KEY=value, по одной в строке." = "Environment variables passed to the app at start as KEY=value, one per line.";
 "Команда заменяет CMD образа. Если поле пустое, приложение запускает команду по умолчанию из образа." = "Command overrides the image CMD. If empty, the app runs the image's default command.";
 "Политика перезапуска: «При сбое» — только после ошибки; «Всегда» и «Пока не остановлено» — после любого завершения, пока приложение не остановлено вручную." = "Restart policy: \"On failure\" — only after an error; \"Always\" and \"Unless stopped\" — after any exit, until the app is stopped manually.";
@@ -593,7 +593,8 @@
 "Размер /dev/shm в мегабайтах. По умолчанию 64 МБ." = "/dev/shm size in megabytes. Default 64 MB.";
 "Драйвер журнала и ротация размера и числа файлов." = "Log driver and file size/count rotation.";
 "Тома: имя тома, двоеточие, путь внутри приложения, при необходимости :ro для чтения. По одной в строке. Том хранится на устройстве." = "Volumes: volume name, colon, path inside the app, optionally :ro for read-only. One per line. The volume is stored on the device.";
-"Дополнительные порты: порт устройства:порт приложения, можно указать /udp. По одной в строке." = "Extra ports: device port:app port, optionally /udp. One per line.";
+"Дополнительные порты: порт устройства:порт приложения, протокол переключается кнопкой TCP/UDP. По одной в строке." = "Extra ports: device port:app port, the protocol is switched by the TCP/UDP button. One per line.";
+"Протокол порта" = "Port protocol";
 "Общий лимит памяти и swap в мегабайтах. Задаётся вместе с лимитом памяти; -1 — swap без ограничения." = "Total memory and swap limit in megabytes. Set together with the memory limit; -1 — unlimited swap.";
 "Относительный вес процессора: от 2 до 262144. Больше вес — больше процессорного времени при конкуренции." = "Relative CPU weight: 2 to 262144. Higher weight — more CPU time under contention.";
 "Корневая файловая система приложения только для чтения. Записывать можно только в тома и /dev/shm." = "The app root filesystem is read-only. Only volumes and /dev/shm are writable.";

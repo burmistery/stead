@@ -21,6 +21,9 @@ struct ContainerFormScreen: View {
     @State private var humanName = ""
     @State private var hostPort = ""
     @State private var containerPort = ""
+    /// Протокол основного порта — переключается кнопкой TCP/UDP рядом с
+    /// полем порта (`tcp` по умолчанию).
+    @State private var portProtocol = "tcp"
     /// Дополнительные порты (кнопка «+» рядом с основным портом):
     /// показываются такими же полями «порт → цель» ниже и удаляются
     /// родным свайпом-удалением строки `List`.
@@ -257,6 +260,7 @@ struct ContainerFormScreen: View {
                         TextField("цель", text: $containerPort)
                             .keyboardType(.numberPad)
                             .steadField()
+                        portProtocolButton($portProtocol)
                         Button {
                             withAnimation(.easeInOut(duration: 0.18)) {
                                 extraPorts.append(ExtraPortEntry())
@@ -709,15 +713,38 @@ struct ContainerFormScreen: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(SteadColors.label3)
             TextField("цель", text: item.container)
-                .keyboardType(.numbersAndPunctuation)
+                .keyboardType(.numberPad)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .steadField()
+            portProtocolButton(item.proto)
             // Держим ширину полей как у основного порта (там справа «+»).
             Color.clear.frame(width: 32, height: 32)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    /// Кнопка протокола порта рядом с полем: показывает текущий протокол
+    /// (TCP/UDP), тап переключает его.
+    private func portProtocolButton(_ value: Binding<String>) -> some View {
+        Button {
+            value.wrappedValue = value.wrappedValue == "udp" ? "tcp" : "udp"
+            Haptics.tap()
+        } label: {
+            Text(value.wrappedValue == "udp" ? "UDP" : "TCP")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(SteadColors.blue)
+                .frame(width: 40, height: 32)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(SteadColors.blue.opacity(0.14))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(loc("Протокол порта"))
+        .accessibilityValue(value.wrappedValue.uppercased())
     }
 
     private func extraPortBinding(for entry: ExtraPortEntry) -> Binding<ExtraPortEntry> {
@@ -736,7 +763,15 @@ struct ContainerFormScreen: View {
     private func appendExtraPort(host: String, target: String) {
         var entry = ExtraPortEntry()
         entry.host = host
-        entry.container = target
+        var text = target
+        if let slash = text.lastIndex(of: "/") {
+            let proto = text[text.index(after: slash)...].lowercased()
+            if proto == "tcp" || proto == "udp" {
+                entry.proto = proto
+                text = String(text[..<slash])
+            }
+        }
+        entry.container = text
         extraPorts.append(entry)
     }
 
@@ -1256,13 +1291,14 @@ struct ContainerFormScreen: View {
             if let mapping = draft.ports.first(where: { $0.hostPort != nil }) ?? draft.ports.first {
                 self.containerPort = "\(mapping.containerPort)"
                 self.hostPort = mapping.hostPort.map(String.init) ?? ""
+                self.portProtocol = mapping.protocol.isEmpty ? "tcp" : mapping.protocol.lowercased()
                 let primaryIndex = draft.ports.firstIndex(of: mapping) ?? 0
                 var extras: [ExtraPortEntry] = []
                 for (index, port) in draft.ports.enumerated() where index != primaryIndex {
                     var entry = ExtraPortEntry()
                     entry.host = port.hostPort.map(String.init) ?? ""
-                    let suffix = port.protocol == "tcp" || port.protocol.isEmpty ? "" : "/\(port.protocol)"
-                    entry.container = "\(port.containerPort)\(suffix)"
+                    entry.proto = port.protocol.isEmpty ? "tcp" : port.protocol.lowercased()
+                    entry.container = "\(port.containerPort)"
                     extras.append(entry)
                 }
                 self.extraPorts = extras
@@ -1472,7 +1508,7 @@ struct ContainerFormScreen: View {
             let hostText = entry.host.trimmingCharacters(in: .whitespacesAndNewlines)
             var target = entry.container.trimmingCharacters(in: .whitespacesAndNewlines)
             if hostText.isEmpty && target.isEmpty { continue }
-            var proto = "tcp"
+            var proto = entry.proto
             if let slash = target.lastIndex(of: "/") {
                 let value = target[target.index(after: slash)...].lowercased()
                 guard value == "tcp" || value == "udp" else {
@@ -1875,7 +1911,7 @@ struct ContainerFormScreen: View {
             var ports: [PortMapping] = []
             if let container = Int(containerPort.trimmingCharacters(in: .whitespaces)) {
                 let host = Int(hostPort.trimmingCharacters(in: .whitespaces))
-                ports = [PortMapping(hostPort: host, containerPort: container)]
+                ports = [PortMapping(hostPort: host, containerPort: container, protocol: portProtocol)]
             }
             updated.ports = ports + settings.extraPorts
             controller.editContainer(row, updated: updated)
@@ -1899,7 +1935,7 @@ struct ContainerFormScreen: View {
         var ports = settings.extraPorts
         if let container = Int(containerPort.trimmingCharacters(in: .whitespaces)) {
             let host = Int(hostPort.trimmingCharacters(in: .whitespaces))
-            ports.insert(PortMapping(hostPort: host, containerPort: container), at: 0)
+            ports.insert(PortMapping(hostPort: host, containerPort: container, protocol: portProtocol), at: 0)
         }
         let dockerName = uniqueDockerName(for: trimmedImage)
         var labels = settings.labels
@@ -2179,7 +2215,7 @@ struct HelpBadge: View {
         case "name":
             return "Имя приложения: латинские буквы, цифры, «_», «.» и «-»."
         case "port":
-            return "Проброс порта: порт на устройстве открывает порт внутри приложения. Слева — порт устройства (localhost:8080), справа — порт приложения (80)."
+            return "Проброс порта: порт на устройстве открывает порт внутри приложения. Слева — порт устройства (localhost:8080), справа — порт приложения (80). Кнопка TCP/UDP переключает протокол порта."
         case "env":
             return "Переменные окружения передаются приложению при запуске в виде KEY=value, по одной в строке."
         case "command":
@@ -2215,7 +2251,7 @@ struct HelpBadge: View {
         case "group-lan-access":
             return "Открывает все приложения группы для других устройств в локальной сети. Когда приложение убирают из группы, возвращается его собственная настройка доступа."
         case "extraports":
-            return "Дополнительные порты: порт устройства:порт приложения, можно указать /udp. По одной в строке."
+            return "Дополнительные порты: порт устройства:порт приложения, протокол переключается кнопкой TCP/UDP. По одной в строке."
         case "memory-swap":
             return "Общий лимит памяти и swap в мегабайтах. Задаётся вместе с лимитом памяти; -1 — swap без ограничения."
         case "cpu-shares":
@@ -2270,6 +2306,7 @@ private struct ExtraPortEntry: Identifiable, Equatable {
     let id = UUID()
     var host = ""
     var container = ""
+    var proto = "tcp"
 }
 
 /// Выбор параметра расширенных настроек. Нативный `List` в листе вместо
