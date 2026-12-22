@@ -178,7 +178,7 @@ struct GroupBlockView: View {
             GeometryReader { geo in
                 let s = geo.size.width
                 let tab: CGFloat = 10
-                let tabWidth = max(tab * 2.2, s * 0.54)
+                let tabWidth = max(tab * 2.2, s * 0.5)
                 let borderColor = isDropTarget ? SteadColors.blue : tintColor.opacity(0.5)
                 let borderWidth: CGFloat = isDropTarget ? 2 : 1
                 ZStack(alignment: .topLeading) {
@@ -186,7 +186,7 @@ struct GroupBlockView: View {
                         .fill(.ultraThinMaterial)
                         .overlay(
                             FolderTabShape()
-                                .fill(tintColor.opacity(0.22))
+                                .fill(tintColor.opacity(0.38))
                         )
                         .overlay(
                             FolderTabShape()
