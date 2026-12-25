@@ -3,6 +3,6 @@
   <circle id="eye-circle" cx="157" cy="276.20" r="16" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95"/>
 
   <path id="body-union" d="M 74.00,263.52 L 173.52,201.06 A 134.46 134.46 0 0 1 289.24,187.96 L 360.34,60.34 C 390.64,114.75 390.68,169.17 360.45,223.62 L 359.21,223.30 L 388.94,239.06 A 28.00 28.00 0 0 1 380.01,291.49 A 34.00 34.00 0 1 1 375.21,357.64 A 28.00 28.00 0 0 1 378.25,410.10 C 394.20,460.26 395.12,510.89 381.00,562.00 L 316.16,432.32 L 290.17,441.59 A 134.46 134.46 0 0 1 190.92,438.05 L 137.00,414.36 C 85.05,377.00 64.05,326.72 74.00,263.52 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="round" opacity="0.95"/>
-  <path id="mouth-horseshoe" d="M 73.80,288.80 A 17 17 0 0 1 73.80,322.80" fill="none" stroke="#FFE066" stroke-width="10" stroke-linecap="round" opacity="0.95"/>
+  <path id="mouth-horseshoe" d="M 74.39,288.81 A 17 17 0 0 1 73.21,322.79" fill="none" stroke="#FFE066" stroke-width="10" stroke-linecap="round" opacity="0.95"/>
   <path id="body-fin-triangle" d="M 264.60,259.78 C 288.89,272.91 300.65,293.27 299.87,320.87 C 276.35,335.34 252.84,335.34 229.32,320.87 C 228.55,293.27 240.31,272.91 264.60,259.78 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="miter" stroke-linecap="butt" opacity="0.95"/>
 </svg>
