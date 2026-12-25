@@ -10114,7 +10114,15 @@ final class EngineController: ObservableObject {
                 )
             }
         }
-        if next != containerReadinessByRowID {
+        // `checkedAt` меняется на каждом тике опроса — без его исключения
+        // словарь публиковался бы каждую секунду и перерисовывал весь экран
+        // (меню шапки при этом закрывается и открывается — «мигает»).
+        func stable(_ value: ContainerReadiness) -> ContainerReadiness {
+            var copy = value
+            copy.checkedAt = nil
+            return copy
+        }
+        if next.mapValues(stable) != containerReadinessByRowID.mapValues(stable) {
             containerReadinessByRowID = next
         }
     }
