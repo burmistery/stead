@@ -832,14 +832,17 @@ body.light .block.is-busy .blk-note{color:#b86a00}
 .dragtarget{box-shadow:inset 0 0 0 2px rgba(var(--bc,255,55,95),.9),0 0 0 3px rgba(255,255,255,.22),0 0 28px 6px rgba(255,255,255,.12)}
 
 /* ---------- plus popover ---------- */
-.popback{position:absolute;inset:0;z-index:55;display:none}
-.popback.open{display:block}
-.pluspop{position:absolute;top:92px;right:14px;z-index:60;width:228px;transform-origin:top right;transform:scale(.9);opacity:0;pointer-events:none;transition:transform .16s ease,opacity .16s ease;background:rgba(40,40,45,.94);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);border-radius:18px;box-shadow:0 26px 50px -14px rgba(0,0,0,.85),inset 0 0 0 .5px rgba(255,255,255,.2);padding:5px;display:flex;flex-direction:column}
-.pluspop.open{transform:scale(1);opacity:1;pointer-events:auto}
-.pluspop button{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;background:0;color:var(--label);font-family:inherit;font-size:15px;font-weight:500;text-align:left;border-radius:13px;cursor:pointer;line-height:1.15}
-.pluspop button:hover,.pluspop button:active{background:rgba(255,255,255,.1)}
-.ppico{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;flex:none}
-.ppico svg{width:17px;height:17px}
+/* ---------- native iOS Menu ---------- */
+.menuback{position:absolute;inset:0;z-index:59}
+.iosmenu{position:absolute;z-index:60;min-width:220px;max-width:calc(100% - 16px);padding:0;background:rgba(44,44,48,.78);backdrop-filter:blur(30px) saturate(1.8) brightness(1.12);-webkit-backdrop-filter:blur(30px) saturate(1.8) brightness(1.12);border-radius:14px;overflow:hidden;box-shadow:0 18px 45px -10px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.18),inset 0 .5px 0 rgba(255,255,255,.25);transform-origin:top right;animation:iosmenuIn .16s cubic-bezier(.32,.72,0,1)}
+@keyframes iosmenuIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+.iosmenu button{display:flex;align-items:center;gap:12px;width:100%;padding:12px 16px;border:0;background:0;color:var(--label);font-family:inherit;font-size:17px;font-weight:400;letter-spacing:-.01em;text-align:left;cursor:pointer;line-height:1.2}
+.iosmenu button+button{box-shadow:inset 0 .5px 0 rgba(255,255,255,.12)}
+.iosmenu button:active{background:rgba(255,255,255,.12)}
+.iosmenu button .ic{width:19px;height:19px;flex:none;color:var(--label);opacity:.95}
+body.light .iosmenu{background:rgba(250,250,252,.84);box-shadow:0 18px 45px -10px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.12),inset 0 .5px 0 rgba(255,255,255,.8)}
+body.light .iosmenu button+button{box-shadow:inset 0 .5px 0 rgba(0,0,0,.1)}
+body.light .iosmenu button:active{background:rgba(0,0,0,.08)}
 
 /* ---------- in-app browser ---------- */
 .webview{background:#fff;color:#16161a;border-radius:20px;overflow:hidden;box-shadow:0 18px 36px -18px rgba(0,0,0,.7)}
@@ -1417,13 +1420,6 @@ body.light .reg-handle:active{background:rgba(0,0,0,.06)}
               <svg width="27" height="13" viewBox="0 0 27 13" fill="none"><rect x=".8" y=".8" width="22.4" height="11.4" rx="3.4" stroke="currentColor" stroke-opacity=".45"/><rect x="2.6" y="2.6" width="16" height="7.8" rx="2" fill="currentColor"/><path d="M24.8 4.4v4.2c1-.3 1.5-.9 1.5-2.1s-.5-1.8-1.5-2.1Z" fill="currentColor" fill-opacity=".5"/></svg>
             </div>
             <div class="island"></div>
-          </div>
-
-          <div class="popback" id="plusback"></div>
-          <div class="pluspop" id="pluspop">
-            <button data-goto="scan"><span class="ppico g-purple"><svg class="ic"><use href="#i-qr"/></svg></span>Сканировать QR</button>
-            <button data-act="paste-buffer"><span class="ppico g-blue"><svg class="ic"><use href="#i-clip"/></svg></span>Из буфера</button>
-            <button data-goto="create"><span class="ppico g-dark"><svg class="ic"><use href="#i-pencil"/></svg></span>Вручную</button>
           </div>
 
           <!-- ============ BOOT ============ -->
@@ -2660,7 +2656,7 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
             </div>
           </section>
 
-          <!-- ============ PLUS MENU → маленький выпадающий список у кнопки «+» (см. #pluspop) ============ -->
+          <!-- ============ PLUS MENU → нативное системное меню iOS (showIosMenu) ============ -->
 
           <!-- ============ SCAN QR ============ -->
           <section class="screen sheetmode" id="s-scan">
@@ -3312,7 +3308,6 @@ CMD ["python3", "app.py"]</textarea>
                     <p class="head-sub">Тома данных ваших приложений</p>
                   </div>
                   <div class="head-actions">
-                    <button class="iconbtn ghost" id="volHeaderMenuBtn" type="button" title="Меню томов" aria-label="Меню томов"><svg class="ic"><use href="#i-ellipsis"/></svg></button>
                     <button class="iconbtn accent" id="newVolBtn" title="Создать том"><svg class="ic"><use href="#i-plus"/></svg></button>
                   </div>
                 </div>
@@ -4008,14 +4003,41 @@ CMD ["python3", "app.py"]</textarea>
   function setText(id, v){ var el = document.getElementById(id); if (el) el.textContent = v; }
   function byId(id){ return document.getElementById(id); }
 
-  function closePop(){
-    var p = document.getElementById('pluspop'), b = document.getElementById('plusback');
-    if (p) p.classList.remove('open');
-    if (b) b.classList.remove('open');
+  function closeIosMenu(){
+    var m = document.querySelector('.iosmenu'), b = document.querySelector('.menuback');
+    if (m) m.remove();
+    if (b) b.remove();
+  }
+  function showIosMenu(rc, html){
+    closeIosMenu(); closeQuick();
+    var scr = document.querySelector('.screen.overlay.active') || document.querySelector('.screen.active') || document.getElementById('s-apps');
+    if (!scr) return;
+    var sr = scr.getBoundingClientRect();
+    var back = document.createElement('div'); back.className = 'menuback';
+    var m = document.createElement('div'); m.className = 'iosmenu'; m.setAttribute('role', 'menu'); m.innerHTML = html;
+    scr.appendChild(back); scr.appendChild(m);
+    var w = m.offsetWidth || 228;
+    var left = rc.right - sr.left - w;
+    left = Math.max(8, Math.min(left, sr.width - w - 8));
+    var top = rc.bottom - sr.top + 8;
+    m.style.left = left + 'px'; m.style.top = top + 'px';
+    var mh = m.offsetHeight || 120;
+    if (top + mh > sr.height - 12){
+      m.style.top = Math.max(12, rc.top - sr.top - mh - 8) + 'px';
+      m.style.transformOrigin = 'bottom right';
+    }
+    back.addEventListener('click', function(){ closeIosMenu(); });
+    m.addEventListener('click', function(e){ if (e.target.closest('button')) closeIosMenu(); });
+  }
+  function openPlusMenu(trigger){
+    showIosMenu(trigger.getBoundingClientRect(),
+      '<button role="menuitem" data-goto="scan"><svg class="ic"><use href="#i-qr"/></svg>Сканировать QR</button>' +
+      '<button role="menuitem" data-act="paste-buffer"><svg class="ic"><use href="#i-clip"/></svg>Из буфера</button>' +
+      '<button role="menuitem" data-goto="create"><svg class="ic"><use href="#i-pencil"/></svg>Вручную</button>');
   }
 
   function go(id, push){
-    closePop();
+    closeIosMenu();
     closeQuick();
     var target = document.getElementById('s-' + id);
     if (!target) return;
@@ -4581,14 +4603,7 @@ CMD ["python3", "app.py"]</textarea>
       if (!e.target.closest('[data-goto]') && !e.target.closest('[data-back]') && !e.target.closest('[data-act]') && !e.target.closest('[data-qact]')) return;
     }
     var popTrig = e.target.closest('[data-pop="plus"]');
-    if (popTrig){
-      var pp = document.getElementById('pluspop'), pb = document.getElementById('plusback');
-      var open = !pp.classList.contains('open');
-      pp.classList.toggle('open', open);
-      pb.classList.toggle('open', open);
-      return;
-    }
-    if (e.target.closest('#plusback')){ closePop(); return; }
+    if (popTrig){ closeIosMenu(); openPlusMenu(popTrig); return; }
     var tg = e.target.closest('[data-toggle]');
     if (tg){
       var box = document.getElementById(tg.getAttribute('data-toggle'));
@@ -6675,7 +6690,7 @@ CMD ["python3", "app.py"]</textarea>
       showToast('Загрузка отменена');
     }
     else if (a === 'paste-buffer'){
-      closePop();
+      closeIosMenu();
       showToast('Буфер пуст');
     }
     else if (a === 'container-log-sessions-open'){
@@ -7752,26 +7767,22 @@ CMD ["python3", "app.py"]</textarea>
     window.addEventListener('pointerup', function(){ clearVolPress(); });
     window.addEventListener('pointercancel', function(){ clearVolPress(); });
     var newVolBtn = document.getElementById('newVolBtn');
-    if (newVolBtn) newVolBtn.addEventListener('click', openVolSheet);
+    if (newVolBtn) newVolBtn.addEventListener('click', function(e){
+      if (e && e.stopPropagation) e.stopPropagation();
+      showIosMenu(newVolBtn.getBoundingClientRect(),
+        '<button role="menuitem" data-ios-act="vol-new"><svg class="ic"><use href="#i-plus"/></svg>Новый том</button>' +
+        '<button role="menuitem" data-ios-act="vol-import"><svg class="ic"><use href="#i-drive"/></svg>Импортировать том из файла</button>');
+    });
     var newVolEmptyBtn = document.getElementById('newVolEmptyBtn');
     if (newVolEmptyBtn) newVolEmptyBtn.addEventListener('click', openVolSheet);
     var volImportInput = document.getElementById('volImportInput');
-    function openVolHeaderMenu(){
-      var btn = document.getElementById('volHeaderMenuBtn');
-      if (!btn) return;
-      showMenuAt(btn.getBoundingClientRect(), '<div class="qhead">Тома</div>' +
-        '<button data-vol-header-act="new">Новый том <svg class="ic"><use href="#i-plus"/></svg></button>' +
-        '<button data-vol-header-act="import">Импортировать том из файла <svg class="ic"><use href="#i-drive"/></svg></button>', 248);
-    }
-    var volHeaderBtn = document.getElementById('volHeaderMenuBtn');
-    if (volHeaderBtn) volHeaderBtn.addEventListener('click', function(e){ if (e && e.stopPropagation) e.stopPropagation(); openVolHeaderMenu(); });
     document.addEventListener('click', function(e){
-      var ha = e.target.closest && e.target.closest('[data-vol-header-act]');
+      var ha = e.target.closest && e.target.closest('[data-ios-act]');
       if (!ha) return;
-      var hact = ha.getAttribute('data-vol-header-act');
-      closeQuick();
-      if (hact === 'new') openVolSheet();
-      else if (hact === 'import'){
+      var hact = ha.getAttribute('data-ios-act');
+      closeIosMenu();
+      if (hact === 'vol-new') openVolSheet();
+      else if (hact === 'vol-import'){
         if (volImportInput){ volImportInput.value = ''; volImportInput.click(); }
       }
     });
