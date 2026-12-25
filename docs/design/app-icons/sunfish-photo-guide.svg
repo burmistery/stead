@@ -2,17 +2,9 @@
   <image href="sunfish-photo-bg.png" x="0" y="0" width="497" height="617" preserveAspectRatio="xMidYMid slice"/>
   <circle id="eye-circle" cx="157" cy="276.20" r="16" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95"/>
 
-  <path id="body-nose-union" d="M 74.00,263.52 L 173.52,201.06 A 134.46 134.46 0 1 1 190.92,438.05 L 137.00,414.36 C 85.05,377.00 64.05,326.72 74.00,263.52 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="round" opacity="0.95"/>
+  <path id="body-union" d="M 74.00,263.52 L 173.52,201.06 A 134.46 134.46 0 0 1 307.98,196.14 L 388.94,239.06 A 28 28 0 0 1 380.01,291.49 A 34 34 0 1 1 375.21,357.64 A 28 28 0 0 1 376.48,410.80 L 290.17,441.59 A 134.46 134.46 0 0 1 190.92,438.05 L 137.00,414.36 C 85.05,377.00 64.05,326.72 74.00,263.52 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="round" opacity="0.95"/>
   <path id="mouth-horseshoe" d="M 73.80,288.80 A 17 17 0 0 1 73.80,322.80" fill="none" stroke="#FFE066" stroke-width="10" stroke-linecap="round" opacity="0.95"/>
   <path id="body-fin-triangle" d="M 264.60,259.78 C 288.89,272.91 300.65,293.27 299.87,320.87 C 276.35,335.34 252.84,335.34 229.32,320.87 C 228.55,293.27 240.31,272.91 264.60,259.78 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="miter" stroke-linecap="butt" opacity="0.95"/>
-
-
-  <path id="tangent-guides" d="M 307.98,196.14 L 388.94,239.06 M 290.17,441.59 L 376.48,410.80" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linecap="round" opacity="0.95"/>
-  <g id="tail-circles" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95">
-    <circle id="tail-circle-top" cx="375.82" cy="263.80" r="28"/>
-    <circle id="tail-circle-mid" cx="385.10" cy="325.11" r="34"/>
-    <circle id="tail-circle-bottom" cx="367.07" cy="384.43" r="28"/>
-  </g>
   <g id="fin-triangles" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="round" opacity="0.95">
     <path id="fin-triangle-top" d="M 360.34,60.34 C 390.64,114.75 390.68,169.17 360.45,223.62 L 280.87,202.98 Z"/>
     <path id="fin-triangle-bottom" d="M 310.00,420.00 L 376.00,403.32 C 394.09,455.70 395.76,508.59 381.00,562.00 Z"/>
