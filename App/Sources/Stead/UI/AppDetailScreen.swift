@@ -138,8 +138,8 @@ struct AppDetailScreen: View {
         .navigationTitle(item.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
-        .sheet(item: $browser) { target in
-            SafariSheet(url: target.url).ignoresSafeArea()
+        .fullScreenCover(item: $browser) { target in
+            InAppBrowserSheet(target: target)
         }
         .sheet(item: $qrTarget) { target in
             switch target {
@@ -168,7 +168,7 @@ struct AppDetailScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    if browserURL(item) != nil {
+                    if item.browserURL != nil {
                         Button {
                             openWebBrowser(item)
                         } label: {
@@ -267,8 +267,8 @@ struct AppDetailScreen: View {
                 allowsCreate: false
             )
             .environmentObject(controller)
-            .sheet(item: $imageHubBrowser) { target in
-                SafariSheet(url: target.url).ignoresSafeArea()
+            .fullScreenCover(item: $imageHubBrowser) { target in
+                InAppBrowserSheet(target: target)
             }
         }
         .confirmationDialog("Удалить приложение?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -466,16 +466,11 @@ struct AppDetailScreen: View {
         .padding(.top, 12)
     }
 
-    private func browserURL(_ item: AppItem) -> URL? {
-        let localOnly = !controller.containerLanAccess(for: item.row)
-        return item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly, scheme: item.webScheme.rawValue)
-    }
-
     private func openWebBrowser(_ item: AppItem) {
         let localOnly = !controller.containerLanAccess(for: item.row)
-        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
+        guard let target = item.browserTarget(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
         Haptics.tap()
-        browser = BrowserTarget(url: url)
+        browser = target
     }
 
     private func addressText(_ item: AppItem) -> String? {

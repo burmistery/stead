@@ -667,10 +667,10 @@ struct FirstRunBanner: View {
     }
 }
 
-/// Адреса приложений: при доступе «В локальной сети» используем локальный IP
-/// телефона, иначе 127.0.0.1; в браузере добавляем одноразовый query-параметр,
-/// чтобы Safari не показал закэшированную страницу прежнего приложения на том же
-/// порту.
+/// Адреса приложений. Окно встроенного браузера всегда открывает страницу по
+/// `localhost`: если открыть её по IP из локальной сети, сайт ругается на
+/// https по чужому имени. Адрес с локальным IP (`address`) остаётся для
+/// подписей, «Поделиться» и QR-кодов — другое устройство открывает его по сети.
 enum AppEndpoint {
     static func host(lanAccess: Bool) -> String {
         if lanAccess {
@@ -683,8 +683,11 @@ enum AppEndpoint {
         "\(scheme)://\(host(lanAccess: lanAccess)):\(port)"
     }
 
-    static func browserURL(port: Int, lanAccess: Bool, scheme: String = "http") -> URL? {
-        guard var components = URLComponents(string: address(port: port, lanAccess: lanAccess, scheme: scheme)) else {
+    /// Адрес окна встроенного браузера — всегда `localhost`. Одноразовый
+    /// query-параметр `_stead` не даёт показать закэшированную страницу прежнего
+    /// приложения на том же порту.
+    static func localURL(port: Int, scheme: String = "http") -> URL? {
+        guard var components = URLComponents(string: "\(scheme)://localhost:\(port)") else {
             return nil
         }
         components.queryItems = [

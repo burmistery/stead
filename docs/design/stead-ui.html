@@ -789,20 +789,21 @@ body.light .block.is-busy .blk-note{color:#b86a00}
 .blk-grid>.blk-btn.br{border-right:1px solid rgba(255,255,255,.16)}
 .block.add{border:0;font-family:inherit;color:var(--label2);cursor:pointer;display:grid;place-items:center;background:#232327;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.2)}
 .folder .block.add{background:#5c1e36;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16)}
-/* ---------- native Safari (SFSafariViewController) ---------- */
-.sf{flex:1;display:flex;flex-direction:column;min-height:0;background:#1c1c1e}
-.sf-top{display:flex;align-items:center;gap:10px;padding:56px 16px 10px;flex:none}
-.sf-done{background:0;border:0;padding:0;color:#0a84ff;font-family:inherit;font-size:16px;font-weight:500;cursor:pointer;white-space:nowrap}
-.sf-pill{flex:1;height:36px;border-radius:18px;background:rgba(255,255,255,.13);display:flex;align-items:center;justify-content:center;gap:5px;font-size:14px;color:#fff;min-width:0;overflow:hidden;white-space:nowrap;letter-spacing:-.01em}
-.sf-pill svg{width:12px;height:12px;opacity:.55;flex:none}
-.sf-rl{background:0;border:0;padding:0;color:#0a84ff;cursor:pointer;display:grid;place-items:center}
+/* ---------- in-app browser (окно браузера Stead) ---------- */
+.sf{flex:1;display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.sf-top{display:flex;align-items:center;gap:8px;padding:56px 14px 12px;flex:none;justify-content:space-between}
+.sf-done{width:76px;text-align:left;background:0;border:0;padding:0;color:var(--blue);font-family:inherit;font-size:16px;font-weight:500;cursor:pointer;white-space:nowrap}
+.sf-pill{flex:0 1 auto;max-width:230px;height:34px;border-radius:17px;background:var(--bg2);box-shadow:inset 0 0 0 .5px var(--sep);display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;font-size:13px;font-weight:500;color:var(--label);min-width:0;overflow:hidden;white-space:nowrap;letter-spacing:-.01em;margin:0 auto}
+.sf-pill svg{width:12px;height:12px;color:var(--label2);flex:none}
+.sf-rl{width:76px;display:flex;justify-content:flex-end;background:0;border:0;padding:0;color:var(--label);cursor:pointer}
 .sf-rl svg{width:20px;height:20px}
 .sf-page{flex:1;overflow-y:auto;padding:0;scrollbar-width:none;background:#fff}
 .sf-page .webview{margin:0;border-radius:0;box-shadow:none;background:#fff}
-.sf-bot{display:flex;align-items:center;justify-content:space-between;padding:12px 26px 34px;border-top:.5px solid rgba(255,255,255,.12);color:#0a84ff;flex:none;background:rgba(28,28,30,.9)}
-.sf-bot button{background:0;border:0;padding:0;color:inherit;cursor:pointer;display:grid;place-items:center}
+.sf-bot{display:grid;grid-template-columns:repeat(3,1fr);align-items:center;padding:6px 12px 24px;border-top:.5px solid var(--sep);color:var(--label);flex:none;background:var(--bg)}
+.sf-bot button{background:0;border:0;padding:12px 0;color:inherit;cursor:pointer;display:grid;place-items:center;font-family:inherit}
+.sf-bot button:disabled{opacity:.34;cursor:default}
 .sf-bot svg{width:22px;height:22px}
-.sf-bot .off{opacity:.3}
+.sf-bot .off{opacity:.34}
 .blk-add{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:13px;font-weight:500}
 .blk-add svg{width:26px;height:26px}
 .folderwrap{flex:1;display:flex;flex-direction:column;gap:10px;min-height:100%;margin:0 -16px;padding:122px 0 24px;background:0;position:relative;transform-origin:38% 34%;animation:folderIn .34s cubic-bezier(.32,.86,.36,1)}
@@ -1831,28 +1832,26 @@ body.light .reg-handle:active{background:rgba(0,0,0,.06)}
             </div>
           </section>
 
-          <!-- ============ BROWSER (системный Safari) ============ -->
+          <!-- ============ BROWSER (встроенный браузер Stead) ============ -->
           <section class="screen" id="s-browser">
             <div class="sf">
               <div class="sf-top">
                 <button class="sf-done" data-back>Готово</button>
-                <div class="sf-pill"><svg class="ic"><use href="#i-lock"/></svg><span id="browserAddrText">http://192.168.1.10:8081</span></div>
-                <button class="sf-rl" title="Обновить"><svg class="ic"><use href="#i-rotate"/></svg></button>
+                <div class="sf-pill"><svg class="ic"><use href="#i-lock"/></svg><span id="browserAddrText">localhost:8081</span></div>
+                <button class="sf-rl" title="Обновить" data-act="browser-reload"><svg class="ic"><use href="#i-rotate"/></svg></button>
               </div>
               <div class="sf-page">
                 <div class="webview">
                   <div class="wv-hero">
                     <h3>Welcome to nginx!</h3>
                     <p>If you see this page, the web server is successfully installed and working.</p>
-                    <p class="wv-hint">Страница «Веб-сервера» — открыта системным Safari поверх Stead</p>
                   </div>
                 </div>
               </div>
               <div class="sf-bot">
-                <button title="Назад"><svg class="ic"><use href="#i-back"/></svg></button>
-                <button class="off" title="Вперёд"><svg class="ic"><use href="#i-chev"/></svg></button>
-                <button title="Поделиться"><svg class="ic"><use href="#i-share"/></svg></button>
-                <button title="Открыть в Safari"><svg class="ic"><use href="#i-arrow-ne"/></svg></button>
+                <button class="off" title="Назад" disabled><svg class="ic"><use href="#i-back"/></svg></button>
+                <button class="off" title="Вперёд" disabled><svg class="ic"><use href="#i-chev"/></svg></button>
+                <button title="Поделиться" data-goto="qr" data-qr-mode="addr"><svg class="ic"><use href="#i-share"/></svg></button>
               </div>
             </div>
           </section>
@@ -3963,7 +3962,7 @@ CMD ["python3", "app.py"]</textarea>
     apps: ["3", "Приложения · блоки", "Квадратные виджеты в стиле iOS, название под блоком, цветной фон в тон иконки. У группы в блоке-папке только реально оставшиеся мини-иконки (до 3) и счётчик по фактическому числу; пустых серых ячеек и залипших иконок нет; при одном оставшемся приложении группа распускается (без тоста). «+» → «Из буфера» при пустом буфере обмена показывает внизу экрана временное облачко-тост «Буфер пуст» (существующий toast-компонент, исчезает сам через ~1,9 с), экран остаётся s-apps; при непустом буфере открывается s-found. При выключенном ядре: секции «Работают» нет, все приложения показаны остановленными, зелёных точек и активных стрелок нет, индикатор ядра в шапке не зелёный. Долгое нажатие — быстрое меню; «Выбрать несколько» включает режим мультивыбора: отмечаются и приложения, и группы (бейдж-галочка), действия блоков заблокированы, нижняя панель «Выбрано: N», «Выбрать все/Снять выбор», «Клонировать (N)», «Удалить (N)», «Отмена». Копия создаётся сразу с именем «оригинал-1», «оригинал-2»…; удаление выбранного — с подтверждением, для группы в тексте указано, что удаляются группа и её приложения. Долгое нажатие с перетаскиванием блока приложения в другое приложение (Telegram и т.п., поле текста) вставляет текст настроек приложения — тот же, что «Поделиться»; свайп по блоку для смены вкладки не открывает настройки приложения. Пока образ скачивается, карточка приложения показывает статус «Скачивается…» с оранжевым индикатором, даже если запуск стоит в очереди (не «Запускается…»). Красная точка остановленного с ошибкой приложения (оно завершилось само с кодом выхода ≠ 0) держится в списке приложений/групп, в папке и в обзоре, пока пользователь не запустит приложение заново или не откроет его настройки/обзор; не пропадает сама при обновлении списка и при выключении ядра. После запуска или открытия настроек/обзора красная точка гаснет, а баннер «Приложение вылетело» с кодом выхода в настройках/обзоре остаётся до следующего запуска. Ручная остановка красной точки не даёт."],
     empty: ["4", "Приложения · пусто", "Первое, что видит человек. Два пути крупными кнопками: установить готовое из библиотеки или добавить то, чем поделились (QR, буфер, вручную)."],
     detail: ["5", "Приложение · обзор", "Пример — «Веб-сервер»: что это, работает ли, что можно сделать. Строка «Доступ» — выпадающий список из двух вариантов: «Всем в локальной сети» / «Только с этого устройства» (не переход в редактирование); адрес http(s)://192.168.1.10:8081 или http(s)://127.0.0.1:8081 по выбранному протоколу и доступ, подпись «доступно с других устройств» / «только с этого устройства»; тап по адресу и «Показать QR-код для подключения» показывают QR с этим же адресом. Адреса везде с локальным IP 192.168.1.10. Главная кнопка — «Открыть в браузере» (встроенный браузер), ниже три компактные горизонтальные кнопки (иконка + текст в одну строку): «Остановить», «Изменить», «Поделиться». «Поделиться» всегда активна и открывает меню только с QR-пунктами: «Показать QR-код настроек», а для приложения «Показать QR-код адреса»; в QR-листе есть кнопка «Поделиться» (системный лист iOS), даже если доступ выключен. Строка «Группа» — только для чтения (состав меняется перетаскиванием). Строка «Образ» показывает полное имя с тегом (например nginx:latest) и открывает карточку образа как в Библиотеке, но без пары кнопок «Создать приложение» и «Удалить». В нижнем блоке над «Удалить приложение» — строка «Очистить данные приложения» (#clearDataRow, data-act=clear-app-data) с подписью «Настройки сохранятся» и оранжевой иконкой очистки; видна всегда, независимо от состояния ядра. Нажатие открывает диалог #clearDataModal «Очистить данные приложения?» с текстом «Данные приложения будут удалены, приложение остановится. Настройки сохранятся.» и кнопками «Отмена»/«Очистить» (destructive). Во время очистки строка показывает «Очищаю данные…», спиннер и полосу прогресса, неактивна; по завершении — тост «Данные очищены», приложение остановлено. Ошибка — баннер #detailClearError с текстом ошибки. Пока образ скачивается, статус-строка «Веб-сервер» показывает «Скачивается…» с оранжевым индикатором, даже если запуск стоит в очереди (не «Запускается…»); демо-чип «Скачивается…». Если приложение завершилось само с ненулевым кодом выхода, в списке/обзоре держится красная точка, пока пользователь не запустит приложение заново или не откроет настройки/обзор; открытие обзора/настроек гасит красную точку в списке, а баннер «Приложение вылетело» с кодом выхода остаётся до следующего запуска."],
-    browser: ["", "Safari · предпросмотр", "Кнопка ↗ открывает сайт приложения во встроенном предпросмотре Safari (SFSafariViewController), а не в полном браузере: сверху «Готово» и адресная капсула с замком, страница на весь экран, снизу назад / вперёд / «Поделиться» / «Открыть в Safari»."],
+    browser: ["", "Встроенный браузер", "Кнопка ↗ открывает сайт приложения в собственном окне браузера (страница во встроенном WebKit): сверху «Готово», капсула адреса localhost:<порт> с замком и «Обновить», снизу «Назад», «Вперёд» и «Поделиться». Адрес в окне всегда localhost, а не IP из локальной сети, иначе сайт ругается на https по чужому имени. «Поделиться» открывает лист QR с адресом по локальному IP (http(s)://192.168.1.10:<порт>) и кнопкой системного листа iOS. Кнопки «Открыть в Safari» и настроек браузера нет."],
     edit: ["6", "Приложение · изменить", "Основная форма — нативный сгруппированный список (карточки-секции «Приложение», «Данные», «Переменные и команда», «Расширенные настройки»; адрес подключения — подпись под секцией «Приложение»): поле «Имя» (пустое с плейсхолдером «Имя приложения», если пользователь не задавал имя), образ, порт (два поля «порт → цель», справа кнопка протокола TCP/UDP и кнопка «+»; дополнительные строки порта под основной с теми же полями «порт → цель», кнопкой протокола TCP/UDP и пустым спейсером под «+», удаление штатным свайпом iOS (системный List, красная «Удалить», полный свайп удаляет строку)), выпадающий список «Доступ с других устройств» («Всем в локальной сети» / «Только с этого устройства», по умолчанию «Всем в локальной сети», «?») и строка «Протокол» (HTTP/HTTPS), строка «Автозапуск» с переключателем `.switch` (по умолчанию выключен, `?` «Запускать приложение автоматически при открытии Stead»; в `s-create` строки нет); под блоком доступа — «Адрес для подключения» с выбранным протоколом и 192.168.1.10 или 127.0.0.1, **Данные** — редактируемые строки томов `том:/путь[:ro]` с удалением штатным свайпом iOS (системный List) и «Добавить папку…», **Переменные и команда**: переменные окружения, поле «Команда» и под ним поле «Аргументы» (такой же однострочный input, placeholder «дополняют команду образа», help-подсказка «Аргументы»: «Аргументы дополняют ENTRYPOINT или команду образа, например --host tcp://stead-api:2375. Если поле пустое, аргументы не передаются.»; пример — Portainer CE: порт 9000:9000, «Аргументы» `--host tcp://stead-api:2375`); внизу — плитка «Удалить приложение» (красная корзина, красный текст, «Данные сохранятся»). Кнопка «Сохранить» закреплена внизу экрана поверх прокручиваемого содержимого (панель вкладок на форме скрыта), внизу формы — только она. В «Расширенных настройках» — отдельный переключатель «Интерактивный режим» и кнопка «Добавить параметр» → лист «Параметр» (30 параметров, прокручиваемый список без групп; тап по строке добавляет параметр и закрывает лист, сверху «Закрыть»; под названием каждого параметра — серая моноширинная строка аргумента docker run (12pt, --restart/--memory/…): Перезапуск, Память МБ, Процессор (ядер), Пользователь, Привилегированный, Метки, Размер /dev/shm МБ, Драйвер журнала, Ротация журнала, Лимит swap, Вес процессора, Только чтение, Точка входа, Имя хоста, Рабочий каталог, Запись /etc/hosts, DNS-сервер, Домен поиска DNS, Опция DNS, Добавить capability, Убрать capability, Устройство, Лимит процессов, Лимит ресурсов (ulimit), Сигнал остановки, Таймаут остановки, Проверка состояния (healthcheck), Процесс-инициализатор (init), Открыть порт внутри сети (expose), Доступ к Docker API (--label stead.dockerApi=full)) с добавлением строк, удалением штатным свайпом iOS (системный List, полный свайп удаляет строку) и кнопкой «Вставить из команды запуска». Журнал остаётся отдельной строкой в расширенных настройках. В шапке-карточке при активном скачивании образа — статус «Скачивается…» с оранжевым индикатором (вместо «Работает …»), даже если запуск в очереди."],
     'param-picker': ["", "Параметр", "Лист выбора параметра расширенных настроек: заголовок «Параметр», сверху «Закрыть», прокручиваемый список оставшихся параметров без групп; тап по строке добавляет параметр в форму и закрывает лист; уже добавленные одноразовые параметры скрыты, повторяемые остаются."],
     logs: ["7", "Журнал приложения", "Окно-лист в цветах текущей темы (фон var(--bg), строки подстраиваются под тему, не фиксированный тёмный терминал): моноширинные строки без цветных категорий и бейджей; ошибки красным, предупреждения жёлтым, успешный старт зелёным. В панели навигации — выбор сеанса (иконка часов; последний или любой сохранённый сеанс, старые доступны и у остановленного приложения), «Готово» и «Поделиться» с меню «Текстом» / «ZIP» (системный лист iOS) вместо копирования. Под выбранный сеанс вверху — подпись («Сеанс: сегодня 14:02 · текущий»), ниже — его строки; пусто при включённом ядре — «Приложение ещё не запущено: журнал появится после запуска.», при выключенном — «Приложение ещё не запущено: журнал появится после включения ядра.». Открывается из обзора приложения строкой «Журнал»."],
@@ -6214,7 +6213,7 @@ CMD ["python3", "app.py"]</textarea>
     var ca = document.getElementById('createAddrLine');
     if (ca) ca.innerHTML = 'Адрес для подключения: <span class="mono">' + appAddr(cp ? (cp.value.replace(/\D/g, '') || '<порт>') : '<порт>') + '</span>';
     var batt = document.getElementById('browserAddrText');
-    if (batt) batt.textContent = appAddr('8081');
+    if (batt) batt.textContent = 'localhost:8081';
     var addrMenuVal = byId('addrMenuVal');
     if (addrMenuVal) addrMenuVal.textContent = appAddr('8081');
     var cqAddr = byId('connQRAddr');
@@ -6749,6 +6748,7 @@ CMD ["python3", "app.py"]</textarea>
     }
     else if (a === 'import-image'){ go('build'); }
     else if (a === 'open-app'){ go('browser'); }
+    else if (a === 'browser-reload'){ showToast('Страница обновлена'); }
     else if (a === 'toggle-mini'){
       var on = el.classList.toggle('green');
       el.innerHTML = on ? '<svg class="ic fill"><use href="#i-play"/></svg>' : '<svg class="ic fill"><use href="#i-stop"/></svg>';

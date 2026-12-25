@@ -510,8 +510,8 @@ struct LibraryScreen: View {
                     onOpenHub: { url in sheetBrowser = BrowserTarget(url: url) }
                 )
                 .environmentObject(controller)
-                .sheet(item: $sheetBrowser) { target in
-                    SafariSheet(url: target.url).ignoresSafeArea()
+                .fullScreenCover(item: $sheetBrowser) { target in
+                    InAppBrowserSheet(target: target)
                 }
             }
             .task(id: "\(needle)|\(showInstalled)") {
@@ -1409,8 +1409,8 @@ struct ImageDetailScreen: View {
             guard controller.imageInspectDetails[reference] == nil, controller.canOperate else { return }
             await controller.inspectImage(reference)
         }
-        .sheet(item: $hubBrowser) { target in
-            SafariSheet(url: target.url).ignoresSafeArea()
+        .fullScreenCover(item: $hubBrowser) { target in
+            InAppBrowserSheet(target: target)
         }
     }
 }

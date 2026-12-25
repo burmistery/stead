@@ -143,8 +143,8 @@ struct GroupFolderView: View {
                 .strokeBorder(groupTint.blockColor.opacity(0.75), lineWidth: 1.5)
         )
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.5 : 0.18), radius: 28, y: 14)
-        .sheet(item: $browser) { target in
-            SafariSheet(url: target.url).ignoresSafeArea()
+        .fullScreenCover(item: $browser) { target in
+            InAppBrowserSheet(target: target)
         }
         .sheet(item: Binding(
             get: { shareText.map { SharePayload(title: shareTitle, text: $0) } },
@@ -391,9 +391,9 @@ struct GroupFolderView: View {
     /// группы, кроме «Запустить/Остановить» (питание группы общее).
     private func openWebBrowser(_ item: AppItem) {
         let localOnly = !controller.containerLanAccess(for: item.row)
-        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
+        guard let target = item.browserTarget(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
         Haptics.tap()
-        browser = BrowserTarget(url: url)
+        browser = target
     }
 
     @ViewBuilder

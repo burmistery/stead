@@ -209,13 +209,35 @@ struct AppItem: Identifiable, Equatable {
         AppCatalog.webScheme(labels: local?.labels ?? [:])
     }
 
-    func browserURL(lanAddress: String?, localOnly: Bool, scheme: String? = nil) -> URL? {
+    /// Адрес окна встроенного браузера — всегда `localhost`, даже если
+    /// приложение доступно с других устройств: https по IP из локальной сети
+    /// сайт не принимает.
+    var browserURL: URL? {
         guard let port = webPort else { return nil }
-        let proto = scheme ?? webScheme.rawValue
-        if lanAddress != nil && !localOnly {
-            return AppEndpoint.browserURL(port: port, lanAccess: true, scheme: proto)
-        }
-        return AppEndpoint.browserURL(port: port, lanAccess: false, scheme: proto)
+        return AppEndpoint.localURL(port: port, scheme: webScheme.rawValue)
+    }
+
+    /// Адрес для «Поделиться» и QR-кода — с локальным IP, если открыт доступ
+    /// с других устройств, иначе 127.0.0.1.
+    func shareAddress(lanAddress: String?, localOnly: Bool) -> String? {
+        guard let port = webPort else { return nil }
+        return AppEndpoint.address(
+            port: port,
+            lanAccess: lanAddress != nil && !localOnly,
+            scheme: webScheme.rawValue
+        )
+    }
+
+    /// Цель окна встроенного браузера: страница по `localhost`, а «Поделиться»
+    /// — адрес с локальным IP.
+    func browserTarget(lanAddress: String?, localOnly: Bool) -> BrowserTarget? {
+        guard let url = browserURL else { return nil }
+        return BrowserTarget(
+            title: displayName,
+            url: url,
+            shareText: shareAddress(lanAddress: lanAddress, localOnly: localOnly),
+            containerRowID: id
+        )
     }
 }
 
@@ -678,9 +700,8 @@ struct AppsScreen: View {
             .navigationDestination(for: AppRoute.self) { route in
                 destination(route)
             }
-            .sheet(item: $browser) { target in
-                SafariSheet(url: target.url)
-                    .ignoresSafeArea()
+            .fullScreenCover(item: $browser) { target in
+                InAppBrowserSheet(target: target)
             }
             .sheet(item: $sharePayload) { payload in
                 QRShareSheet(title: payload.title, text: payload.text)
@@ -1826,9 +1847,9 @@ struct AppsScreen: View {
     private func openBrowser(_ item: AppItem) {
         guard !PageSwipeDragLock.shared.tapsSuppressed else { return }
         let localOnly = !controller.containerLanAccess(for: item.row)
-        guard let url = item.browserURL(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
+        guard let target = item.browserTarget(lanAddress: DeviceNetwork.lanAddress(), localOnly: localOnly) else { return }
         markOpened(item.id)
-        browser = BrowserTarget(url: url)
+        browser = target
     }
 }
 
