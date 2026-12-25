@@ -9,7 +9,7 @@
     <circle id="tail-circle-bottom" cx="367.07" cy="384.43" r="28"/>
   </g>
   <g id="fin-triangles" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="round" opacity="0.95">
-    <polygon id="fin-triangle-top" points="348,60 379,188 288,194"/>
-    <polygon id="fin-triangle-bottom" points="310,420 387,435 381,562"/>
+    <polygon id="fin-triangle-top" points="352.55,60.00 412.55,194.00 292.55,194.00"/>
+    <polygon id="fin-triangle-bottom" points="310.00,420.00 376.00,403.32 381.00,562.00"/>
   </g>
 </svg>
