@@ -3685,6 +3685,16 @@ final class EngineController: ObservableObject {
         UserDefaults.standard.set(data, forKey: Self.cachedDockerContainersKey)
     }
 
+    /// Убрать образы из кэша списка Docker. Пока ядро не опрашивало Docker
+    /// (`dockerImagesKnown == false`), `imageRows` берёт строки из кэша,
+    /// поэтому без этой чистки удалённый образ (и приложение на нём) остаётся
+    /// в «Библиотеке» и «Хранилище» до запуска ядра.
+    private func removeCachedDockerImages(ids: Set<String>, references: [String]) {
+        let kept = DockerImageCache.removing(cachedDockerImages, ids: ids, references: references)
+        guard kept.count != cachedDockerImages.count else { return }
+        saveDockerImageCache(kept)
+    }
+
     /// Убрать контейнеры из локального кэша списка Docker. Пока ВМ выключена,
     /// `containerRows` берёт строки именно из кэша, поэтому без этой чистки
     /// удалённый контейнер продолжает висеть в списке до включения движка.
@@ -7103,7 +7113,11 @@ final class EngineController: ObservableObject {
                     references.contains { ImageName.same(reference, $0) }
                 }
             }
-            if dockerImagesKnown { saveDockerImageCache(dockerImages) }
+            if dockerImagesKnown {
+                saveDockerImageCache(dockerImages)
+            } else {
+                removeCachedDockerImages(ids: targetIDs, references: references)
+            }
         }
 
         operationBusy = false
@@ -7263,7 +7277,11 @@ final class EngineController: ObservableObject {
         dockerImages.removeAll { image in
             image.references.contains { ImageName.same($0, row.reference) }
         }
-        if dockerImagesKnown { saveDockerImageCache(dockerImages) }
+        if dockerImagesKnown {
+            saveDockerImageCache(dockerImages)
+        } else {
+            removeCachedDockerImages(ids: row.dockerID.map { [$0] } ?? [], references: [row.reference])
+        }
         loadLocalState()
         refreshLog()
         return failure
