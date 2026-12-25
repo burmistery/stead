@@ -8,4 +8,8 @@
     <circle id="tail-circle-mid" cx="385.10" cy="325.11" r="34"/>
     <circle id="tail-circle-bottom" cx="367.07" cy="384.43" r="28"/>
   </g>
+  <g id="fin-triangles" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="round" opacity="0.95">
+    <polygon id="fin-triangle-top" points="348,60 379,188 288,194"/>
+    <polygon id="fin-triangle-bottom" points="310,420 387,435 381,562"/>
+  </g>
 </svg>
