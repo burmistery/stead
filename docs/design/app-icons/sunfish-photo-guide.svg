@@ -9,7 +9,7 @@
     <circle id="tail-circle-bottom" cx="367.07" cy="384.43" r="28"/>
   </g>
   <g id="fin-triangles" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="round" opacity="0.95">
-    <path id="fin-triangle-top" d="M 360.34,60.34 C 393.91,114.74 393.95,169.17 360.45,223.62 L 280.87,202.98 Z"/>
-    <path id="fin-triangle-bottom" d="M 310.00,420.00 L 376.00,403.32 C 411.18,455.16 412.85,508.05 381.00,562.00 Z"/>
+    <path id="fin-triangle-top" d="M 360.34,60.34 C 392.23,114.75 392.27,169.17 360.45,223.62 L 280.87,202.98 Z"/>
+    <path id="fin-triangle-bottom" d="M 310.00,420.00 L 376.00,403.32 C 401.13,455.47 402.80,508.37 381.00,562.00 Z"/>
   </g>
 </svg>
