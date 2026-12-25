@@ -1,9 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="497" height="617" viewBox="0 0 497 617">
   <image href="sunfish-photo-bg.png" x="0" y="0" width="497" height="617" preserveAspectRatio="xMidYMid slice"/>
-  <circle id="eye-circle" cx="157" cy="281" r="16" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95"/>
+  <circle id="eye-circle" cx="157" cy="279.40" r="16" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95"/>
 
   <circle id="body-circle" cx="245" cy="314.94" r="134.46" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95"/>
   <path id="nose-mouth-triangle" d="M 74.0,263.52 C 116.0,236.68 158.0,236.68 200.0,263.52 C 209.95,326.72 188.95,377.0 137.0,414.36 C 85.05,377.0 64.05,326.72 74.0,263.52 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="miter" stroke-linecap="butt" opacity="0.95"/>
+  <path id="mouth-horseshoe" d="M 93.75,302.07 A 17 17 0 1 0 93.75,329.93" fill="none" stroke="#FFE066" stroke-width="10" stroke-linecap="round" opacity="0.95"/>
+
   <path id="tangent-guides" d="M 74,263.52 L 173.52,201.06 M 137,414.36 L 190.92,438.05 M 307.98,196.14 L 388.94,239.06 M 290.17,441.59 L 376.48,410.80" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linecap="round" opacity="0.95"/>
   <g id="tail-circles" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95">
     <circle id="tail-circle-top" cx="375.82" cy="263.80" r="28"/>
