@@ -2736,7 +2736,11 @@ final class EngineController: ObservableObject {
             if row?.isRunning == true { continue }
             if row?.dockerID == nil {
                 if !operationBusy && !dockerSyncing {
-                    syncWithDocker(reason: "запуск группы \(group.name)", onlyContainerID: member.id)
+                    syncWithDocker(
+                        reason: "запуск группы \(group.name)",
+                        onlyContainerID: member.id,
+                        allowImagePull: true
+                    )
                 }
                 await waitForEngineIdle(timeout: 120)
                 row = containerRows.first(where: { $0.localID == member.id })
@@ -5803,7 +5807,11 @@ final class EngineController: ObservableObject {
                 pendingStarts.enqueue(key: localID, rowID: row.id)
                 log.debug("контейнеры", "запуск приложения \(row.displayName): приложение ещё не создано в ядре — синхронизирую")
                 refreshLog()
-                syncWithDocker(reason: "перед запуском контейнера", onlyContainerID: localID)
+                syncWithDocker(
+                    reason: "перед запуском контейнера",
+                    onlyContainerID: localID,
+                    allowImagePull: true
+                )
             } else {
                 clearStartTracking(for: row.id)
                 let message = "у приложения \(row.displayName) нет идентификатора"
@@ -6800,7 +6808,11 @@ final class EngineController: ObservableObject {
                 }
                 log.debug("контейнеры", "запуск приложения \(row.displayName): приложение ещё не создано в ядре — синхронизирую")
                 refreshLog()
-                syncWithDocker(reason: "перед запуском контейнера", onlyContainerID: localID)
+                syncWithDocker(
+                    reason: "перед запуском контейнера",
+                    onlyContainerID: localID,
+                    allowImagePull: true
+                )
                 return
             }
             deferredEngineStopReason = nil
@@ -8976,7 +8988,15 @@ final class EngineController: ObservableObject {
     /// на устройстве при выключенной ВМ. Образы к этому моменту уже разложены в
     /// containerd на `images.img` при выключенной ВМ; гостю остаётся только
     /// запустить контейнеры.
-    func syncWithDocker(reason: String, onlyContainerID: String? = nil) {
+    /// - Parameter allowImagePull: скачивать отсутствующие в Docker образы
+    ///   разрешено только явному запуску (▶ / запуск группы). Полная
+    ///   синхронизация (запуск ВМ, удаление образа, «образ готов») образы не
+    ///   скачивает: такой контейнер остаётся pending до нажатия ▶.
+    func syncWithDocker(
+        reason: String,
+        onlyContainerID: String? = nil,
+        allowImagePull: Bool = false
+    ) {
         guard !operationBusy, !dockerSyncing,
               status.isReady, handle.current != nil else { return }
         operationBusy = true
@@ -8990,6 +9010,7 @@ final class EngineController: ObservableObject {
         let log = self.log
         let registry = registrySearchContext()
         let only = onlyContainerID
+        let pullMissingImages = allowImagePull
         Task.detached(priority: .userInitiated) { [weak self] in
             let pending = (try? store.pendingDeletes()) ?? PendingDeletes()
             if !pending.isEmpty {
@@ -9153,14 +9174,19 @@ final class EngineController: ObservableObject {
                     // фоном и не держит синхронизацию: остальные записи
                     // создаются сразу, а этот контейнер остаётся pending и
                     // подхватится после готовности образа.
-                    let resolvedImage: String
-                    if let existing = await Self.existingImageInDocker(
+                    let existingImage = await Self.existingImageInDocker(
                         reference: container.imageReference,
                         client: client,
                         registry: registry
+                    )
+                    let resolvedImage: String
+                    switch ContainerSyncFlow.pendingImageAction(
+                        imageExistsInDocker: existingImage != nil,
+                        explicitStart: pullMissingImages
                     ) {
-                        resolvedImage = existing
-                    } else {
+                    case .create:
+                        resolvedImage = existingImage ?? container.imageReference
+                    case .prepareImage:
                         await MainActor.run { [weak self] in
                             guard let self else { return }
                             self.scheduleGuestImagePreparation(reference: container.imageReference)
@@ -9171,6 +9197,12 @@ final class EngineController: ObservableObject {
                         log.debug(
                             "образы",
                             "образ \(container.imageReference) готовится фоном — \(container.displayName) ждёт"
+                        )
+                        continue
+                    case .wait:
+                        log.debug(
+                            "образы",
+                            "образ \(container.imageReference) не в ядре — \(container.displayName) ждёт запуска"
                         )
                         continue
                     }
