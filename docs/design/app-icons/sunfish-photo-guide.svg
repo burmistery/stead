@@ -5,7 +5,7 @@
   <circle id="body-circle" cx="245" cy="314.94" r="134.46" fill="none" stroke="#FFE066" stroke-width="4.5" opacity="0.95"/>
   <path id="nose-mouth-triangle" d="M 74.0,263.52 C 116.0,236.68 158.0,236.68 200.0,263.52 C 209.95,326.72 188.95,377.0 137.0,414.36 C 85.05,377.0 64.05,326.72 74.0,263.52 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="miter" stroke-linecap="butt" opacity="0.95"/>
   <path id="mouth-horseshoe" d="M 73.80,288.80 A 17 17 0 0 1 73.80,322.80" fill="none" stroke="#FFE066" stroke-width="10" stroke-linecap="round" opacity="0.95"/>
-  <path id="body-fin-triangle" d="M 245.00,229.23 L 284.19,297.11 L 205.81,297.11 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="miter" stroke-linecap="butt" opacity="0.95"/>
+  <path id="body-fin-triangle" d="M 276.01,276.16 L 300.20,318.06 Q 307.70,331.05 292.70,331.05 L 244.32,331.05 Q 229.32,331.05 236.82,318.06 L 261.01,276.16 Q 268.51,263.17 276.01,276.16 Z" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linejoin="miter" stroke-linecap="butt" opacity="0.95"/>
 
 
   <path id="tangent-guides" d="M 74,263.52 L 173.52,201.06 M 137,414.36 L 190.92,438.05 M 307.98,196.14 L 388.94,239.06 M 290.17,441.59 L 376.48,410.80" fill="none" stroke="#FFE066" stroke-width="4.5" stroke-linecap="round" opacity="0.95"/>
