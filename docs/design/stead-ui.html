@@ -501,6 +501,10 @@ body.light .logselect{background:rgba(0,0,0,.05);color:#111}
 .dlbanner .dlmeta span:last-child{text-align:right;flex:none}
 .dlbanner .dlstage{margin-top:7px;font-size:11.5px;color:var(--label2);line-height:1.35}
 .dlbanner .tile.sm{width:34px;height:34px;border-radius:10px}
+.dlbanner.dlerror{background:rgba(255,69,58,.1);box-shadow:inset 0 0 0 1px rgba(255,69,58,.32)}
+.dlbanner.dlerror .dltitle{color:var(--red)}
+.dlbanner.dlerror .dlsize{font-size:12.5px;line-height:1.35;white-space:normal}
+.dlbanner.dlerror .iconbtn{width:32px;height:32px;border-radius:16px;flex:none}
 .term{background:#0b0c0e;border-radius:16px;padding:12px;font-family:var(--mono);font-size:11.3px;line-height:1.62;flex:1;min-height:500px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.07);overflow-x:auto}
 .term .ln{white-space:pre-wrap;word-break:break-word;color:#fff}
 .term .out{white-space:pre-wrap;color:#8b939e;margin-bottom:4px}
@@ -1376,6 +1380,7 @@ body.light .reg-handle:active{background:rgba(0,0,0,.06)}
       <button class="navitem" data-target="scan">Сканировать QR</button>
       <button class="navitem" data-target="found">Из буфера · найдено</button>
       <button class="navitem" data-target="library">Библиотека</button>
+      <button class="navitem" data-target="library" data-lib-error="1">Библиотека · ошибка</button>
       <button class="navitem" data-target="offline">Нет сети</button>
       <button class="navitem" data-target="install">Установка</button>
       <button class="navitem" data-target="installp">Установка · прогресс</button>
@@ -1978,6 +1983,18 @@ VERSION_ID=3.20.3</div><div class="ln"><span class="pr">$ </span>ps aux</div><di
                 <div class="dlbar"><i style="width:42%"></i></div>
                 <div class="dlmeta"><span>скачано 25,6 МБ из 61 МБ · 42%</span><span>1.2 МБ/с · осталось ~3 с</span></div>
                 <div class="dlstage" id="libDlStage">скачиваю слои</div>
+              </div>
+
+              <!-- Ошибка скачивания: без кнопки входа в реестр; закрывается крестиком «Скрыть», не показывается одновременно с баннером прогресса -->
+              <div class="dlbanner dlerror" id="libDlError" hidden>
+                <div class="dlhead">
+                  <span class="tile sm g-red"><svg class="ic"><use href="#i-warn"/></svg></span>
+                  <div class="grow">
+                    <div class="dltitle" id="libDlErrorTitle">Не удалось скачать образ nginx:1.27</div>
+                    <div class="dlsize" id="libDlErrorDesc">Образ не найден или недоступен. Проверьте имя и тег и попробуйте снова.</div>
+                  </div>
+                  <button class="iconbtn ghost" id="libDlErrorClose" data-act="lib-dl-error-close" title="Скрыть" aria-label="Скрыть"><svg class="ic"><use href="#i-x"/></svg></button>
+                </div>
               </div>
 
               <div class="searchbox" id="libsearch" style="margin-top:0">
@@ -3465,7 +3482,6 @@ CMD ["python3", "app.py"]</textarea>
                 <p class="herodesc" style="margin-top:8px">Остановите его или измените порт</p>
               </div>
               <button class="btn primary" data-goto="edit" style="margin-top:14px">Изменить порт</button>
-              <button class="btn secondary" data-back style="margin-top:8px">Назад</button>
             </div>
           </section>
 
@@ -3483,7 +3499,6 @@ CMD ["python3", "app.py"]</textarea>
                 <p class="herodesc" style="margin-top:8px">Недостаточно места: нужно 1,2 ГБ, свободно 400 МБ. Удалите ненужные приложения или образы</p>
               </div>
               <button class="btn primary" data-goto="volumes" style="margin-top:14px">Открыть Тома</button>
-              <button class="btn secondary" data-back style="margin-top:8px">Назад</button>
             </div>
           </section>
 
@@ -3509,14 +3524,8 @@ CMD ["python3", "app.py"]</textarea>
                 <button class="btn primary" data-goto="library" style="margin-top:14px">Открыть Библиотеку</button>
                 <button class="btn secondary" data-back style="margin-top:8px">Ввести другой образ</button>
               </div>
-              <div id="ingErrorLimit" hidden>
-                <button class="btn primary" data-goto="registries" style="margin-top:14px">Войти в Docker Hub</button>
-                <button class="btn secondary" data-back style="margin-top:8px">Назад</button>
-              </div>
-              <div id="ingErrorAuth" hidden>
-                <button class="btn primary" data-goto="registry" style="margin-top:14px">Войти в реестр</button>
-                <button class="btn secondary" data-back style="margin-top:8px">Назад</button>
-              </div>
+              <div id="ingErrorLimit" hidden></div>
+              <div id="ingErrorAuth" hidden></div>
             </div>
           </section>
 
@@ -4053,6 +4062,7 @@ CMD ["python3", "app.py"]</textarea>
       tabSlide = TAB_ROOTS.indexOf(nextTabRoot) > TAB_ROOTS.indexOf(prevTabRoot) ? 'right' : 'left';
     }
     state.screen = id;
+    if (id === 'library' && !downloadActive && typeof hideLibDlError === 'function') hideLibDlError();
 
     var isIpad = (id === 'ipad');
     screens.forEach(function(s){
@@ -4649,6 +4659,15 @@ CMD ["python3", "app.py"]</textarea>
       }
       if (nt === 'group' || nt === 'groupmenu') { fillGroup('Домашнее облако'); }
       go(nt);
+      if (nav.getAttribute('data-lib-error')){
+        setTimeout(function(){
+          if (typeof setDownloadState === 'function' && typeof showLibDlError === 'function'){
+            clearDlDemoTimers();
+            setDownloadState(false);
+            showLibDlError('Не удалось скачать образ nginx:1.27', 'Образ не найден или недоступен. Проверьте имя и тег и попробуйте снова.');
+          }
+        }, 40);
+      }
       return;
     }
     var qact = e.target.closest && e.target.closest('.qmenu [data-qact]');
@@ -5343,6 +5362,7 @@ CMD ["python3", "app.py"]</textarea>
     filterLib(inp0 ? inp0.value : '');
   }
   function exitLibSearch(){
+    hideLibDlError();
     libSearchMode = false;
     var inp0 = document.getElementById('libqinput');
     if (inp0){ inp0.value = ''; inp0.blur(); }
@@ -5386,7 +5406,7 @@ CMD ["python3", "app.py"]</textarea>
   filterLib('');
   document.addEventListener('input', function(e){
     if (e.target && e.target.id === 'qinput'){ filterApps(e.target.value); syncAppSearchCancel(); }
-    if (e.target && e.target.id === 'libqinput'){ enterLibSearch(); filterLib(e.target.value); syncLibSearchCancel(); }
+    if (e.target && e.target.id === 'libqinput'){ hideLibDlError(); enterLibSearch(); filterLib(e.target.value); syncLibSearchCancel(); }
   });
   document.addEventListener('click', function(e){
     if (e.target.closest('#qclear')){
@@ -5395,6 +5415,7 @@ CMD ["python3", "app.py"]</textarea>
       return;
     }
     if (e.target.closest('#libqclear')){
+      hideLibDlError();
       var linp = document.getElementById('libqinput');
       if (linp){ linp.value = ''; linp.focus(); filterLib(''); }
       return;
@@ -6684,6 +6705,7 @@ CMD ["python3", "app.py"]</textarea>
     }
     else if (a === 'lib-retry'){ showToast('Загружаю Docker Hub…'); setTimeout(function(){ go('library'); }, 400); }
     else if (a === 'cancel-run'){ showToast('Установка отменена'); setTimeout(function(){ go('image'); }, 300); }
+    else if (a === 'lib-dl-error-close'){ hideLibDlError(); }
     else if (a === 'cancel-download'){
       var db = el.closest('.dlbanner'); if (db) db.hidden = true;
       if (db && db.id === 'libDlBanner'){ clearDlDemoTimers(); setDownloadState(false); }
@@ -7150,6 +7172,26 @@ CMD ["python3", "app.py"]</textarea>
     }
     return 'Docker Hub';
   }
+  var libErrorHidProgress = false;
+  function showLibDlError(title, desc){
+    if (downloadActive) return;
+    var err = document.getElementById('libDlError');
+    if (!err) return;
+    if (title) setText('libDlErrorTitle', title);
+    if (desc) setText('libDlErrorDesc', desc);
+    var prog = document.getElementById('libDlBanner');
+    if (prog && !prog.hidden){ prog.hidden = true; libErrorHidProgress = true; }
+    err.hidden = false;
+  }
+  function hideLibDlError(){
+    var err = document.getElementById('libDlError');
+    if (err) err.hidden = true;
+    if (libErrorHidProgress){
+      var prog = document.getElementById('libDlBanner');
+      if (prog) prog.hidden = false;
+      libErrorHidProgress = false;
+    }
+  }
   function updateLibDownloadBanner(ref, host, stage, known, pct){
     var banner = document.getElementById('libDlBanner');
     if (!banner) return;
@@ -7203,6 +7245,7 @@ CMD ["python3", "app.py"]</textarea>
     opts = opts || {};
     downloadActive = !!active;
     if (active){
+      hideLibDlError();
       if (opts.ref) downloadRef = opts.ref;
       if (opts.host) downloadHost = opts.host;
       if (opts.stage) downloadStage = opts.stage;
@@ -9553,8 +9596,6 @@ CMD ["python3", "app.py"]</textarea>
     if (del) del.style.display = row ? '' : 'none';
     go('registry');
   }
-  var ingErrorAuthBtn = document.querySelector('#ingErrorAuth .btn.primary');
-  if (ingErrorAuthBtn) ingErrorAuthBtn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); regOpenForm('', '', null, false); });
   var regPlusBtn = document.getElementById('regPlusBtn');
   if (regPlusBtn) regPlusBtn.addEventListener('click', function(){ regOpenForm('', '', null, false); });
   var dhLoginBtn = document.getElementById('dhLoginBtn');
@@ -9686,8 +9727,8 @@ CMD ["python3", "app.py"]</textarea>
   // ---------- ошибки импорта: не найден / лимит Docker Hub / нужен вход ----------
   var ingErrorStates = {
     notfound: ['Образ foo/bar:1.2 не найден', 'Образ foo/bar:1.2 не найден. Скачать его не удалось. Добавьте образ вручную в Библиотеке («Загрузить образ…») и повторите импорт.'],
-    limit: ['Лимит бесплатных скачиваний', 'Docker Hub ограничил бесплатные скачивания. Войдите в Docker Hub, чтобы продолжить.'],
-    auth: ['Нужен вход в реестр', 'Образ закрыт или требует авторизации. Войдите в реестр, где он опубликован.']
+    limit: ['Лимит бесплатных скачиваний', 'Docker Hub ограничил бесплатные скачивания. Попробуйте позже или проверьте вход в разделе «Реестры».'],
+    auth: ['Нужен вход в реестр', 'Образ закрыт или требует авторизации. Проверьте вход в разделе «Реестры».']
   };
   document.querySelectorAll('#ingerrorChips .chip').forEach(function(ch){
     ch.addEventListener('click', function(){
