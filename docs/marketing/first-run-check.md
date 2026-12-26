@@ -207,6 +207,61 @@ kasmweb/*, Xvfb+noVNC) исключены. Все ниже — `linux/arm64`, п
 - `kasmweb/doom`, `linuxserver/retroarch`, любые `kasmweb/*` и `Xvfb+noVNC` —
   **исключены** как тяжёлые (VNC-стек + софтверный рендер).
 
+## Ещё лёгкие образы (размеры — сжатый arm64 из Docker Hub API, 21.12)
+
+### До 30 МБ — совсем крошки
+| Образ | Размер | Порт | Что это |
+|---|---|---|---|
+| `dxflrs/garage:v1.1.0` | 9 МБ | 3900/3902 | S3-совместимое хранилище на Rust |
+| `library/registry:2` | 9 МБ | 5000 | свой Docker-реестр |
+| `listmonk/listmonk` | 13 МБ | 9000 | рассылки и подписчики (Go), нужна Postgres |
+| `filebrowser/filebrowser` | 15 МБ | 80 | файлы по сети (том `/srv`) |
+| `library/redis:7-alpine` | 16 МБ | 6379 | кэш/очереди |
+| `valkey/valkey:8-alpine` | 17 МБ | 6379 | свободный форк Redis |
+| `library/caddy:2-alpine` | 22 МБ | 80 | веб-сервер + авто-HTTPS + статика |
+| `nginxdemos/hello` | 21 МБ | 80 | «порт живой?» — страница-hello |
+| `library/nginx:alpine` | 27 МБ | 80 | статика |
+
+### 30–130 МБ
+| Образ | Размер | Порт | Что это |
+|---|---|---|---|
+| `rclone/rclone` | 30 МБ | — | монтирование/раздача (в т.ч. WebDAV/HTTP) |
+| `portainer/portainer-ce` | 39 МБ | 9000 | Docker GUI (в группе) |
+| `excalidraw/excalidraw` | 42 МБ | 80 | доска для схем |
+| `nicolargo/glances` | 47 МБ | 61208 | системный монитор в браузере |
+| `library/adminer` | 48 МБ | 8080 | GUI к БД |
+| `linuxserver/librespeed` | 61 МБ | 80 | спидтест (лёгкая альтернатива openspeedtest) |
+| `sosedoff/pgweb` | 63 МБ | 8081 | GUI к Postgres |
+| `gitea/gitea` | 69 МБ | 3000 | свой git |
+| `bellamy/wallos` | 72 МБ | 80 | трекер подписок |
+| `library/mariadb:11` | 97 МБ | 3306 | база |
+| `wallabag/wallabag` | 109 МБ | 80 | «прочитать позже» |
+| `library/postgres:16-alpine` | 111 МБ | 5432 | база |
+| `actualbudget/actual-server` | 116 МБ | 5006 | бюджет |
+| `jgraph/drawio` | 124 МБ | 8080 | диаграммы |
+
+### 130–360 МБ (ещё «влезает», но уже не крошка)
+| Образ | Размер | Порт | Что это |
+|---|---|---|---|
+| `louislam/uptime-kuma` | 145 МБ | 3001 | мониторинг сервисов |
+| `zadam/trilium` | 153 МБ | 8080 | иерархические заметки |
+| `requarks/wiki:2` | 164 МБ | 3000 | вики (нужна БД) |
+| `dbgate/dbgate` | 170 МБ | 3000 | GUI к SQL/NoSQL |
+| `library/ghost:5-alpine` | 178 МБ | 2368 | блог |
+| `linuxserver/emulatorjs` | 268 МБ | 3000 | ретро-игры в браузере (JS) |
+| `chrislusf/seaweedfs` | 275 МБ | 9333 | S3/файловое хранилище |
+| `netdata/netdata` | 352 МБ | 19999 | графики ресурсов |
+
+### Отдельно — оффлайн-Википедия (ghcr.io, размер не измерял)
+- `ghcr.io/kiwix/kiwix-tools:latest` — `linux/arm64` есть (проверено
+  `skopeo`), отдаёт ZIM-архивы (Википедия, словари) через встроенный сервер.
+  Образ в Docker Hub отсутствует, то есть ещё и тест своего реестра.
+
+### Что точно не «лёгкое» (для ориентира)
+Java/Python-тяжеловесы без нужды: `stirlingtools/stirling-pdf` 655 МБ,
+`gotenberg/gotenberg` 617 МБ, `netdata` 352 МБ, `searxng` 96 МБ (но 256 МБ RAM);
+всё с VNC/GPU — `kasmweb/*`, `linuxserver/retroarch`.
+
 ## Расширенный список приложений (все с linux/arm64, проверено skopeo)
 
 ### Базовое, «ставится за минуту» (без тома и env)
