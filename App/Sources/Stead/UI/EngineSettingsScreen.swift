@@ -724,8 +724,8 @@ struct EngineSettingsScreen: View {
 
     private var statusSubtitle: String {
         if controller.engineStopping {
-            let stage = SteadVocabulary.neutralize(controller.operationStage)
-            return stage.isEmpty ? loc("Останавливаю ядро…") : loc(stage)
+            let stage = controller.operationStageText
+            return stage.isEmpty ? loc("Останавливаю ядро…") : stage
         }
         switch controller.status.phase {
         case .ready:
@@ -740,10 +740,10 @@ struct EngineSettingsScreen: View {
                 ? "\(source) · \(loc("приложений не запущено"))"
                 : "\(source) · \(loc("приложений запущено: %lld", active))"
         case .idle:
-            return SteadVocabulary.neutralize(controller.status.detail)
+            return controller.statusDetailText
         default:
-            let detail = SteadVocabulary.neutralize(controller.status.detail)
-            let stage = SteadVocabulary.neutralize(controller.operationStage)
+            let detail = controller.statusDetailText
+            let stage = controller.operationStageText
             return detail.isEmpty ? (stage.isEmpty ? loc("Подождите…") : stage) : detail
         }
     }
@@ -783,7 +783,7 @@ struct EngineSettingsScreen: View {
                     Text(
                         controller.operationStage.isEmpty
                             ? (controller.engineStopping ? loc("Останавливаю ядро…") : loc("Подождите…"))
-                            : loc(SteadVocabulary.neutralize(controller.operationStage))
+                            : controller.operationStageText
                     )
                         .font(SteadFont.caption)
                         .foregroundStyle(SteadColors.label2)

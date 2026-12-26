@@ -87,7 +87,7 @@ struct ContainerFormScreen: View {
         if stage.hasPrefix("скачиваю ") || !reference.isEmpty {
             if !reference.isEmpty { return loc("Скачиваю образ %@…", reference) }
         }
-        return stage.isEmpty ? loc("Подождите…") : stage
+        return stage.isEmpty ? loc("Подождите…") : controller.operationStageText
     }
 
     var body: some View {

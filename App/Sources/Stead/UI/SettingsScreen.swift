@@ -308,7 +308,7 @@ struct SettingsScreen: View {
         case .idle:
             return ""
         default:
-            return controller.operationStage.isEmpty ? loc("запускается…") : controller.operationStage
+            return controller.operationStage.isEmpty ? loc("запускается…") : controller.operationStageText
         }
     }
 }

@@ -833,7 +833,7 @@ struct LibraryScreen: View {
         if controller.operationStage == "отменяю скачивание" {
             return loc("Отменяю скачивание…")
         }
-        return controller.operationStage.isEmpty ? loc("Работаю…") : controller.operationStage
+        return controller.operationStage.isEmpty ? loc("Работаю…") : controller.operationStageText
     }
 
     private var operationBanner: some View {
