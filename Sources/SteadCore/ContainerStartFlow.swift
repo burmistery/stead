@@ -20,6 +20,10 @@ public struct ContainerStartSnapshot: Equatable, Sendable {
     public var rowRunning: Bool
     public var operationError: String?
     public var engineFailed: String?
+    /// Пользователь отменил запуск (кнопка ■ или «Отменить» у скачивания)
+    /// после нажатия «Создать и запустить»: цикл запуска после создания
+    /// обязан выйти, а не просить запуск/скачивание заново.
+    public var cancelled: Bool
 
     public init(
         busy: Bool = false,
@@ -37,7 +41,8 @@ public struct ContainerStartSnapshot: Equatable, Sendable {
         pendingStartForContainer: Bool = false,
         rowRunning: Bool = false,
         operationError: String? = nil,
-        engineFailed: String? = nil
+        engineFailed: String? = nil,
+        cancelled: Bool = false
     ) {
         self.busy = busy
         self.operationBusy = operationBusy
@@ -55,6 +60,7 @@ public struct ContainerStartSnapshot: Equatable, Sendable {
         self.rowRunning = rowRunning
         self.operationError = operationError
         self.engineFailed = engineFailed
+        self.cancelled = cancelled
     }
 }
 
@@ -64,6 +70,8 @@ public enum ContainerStartAction: Equatable, Sendable {
     case requestStart
     case done
     case fail(String)
+    /// Запуск отменён пользователем: цикл выходит без ошибки и без повтора.
+    case cancelled
 }
 
 /// Планировщик шагов запуска после создания контейнера.
@@ -78,6 +86,9 @@ public enum ContainerStartFlow {
         }
         if s.localState == .failed {
             return .fail(s.localError ?? s.operationError ?? "Приложение не создано")
+        }
+        if s.cancelled {
+            return .cancelled
         }
         if s.busy || s.operationBusy || s.dockerSyncing || s.imageDownloadActive {
             return .wait

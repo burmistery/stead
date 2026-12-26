@@ -77,4 +77,34 @@ final class ContainerStartFlowTests: XCTestCase {
         )
         XCTAssertEqual(ContainerStartFlow.next(downloadFailure), .fail("нет сети"))
     }
+
+    /// Отмена во время скачивания/распаковки или запуска: цикл запуска после
+    /// создания выходит и больше не просит скачать образ или запустить
+    /// контейнер (раньше отмена тут же перезапускала скачивание/запуск).
+    func testCancelledStartStopsFlowInsteadOfRestarting() {
+        var snapshot = ContainerStartSnapshot(
+            localState: .pending,
+            imageKnown: false,
+            imageTried: true,
+            canStart: true,
+            cancelled: true
+        )
+        XCTAssertEqual(ContainerStartFlow.next(snapshot), .cancelled)
+
+        // Отмена сильнее занятости/ожидания скачивания и ожидания запуска.
+        snapshot.operationBusy = true
+        snapshot.imageDownloadActive = true
+        XCTAssertEqual(ContainerStartFlow.next(snapshot), .cancelled)
+
+        snapshot.startRequested = true
+        snapshot.operationBusy = false
+        snapshot.imageDownloadActive = false
+        snapshot.isStarting = false
+        XCTAssertEqual(ContainerStartFlow.next(snapshot), .cancelled)
+
+        // Если контейнер уже реально запущен, это успех, а не отмена.
+        snapshot.localState = .running
+        snapshot.rowRunning = true
+        XCTAssertEqual(ContainerStartFlow.next(snapshot), .done)
+    }
 }

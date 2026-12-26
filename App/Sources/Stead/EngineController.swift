@@ -1249,6 +1249,13 @@ final class EngineController: ObservableObject {
     private var imageDownloadTask: Task<Void, Never>?
     private var imageDownloadToken: ImageDownloadToken?
     private var pendingStartImagePreparation: PendingStartImagePreparation?
+    /// Приложения, у которых пользователь отменил запуск после создания
+    /// (кнопкой ■ или «Отменить» у скачивания): цикл `startContainerAfterCreate`
+    /// по этому признаку выходит, а не просит скачать образ/запустить заново.
+    private var cancelledAfterCreateLocalIDs: Set<String> = []
+    /// Образ, скачивание которого пользователь отменил: цикл запуска после
+    /// создания видит отмену по ссылке и тоже выходит.
+    private var cancelledImageDownloadReference: String?
     /// Активная подготовка образа в госте и очередь следующих образов.
     private var activeGuestImageJob: GuestImagePreparationJob?
     private var queuedGuestImageJobs: [GuestImagePreparationJob] = []
@@ -4766,6 +4773,7 @@ final class EngineController: ObservableObject {
         }
         operationError = nil
         registrySignIn = nil
+        cancelledImageDownloadReference = nil
         pullDebugPhase = nil
         pullDebugLayers = -1
         pullProgress = DockerPullProgress(statusText: "получаю описание образа")
@@ -4799,6 +4807,7 @@ final class EngineController: ObservableObject {
             )
             var pulledReference: String?
             var hadImageBefore = false
+            var preparedInContainerd = false
             do {
                 // Образ ищется во всех реестрах по приоритету (верхний в
                 // списке — главный), берётся первый, где он доступен.
@@ -4848,7 +4857,6 @@ final class EngineController: ObservableObject {
                 // раскладку). Если ВМ выключена, раскидываем сразу; operationBusy
                 // на этот короткий шаг забираем сами и ждём, если его заняла
                 // другая операция (например, удаление контейнера).
-                var preparedInContainerd = false
                 var waitLogged = false
                 while true {
                     if token.isCancelled || Task.isCancelled {
@@ -4882,6 +4890,7 @@ final class EngineController: ObservableObject {
                                 layout: layout,
                                 removing: pendingRemovals,
                                 removingContainers: pendingContainerRemovals,
+                                isCancelled: { token.isCancelled },
                                 log: { message in log.info("образы", message) }
                             )
                             await MainActor.run { [weak self] in
@@ -5003,6 +5012,12 @@ final class EngineController: ObservableObject {
                     if cancelled {
                         self.operationError = nil
                         self.registrySignIn = nil
+                        // Отменённый образ не остаётся «скачанным»: если
+                        // раскладка в containerd не успела завершиться, убираем
+                        // копию из OCI-расклада (снапшоты откачены отменой sync).
+                        if !preparedInContainerd, !hadImageBefore, let pulledReference {
+                            try? layout.removeImage(reference: pulledReference)
+                        }
                         layout.cleanTemporaryFiles()
                         log.info("образы", "скачивание \(reference) отменено")
                         self.refreshLog()
@@ -5055,6 +5070,18 @@ final class EngineController: ObservableObject {
         let hasOffline = imageDownloadToken != nil && imageDownloadTask != nil
         let hasGuest = activeGuestImageJob != nil || !queuedGuestImageJobs.isEmpty
         guard hasOffline || hasGuest else { return }
+        // Отмена должна дойти и до цикла «создать и запустить»: иначе он
+        // видит, что образ не готов, и тут же запускает скачивание заново.
+        if let preparation = pendingStartImagePreparation, let localID = preparation.localID {
+            cancelledAfterCreateLocalIDs.insert(localID)
+        }
+        if let reference = imageDownloadReference {
+            cancelledImageDownloadReference = reference
+        } else if let active = activeGuestImageJob {
+            cancelledImageDownloadReference = active.reference
+        } else if let first = queuedGuestImageJobs.first {
+            cancelledImageDownloadReference = first.reference
+        }
         if hasOffline, let token = imageDownloadToken {
             // Только просим задачу остановиться. Флаги скачивания, временные
             // файлы и registry-подсказки убирает сама задача при выходе: если
@@ -5606,6 +5633,7 @@ final class EngineController: ObservableObject {
         var imageTried = initialRow?.dockerID != nil
             || imageRows.contains { ImageNameMatch.same($0.reference, initialLocal?.imageReference ?? "") }
         var startRequested = false
+        cancelledAfterCreateLocalIDs.remove(localID)
 
         while Date() < deadline {
             let local = localContainers.first(where: { $0.id == localID })
@@ -5647,7 +5675,11 @@ final class EngineController: ObservableObject {
                 operationError: operationError,
                 engineFailed: status.phase == .failed
                     ? (status.detail.isEmpty ? "Ядро не запустилось" : status.detail)
-                    : nil
+                    : nil,
+                cancelled: cancelledAfterCreateLocalIDs.contains(localID)
+                    || (!reference.isEmpty && cancelledImageDownloadReference.map {
+                        ImageName.same($0, reference)
+                    } == true)
             )
             switch ContainerStartFlow.next(snapshot) {
             case .done:
@@ -5655,6 +5687,12 @@ final class EngineController: ObservableObject {
                 return nil
             case .fail(let message):
                 return failure(message)
+            case .cancelled:
+                cancelledAfterCreateLocalIDs.remove(localID)
+                log.debug("контейнеры", "запуск после создания отменён: \(local?.name ?? localID)")
+                refreshLog()
+                stopEngineWhenIdleIfNeeded()
+                return nil
             case .downloadImage:
                 imageTried = true
                 if let local {
@@ -6583,6 +6621,10 @@ final class EngineController: ObservableObject {
         removePendingStart(for: row)
         startAttemptIDs.removeValue(forKey: row.id)
         startingContainerIDs.remove(row.id)
+        // Цикл «создать и запустить» должен выйти, а не просить запуск заново.
+        if let localID = row.localID {
+            cancelledAfterCreateLocalIDs.insert(localID)
+        }
         if let preparation = pendingStartImagePreparation, preparation.rowID == row.id {
             pendingStartImagePreparation = nil
             if imageDownloadTask != nil {
