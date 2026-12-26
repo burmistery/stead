@@ -12,6 +12,14 @@ enum SteadVocabulary {
         pattern: "\\b(OCI|QMP|runc|guest|docker)\\b",
         options: [.caseInsensitive]
     )
+    /// Ссылки образов (`linuxserver/vscode:latest`, `lscr.io/linuxserver/vscode:latest`,
+    /// `registry-1.docker.io/library/nginx:alpine`): их пользовательские имена
+    /// заменять нельзя — «linuxserver» превращался в «системаserver», и ошибка
+    /// скачивания показывала несуществующее имя образа.
+    private static let imageRef = try? NSRegularExpression(
+        pattern: #"(?<![A-Za-z0-9._/-])[A-Za-z0-9][A-Za-z0-9._-]*(?::[0-9]+)?(?:/[A-Za-z0-9._-]+)+(?::[A-Za-z0-9][A-Za-z0-9._-]*)?(?:@sha256:[0-9a-f]+)?"#,
+        options: []
+    )
 
     static func category(_ raw: String) -> String {
         switch raw.lowercased() {
@@ -52,10 +60,24 @@ enum SteadVocabulary {
                         "qcow", "guest", "вм"]
         guard triggers.contains(where: { lower.contains($0) }) else { return text }
         var s = text
+        // Сначала убираем из текста ссылки образов в плейсхолдеры: словарь не
+        // должен ломать имя образа (`linuxserver/...` → `системаserver/...`).
+        var protectedRefs: [String] = []
+        if let imageRef {
+            let matches = imageRef.matches(in: s, range: NSRange(s.startIndex..., in: s))
+            for match in matches.reversed() {
+                guard let range = Range(match.range, in: s) else { continue }
+                let token = String(s[range])
+                let marker = "\u{0002}\(protectedRefs.count)\u{0002}"
+                protectedRefs.append(token)
+                s.replaceSubrange(range, with: marker)
+            }
+        }
         let hubMarker = "\u{0001}DOCKER_HUB\u{0001}"
         let replacements: [(String, String)] = [
             ("Docker Hub", hubMarker),
             ("docker hub", hubMarker),
+            ("registry-1.docker.io", hubMarker),
             ("docker.io", hubMarker),
             ("Docker Engine", "ядро"),
             ("Alpine Linux", "система"),
@@ -114,6 +136,9 @@ enum SteadVocabulary {
             )
         }
         s = s.replacingOccurrences(of: hubMarker, with: "Docker Hub")
+        for (index, token) in protectedRefs.enumerated() {
+            s = s.replacingOccurrences(of: "\u{0002}\(index)\u{0002}", with: token)
+        }
         return s
     }
 }
