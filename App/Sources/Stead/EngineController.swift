@@ -1321,6 +1321,12 @@ final class EngineController: ObservableObject {
     /// Образ, скачивание которого пользователь отменил: цикл запуска после
     /// создания видит отмену по ссылке и тоже выходит.
     private var cancelledImageDownloadReference: String?
+    /// Образы, которые при выключенном ядре уже пробовали скачать и не смогли
+    /// (ошибка или отмена): сами заново не тянем, иначе подготовка отложенных
+    /// запусков крутилась бы по кругу. Повтор — по ▶.
+    private var offlineImageFailures: Set<String> = []
+    /// Повтор проверки отложенных запусков уже запланирован.
+    private var pendingStartResumeScheduled = false
     /// Активная подготовка образа в госте и очередь следующих образов.
     private var activeGuestImageJob: GuestImagePreparationJob?
     private var queuedGuestImageJobs: [GuestImagePreparationJob] = []
@@ -5115,8 +5121,12 @@ final class EngineController: ObservableObject {
                         } else {
                             self.syncWithDocker(reason: "после скачивания образа")
                         }
-                    } else if !self.pendingStarts.isEmpty {
-                        self.startEngineIfNeeded()
+                    } else {
+                        self.offlineImageFailures.remove(ImageName.key(reference))
+                        // Ядро выключено: остальные отложенные запуски сначала
+                        // готовят свой образ на устройстве, и только потом
+                        // включается ядро.
+                        self.resumePendingStartsWhileEngineOff()
                     }
                     self.stopEngineWhenIdleIfNeeded()
                 }
@@ -5144,7 +5154,7 @@ final class EngineController: ObservableObject {
                         self.operationStage = ""
                     }
                     self.pullProgress = nil
-                    if let preparation {
+                    if let preparation, ImageName.same(preparation.reference, reference) {
                         // Запуск контейнера не должен остаться в «стартует»:
                         // без образа он не начнётся, повтор — по ▶.
                         self.pendingStarts.remove(rowID: preparation.rowID, keys: [preparation.localID])
@@ -5168,12 +5178,11 @@ final class EngineController: ObservableObject {
                         }
                         layout.cleanTemporaryFiles()
                         log.info("образы", "скачивание \(reference) отменено")
+                        self.offlineImageFailures.insert(ImageName.key(reference))
+                        self.dropPendingStarts(forFailedImage: reference)
                         self.refreshLog()
-                        if !self.pendingStarts.isEmpty {
-                            self.startEngineIfNeeded()
-                        } else {
-                            self.stopEngineWhenIdleIfNeeded()
-                        }
+                        self.resumePendingStartsWhileEngineOff()
+                        self.stopEngineWhenIdleIfNeeded()
                         return
                     }
                     if !cancelled {
@@ -5188,12 +5197,11 @@ final class EngineController: ObservableObject {
                         layout.cleanTemporaryFiles()
                     }
                     self.operationError = message
+                    self.offlineImageFailures.insert(ImageName.key(reference))
+                    self.dropPendingStarts(forFailedImage: reference)
                     self.refreshLog()
-                    if !self.pendingStarts.isEmpty {
-                        self.startEngineIfNeeded()
-                    } else {
-                        self.stopEngineWhenIdleIfNeeded()
-                    }
+                    self.resumePendingStartsWhileEngineOff()
+                    self.stopEngineWhenIdleIfNeeded()
                     log.error("образы", "скачивание \(reference) не удалось: \(message)")
                 }
             }
@@ -5769,6 +5777,7 @@ final class EngineController: ObservableObject {
         let initialLocal = localContainers.first(where: { $0.id == localID })
         var imageTried = initialRow?.dockerID != nil
             || imageRows.contains { ImageNameMatch.same($0.reference, initialLocal?.imageReference ?? "") }
+            || isImageAvailableOffline(reference: initialLocal?.imageReference ?? "")
         var startRequested = false
         // Новая попытка «создать и запустить»: старая отмена не действует.
         cancelledAfterCreateLocalIDs.remove(localID)
@@ -5835,7 +5844,18 @@ final class EngineController: ObservableObject {
             case .downloadImage:
                 imageTried = true
                 if let local {
-                    downloadImage(reference: local.imageReference)
+                    let reference = local.imageReference
+                    if !isImageSavedOnDevice(reference: reference) {
+                        downloadImage(reference: reference)
+                    } else if status.isReady, handle.current != nil,
+                              !busy, !operationBusy, !dockerSyncing {
+                        // Образ уже в OCI-раскладе iPhone (скачан ранее): в реестр
+                        // второй раз не идём, готовый образ отдаём гостевому Docker.
+                        importDeviceImageInGuest(reference: reference, waitingRowID: nil)
+                    }
+                    // При выключенном ядре образ из OCI-расклада разложится в
+                    // containerd при включении (ContainerdStore.sync перед стартом
+                    // ВМ), поэтому дальше — обычный запуск без скачивания.
                 }
                 if let error = operationError {
                     return failure(error)
@@ -6080,13 +6100,14 @@ final class EngineController: ObservableObject {
         let local = localContainer(for: row)
         let reference = (local?.imageReference ?? row.image)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !reference.isEmpty {
+            offlineImageFailures.remove(ImageName.key(reference))
+        }
         // При выключенной ВМ образ сначала готовится на iPhone: скачивается
         // напрямую из реестра (с прогрессом) и раскладывается в containerd на
         // images.img, и только потом включается ВМ. Иначе гость тянул бы образ
         // под TCI минутами и без всякого прогресса в интерфейсе.
         if let localID = row.localID, !reference.isEmpty,
-           !busy, localVolumeDiskAvailable,
-           imageDownloadTask == nil, !operationBusy,
            !isImageAvailableOffline(reference: reference) {
             pendingStartImagePreparation = PendingStartImagePreparation(
                 rowID: row.id,
@@ -6094,12 +6115,24 @@ final class EngineController: ObservableObject {
                 reference: reference,
                 attempt: attempt
             )
-            log.debug(
-                "контейнеры",
-                "запуск контейнера \(row.displayName): образа \(reference) нет на устройстве — скачиваю при выключенной ВМ"
-            )
-            refreshLog()
-            downloadImage(reference: reference)
+            if !busy, localVolumeDiskAvailable, imageDownloadTask == nil, !operationBusy {
+                log.debug(
+                    "контейнеры",
+                    "запуск контейнера \(row.displayName): образа \(reference) нет на устройстве — скачиваю при выключенной ВМ"
+                )
+                refreshLog()
+                downloadImage(reference: reference)
+            } else {
+                // Другой образ ещё скачивается, идёт операция или ядро уже
+                // поднимается: ядро до готовности этого образа не включаем,
+                // подготовку продолжим при первой возможности.
+                log.debug(
+                    "контейнеры",
+                    "запуск контейнера \(row.displayName): образа \(reference) нет на устройстве — жду окончания подготовки"
+                )
+                refreshLog()
+                schedulePendingStartResumeIfNeeded()
+            }
             return
         }
         log.debug("контейнеры", "запуск \(row.displayName): ядро выключено — включаю ядро")
@@ -7091,6 +7124,112 @@ final class EngineController: ObservableObject {
             startAttemptIDs[row.id] = attempt
             startingContainerIDs.insert(row.id)
             performStartContainer(row: row, dockerID: dockerID, attempt: attempt)
+        }
+    }
+
+    /// Отложенные запуски при выключенном ядре: сначала готовим их образы на
+    /// устройстве (скачивание в OCI-расклад и раскладка в containerd на
+    /// images.img), и только когда образы всех отложенных запусков уже на
+    /// iPhone — включаем ядро. Иначе гость пошёл бы в реестр сам, под TCI и без
+    /// прогресса в интерфейсе.
+    private func resumePendingStartsWhileEngineOff() {
+        guard !(status.isReady && handle.current != nil) else {
+            offlineImageFailures.removeAll()
+            return
+        }
+        guard !busy, !operationBusy else {
+            schedulePendingStartResumeIfNeeded()
+            return
+        }
+        var items: [(entry: PendingContainerStart, pending: PendingStartEngineFlow.Pending)] = []
+        for entry in pendingStarts.items {
+            let local = localContainers.first { $0.id == entry.key }
+            let row = containerRows.first(where: {
+                $0.id == entry.rowID || $0.localID == entry.key || $0.dockerID == entry.key
+            })
+            let reference = (local?.imageReference ?? row?.image ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let ready = reference.isEmpty || isImageAvailableOffline(reference: reference)
+            items.append((
+                entry,
+                PendingStartEngineFlow.Pending(
+                    reference: reference,
+                    imageReady: ready,
+                    blocked: !reference.isEmpty && offlineImageFailures.contains(ImageName.key(reference))
+                )
+            ))
+        }
+        switch PendingStartEngineFlow.decide(
+            items.map(\.pending),
+            downloadActive: imageDownloadTask != nil
+        ) {
+        case .wait:
+            return
+        case .startEngine:
+            log.debug("контейнеры", "отложенный запуск: образы на устройстве — включаю ядро")
+            refreshLog()
+            startEngineIfNeeded()
+        case .prepareImage(let reference):
+            guard let target = items.first(where: { $0.pending.reference == reference }) else { return }
+            let localID: String? = localContainers.contains { $0.id == target.entry.key }
+                ? target.entry.key
+                : nil
+            pendingStartImagePreparation = PendingStartImagePreparation(
+                rowID: target.entry.rowID,
+                localID: localID,
+                reference: reference,
+                attempt: startAttemptIDs[target.entry.rowID] ?? UUID()
+            )
+            log.debug(
+                "контейнеры",
+                "отложенный запуск: сначала готовлю образ \(reference) на устройстве"
+            )
+            refreshLog()
+            downloadImage(reference: reference)
+            if imageDownloadTask == nil {
+                offlineImageFailures.insert(ImageName.key(reference))
+            }
+        }
+    }
+
+    /// Снять из очереди отложенные запуски, которым нужен этот образ: без него
+    /// они не начнутся, и строка не должна висеть в «запускается». Повтор — по ▶.
+    private func dropPendingStarts(forFailedImage reference: String) {
+        let doomed = pendingStarts.items.filter { entry in
+            let local = localContainers.first { $0.id == entry.key }
+            let row = containerRows.first(where: {
+                $0.id == entry.rowID || $0.localID == entry.key || $0.dockerID == entry.key
+            })
+            let image = (local?.imageReference ?? row?.image ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return !image.isEmpty && ImageName.same(image, reference)
+        }
+        guard !doomed.isEmpty else { return }
+        for entry in doomed {
+            let row = containerRows.first(where: {
+                $0.id == entry.rowID || $0.localID == entry.key || $0.dockerID == entry.key
+            })
+            let local = localContainers.first { $0.id == entry.key }
+            pendingStarts.remove(rowID: entry.rowID, keys: [entry.key, local?.dockerID, row?.dockerID])
+            for key in [entry.rowID, entry.key, local?.dockerID, row?.dockerID].compactMap({ $0 }) {
+                startAttemptIDs.removeValue(forKey: key)
+                startingContainerIDs.remove(key)
+                startHoldDockerIDs.removeValue(forKey: key)
+            }
+        }
+        loadLocalState()
+    }
+
+    /// Повторить проверку отложенных запусков через короткую паузу: так она
+    /// дождётся конца чужой операции и не поднимет ядро раньше образа.
+    private func schedulePendingStartResumeIfNeeded() {
+        guard !pendingStartResumeScheduled, !pendingStarts.isEmpty else { return }
+        pendingStartResumeScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard let self else { return }
+            self.pendingStartResumeScheduled = false
+            self.resumePendingStartsWhileEngineOff()
         }
     }
 
