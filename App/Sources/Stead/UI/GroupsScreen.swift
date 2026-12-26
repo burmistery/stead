@@ -26,6 +26,7 @@ struct GroupScreen: View {
         .navigationTitle(groupName)
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
+        .steadChevronBack()
     }
 }
 
@@ -373,6 +374,7 @@ struct CloneGroupScreen: View {
         .navigationTitle("Копия группы")
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
+        .steadChevronBack()
     }
 
     private var submitEnabled: Bool {
@@ -470,6 +472,7 @@ struct CloneContainerScreen: View {
         .navigationTitle("Копия приложения")
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
+        .steadChevronBack()
     }
 
     private func clone(_ item: AppItem) {

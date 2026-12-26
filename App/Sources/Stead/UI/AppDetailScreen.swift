@@ -138,6 +138,7 @@ struct AppDetailScreen: View {
         .navigationTitle(item.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
+        .steadChevronBack()
         .fullScreenCover(item: $browser) { target in
             InAppBrowserSheet(target: target)
         }

@@ -843,3 +843,28 @@
 "Вперёд" = "Forward";
 "Приложение не отвечает. Проверьте, что оно запущено." = "The app isn't responding. Check that it's running.";
 "Страница не открылась" = "Couldn't open the page";
+
+/* Дополнено: тексты, которые показывались по-русски в английском интерфейсе */
+"Отменить" = "Cancel";
+"Сеанс завершён · код %d" = "Session ended · code %d";
+"Останавливаю ядро" = "Stopping engine";
+"Останавливаю ядро…" = "Stopping engine…";
+"Останавливаю…" = "Stopping…";
+"останавливается…" = "stopping…";
+"Добавить порт" = "Add port";
+"Добавить папку…" = "Add folder…";
+"Войти в реестр" = "Sign in to registry";
+"образ %@ скачан на устройство — он подготовится в ядре после выключения ВМ" = "Image %@ has been downloaded to the device — it will be prepared in the engine after the VM is shut down";
+"не удалось разложить образ %@ в ядре: %@" = "Could not prepare image %@ in the engine: %@";
+"Сейчас скачивается образ %@ — дождитесь окончания или отмените" = "Image %@ is being downloaded — wait for it to finish or cancel";
+"у приложения %@ нет идентификатора" = "App %@ has no identifier";
+"не удалось подготовить образ «%@»: %@" = "Could not prepare image «%@»: %@";
+"приложение %@ не найдено в записях" = "App %@ not found in records";
+"не удалось сохранить доступ из локальной сети: %@" = "Could not save local network access: %@";
+"у приложения %@ нет записи для переименования" = "App %@ has no record to rename";
+"для проброса порта укажите оба порта" = "enter both ports for port forwarding";
+"лимит памяти должен быть от 16 до 65536 МБ" = "memory limit must be between 16 and 65536 MB";
+"лимит процессора должен быть от 0.001 до 16 CPU" = "CPU limit must be between 0.001 and 16 CPU";
+"размер /dev/shm должен быть от 1 до 4096 МБ" = "/dev/shm size must be between 1 and 4096 MB";
+"размер /dev/shm должен быть целым числом мегабайт от 1 до 4096" = "/dev/shm size must be a whole number of megabytes from 1 to 4096";
+"число файлов журнала должно быть от 1 до 100" = "log files count must be between 1 and 100";

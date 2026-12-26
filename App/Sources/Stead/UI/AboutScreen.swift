@@ -67,5 +67,6 @@ struct AboutScreen: View {
         .navigationTitle("О программе")
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
+        .steadChevronBack()
     }
 }

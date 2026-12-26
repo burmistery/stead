@@ -95,8 +95,8 @@ struct EngineSettingsScreen: View {
         .steadScreenBackground()
         .navigationTitle(loc("Ядро"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(SteadColors.bg, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
+        .steadSolidNavBar()
+        .steadChevronBack()
         .onAppear {
             controller.refreshDataDiskSize()
             refreshSnapshotText()

@@ -3935,7 +3935,7 @@ final class EngineController: ObservableObject {
                 removePendingStart(for: row)
                 clearStartTracking(for: row.id)
             }
-            operationError = "образ \(reference) скачан на устройство — он подготовится в ядре после выключения ВМ"
+            operationError = loc("образ %@ скачан на устройство — он подготовится в ядре после выключения ВМ", reference)
             log.info(
                 "образы",
                 "образ \(reference) скачан на устройство; ВМ занята — раскладка после выключения ВМ"
@@ -3954,7 +3954,7 @@ final class EngineController: ObservableObject {
             guard let self else { return }
             let failure = await self.restartEngine()
             if let failure {
-                self.operationError = "не удалось разложить образ \(reference) в ядре: \(failure)"
+                self.operationError = loc("не удалось разложить образ %@ в ядре: %@", reference, failure)
                 log.error("образы", "образ \(reference) не разложен в ядре: \(failure)")
                 self.refreshLog()
                 return
@@ -4768,7 +4768,7 @@ final class EngineController: ObservableObject {
             return
         }
         guard imageDownloadTask == nil else {
-            operationError = "Сейчас скачивается образ \(imageDownloadReference ?? "—") — дождитесь окончания или отмените"
+            operationError = loc("Сейчас скачивается образ %@ — дождитесь окончания или отмените", imageDownloadReference ?? "—")
             return
         }
         operationError = nil
@@ -6514,7 +6514,7 @@ final class EngineController: ObservableObject {
             break
         }
         guard let dockerID = row.dockerID else {
-            operationError = "у приложения \(row.displayName) нет идентификатора"
+            operationError = loc("у приложения %@ нет идентификатора", row.displayName)
             return
         }
         // Если идёт скачивание образа, синхронизация или запуск ВМ, не трогаем
@@ -8476,7 +8476,7 @@ final class EngineController: ObservableObject {
                         self.pullProgress = nil
                         self.operationStage = ""
                         // Старый контейнер и запись не тронуты.
-                        self.operationError = "не удалось подготовить образ «\(reference)»: \(message)"
+                        self.operationError = loc("не удалось подготовить образ «%@»: %@", reference, message)
                         log.error("контейнеры", "образ \(reference) для изменения приложения не подготовлен: \(message)")
                         self.refreshLog()
                     }
@@ -8785,14 +8785,14 @@ final class EngineController: ObservableObject {
                 to: before
             )
             guard change.changed else {
-                operationError = "приложение \(row.displayName) не найдено в записях"
+                operationError = loc("приложение %@ не найдено в записях", row.displayName)
                 refreshLog()
                 return
             }
             do {
                 try localStore.saveContainers(change.containers)
             } catch {
-                operationError = "не удалось сохранить доступ из локальной сети: \(error.localizedDescription)"
+                operationError = loc("не удалось сохранить доступ из локальной сети: %@", error.localizedDescription)
                 log.error("порты", "доступ из локальной сети для \(row.displayName) не сохранён: \(error)")
                 refreshLog()
                 return
@@ -8954,7 +8954,7 @@ final class EngineController: ObservableObject {
         operationError = nil
         let oldName = localContainers.first(where: { $0.id == row.localID })?.name
         guard row.localID != nil || row.dockerID != nil else {
-            operationError = "у приложения \(row.displayName) нет записи для переименования"
+            operationError = loc("у приложения %@ нет записи для переименования", row.displayName)
             return
         }
         if let localID = row.localID {

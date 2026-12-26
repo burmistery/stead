@@ -99,6 +99,7 @@ struct BuildImageScreen: View {
         .navigationTitle("Новый образ")
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
+        .steadChevronBack()
         .onDisappear {
             if !controller.imageBuildActive {
                 controller.clearOperationError()

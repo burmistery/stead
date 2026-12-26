@@ -142,6 +142,7 @@ struct ContainerFormScreen: View {
         .navigationTitle(isEdit ? loc("Изменить приложение") : loc("Новое приложение"))
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
+        .steadChevronBack()
         // Действия формы всегда доступны поверх прокрутки: панель закреплена
         // внизу, а плавающий таб-бар на форме скрыт (как на экране терминала).
         .toolbar(.hidden, for: .tabBar)
@@ -538,20 +539,12 @@ struct ContainerFormScreen: View {
     }
 
     private func errorBlock(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(loc(text))
-                .font(SteadFont.caption)
-                .foregroundStyle(SteadColors.red)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let prompt = controller.registrySignIn {
-                Button(loc(prompt.title)) {
-                    path.append(.registry(prompt.displayHost))
-                }
-                .buttonStyle(SoftSmallButtonStyle())
-            }
-        }
-        .padding(.horizontal, SteadMetrics.screenPadding)
-        .padding(.top, 4)
+        Text(loc(text))
+            .font(SteadFont.caption)
+            .foregroundStyle(SteadColors.red)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SteadMetrics.screenPadding)
+            .padding(.top, 4)
     }
 
     private var imageProgressBlock: some View {

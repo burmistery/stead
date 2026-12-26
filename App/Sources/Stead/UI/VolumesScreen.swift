@@ -74,6 +74,7 @@ struct VolumeEditorScreen: View {
         .navigationTitle((path as NSString).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
+        .steadChevronBack()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

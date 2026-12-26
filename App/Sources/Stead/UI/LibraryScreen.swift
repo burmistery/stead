@@ -367,18 +367,23 @@ struct LibraryScreen: View {
                     .steadCard()
                     .padding(.top, 10)
 
-                    if let error = controller.operationError, !error.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
+                    if let error = controller.operationError, !error.isEmpty, !showsOperationBanner {
+                        HStack(alignment: .top, spacing: 10) {
                             Text(loc(error))
                                 .font(SteadFont.caption)
                                 .foregroundStyle(SteadColors.red)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            if let prompt = controller.registrySignIn {
-                                Button(loc(prompt.title)) {
-                                    path.append(.registry(prompt.displayHost))
-                                }
-                                .buttonStyle(SoftSmallButtonStyle())
+                            Button {
+                                controller.clearOperationError()
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(SteadColors.label2)
+                                    .frame(width: 28, height: 28)
+                                    .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(loc("Скрыть"))
                         }
                         .padding(.top, 10)
                     }
@@ -553,6 +558,15 @@ struct LibraryScreen: View {
             }
             .onChange(of: tab) { _, newValue in
                 if newValue != .library { searchFocused = false }
+                if newValue == .library, controller.operationError != nil,
+                   controller.imageDownloadReference == nil {
+                    controller.clearOperationError()
+                }
+            }
+            .onChange(of: query) { _, _ in
+                if controller.operationError != nil, controller.imageDownloadReference == nil {
+                    controller.clearOperationError()
+                }
             }
             .pageSwipeAllowed(path.isEmpty, for: .library)
             .onChange(of: resetToken) { _, _ in
@@ -1405,6 +1419,7 @@ struct ImageDetailScreen: View {
         .navigationTitle("Образ")
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
+        .steadChevronBack()
         .task {
             guard controller.imageInspectDetails[reference] == nil, controller.canOperate else { return }
             await controller.inspectImage(reference)

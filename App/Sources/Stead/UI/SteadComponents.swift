@@ -409,6 +409,14 @@ extension View {
             .toolbarBackground(.visible, for: .navigationBar)
     }
 
+    /// Стрелка «назад» без подписи — как `back iconback` в макете. В альбомной
+    /// ориентации на iOS 26 системная подпись «Back» обрезалась до последней
+    /// буквы (`:k`), поэтому системную кнопку прячем и рисуем стрелку сами;
+    /// системный свайп-возврат с левого края остаётся (`InteractivePopEnabler`).
+    func steadChevronBack(enabled: Bool = true) -> some View {
+        modifier(SteadChevronBackModifier(enabled: enabled))
+    }
+
     /// Убрать системную полупрозрачную «полоску» (scroll edge effect) у
     /// верхнего края прокручиваемого экрана: на iOS 26 она появляется под
     /// строкой состояния при потягивании вниз и выглядит как лишняя плашка.
@@ -694,6 +702,40 @@ enum AppEndpoint {
             URLQueryItem(name: "_stead", value: UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8).lowercased().description)
         ]
         return components.url
+    }
+}
+
+/// Кнопка возврата-стрелка в шапке вложенного экрана (макет: `back iconback`).
+/// Прячет системную кнопку с подписью «Back», ставит свою стрелку и оставляет
+/// системный свайп-возврат с левого края.
+struct SteadChevronBackModifier: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    let enabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .navigationBarBackButtonHidden(true)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 17, weight: .semibold))
+                        }
+                        .accessibilityLabel(loc("Назад"))
+                    }
+                }
+                .background(
+                    InteractivePopEnabler()
+                        .frame(width: 1, height: 1)
+                        .allowsHitTesting(false)
+                )
+        } else {
+            content
+        }
     }
 }
 

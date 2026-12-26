@@ -95,6 +95,7 @@ struct TerminalScreen: View {
         .navigationTitle(loc(title))
         .navigationBarTitleDisplayMode(.inline)
         .steadSolidNavBar()
+        .steadChevronBack()
         .toolbar(.hidden, for: .tabBar)
         .preference(key: TabBarHiddenKey.self, value: true)
         .toolbar {
