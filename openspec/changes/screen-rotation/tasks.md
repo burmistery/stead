@@ -1,7 +1,7 @@
 # Задачи
 
 - [x] Требования: `docs/design/ui-requirements.md` §1.95 (поведение) и §2.44 (задача dev на Info.plist).
-- [ ] `App/Support/Info.template.plist` (dev): добавить `UIInterfaceOrientationLandscapeLeft` и `UIInterfaceOrientationLandscapeRight` в `UISupportedInterfaceOrientations`, проверить собранный `.app/Info.plist`.
+- [x] `App/Support/Info.template.plist` (dev, `02f9520`): `Portrait` + `LandscapeLeft` + `LandscapeRight`; в собранном `.app/Info.plist` — три ориентации, `~ipad` не тронут.
 - [x] `App/Sources/Stead/ContentView.swift` (`MainTabs`): ограничить ширину островка вкладок (`maxWidth: 340`), чтобы в ландшафте не растягивался.
 - [x] Макет: `docs/design/ui-concept.md` §5.58 — примечание об адаптации в альбомной ориентации (сетка, островок), без новых экранов (сделано `designer`, коммит `31de3fb`).
 - [x] `make build` без предупреждений.

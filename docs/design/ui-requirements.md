@@ -844,7 +844,9 @@
 3. Тесты `Tests/SteadCoreTests` (или Go-тестами стора): round-trip `exportVolumeArchive` → `importVolumeArchive` сохраняет файлы/вложенность/содержимое; имя занято → суффикс; битый архив → ошибка без «полутома».
 4. **Вернуть**: точные сигнатуры (если отличаются от п.1–2), коммит, итог `make test-fast`.
 
-### 2.44. Задача dev — поворот экрана: ориентации в Info.plist (26.12)
+### 2.44. Сделано (dev `02f9520`) — поворот экрана: ориентации в Info.plist (26.12)
+
+`App/Support/Info.template.plist`: в `UISupportedInterfaceOrientations` добавлены `UIInterfaceOrientationLandscapeLeft` и `UIInterfaceOrientationLandscapeRight` (первым `Portrait`; `PortraitUpsideDown` не добавлялся, `~ipad` не тронут). `gen-build-info.sh` берёт шаблон целиком и список не перезаписывает. Проверено по коду: в `App/xtool/Stead.app/Info.plist` три ориентации; `make build` зелёная, `make test` 262/262.
 
 Факт: `App/Support/Info.template.plist:50-54` перечисляет только `UIInterfaceOrientationPortrait`; в собранном `App/xtool/Stead.app/Info.plist` xtool добавляет `UISupportedInterfaceOrientations~ipad` со всеми четырьмя, но iPhone-список — только портрет, поэтому телефон не поворачивает приложение.
 
@@ -1030,4 +1032,4 @@
 - **Сетка приложений в альбомной ориентации** сама увеличивает число колонок по ширине (правило `.bgrid auto-fill minmax(113pt, 1fr)`: `gridColumns` считает колонки от ширины, до 8); отдельной сетки для ландшафта нет.
 - **Островок вкладок** остаётся плавающей стеклянной капсулой по центру внизу и не растягивается на всю ширину: максимальная ширина 340 pt (в портрете 393 − 84 = 309 pt не меняется). Нижний отступ контента под островок на корнях сохраняется, чтобы список не уезжал под капсулу.
 - **Без новых экранов, блоков и текстов:** ориентация не добавляет разделов, кнопок и подписей; шапки, формы, списки и листы адаптивны (GeometryReader/ScrollView/List). Пейджер вкладок считает ширину страниц от geometry, поэтому после поворота вкладка и открытый подраздел остаются на месте.
-- **Сделано (Swift):** ограничение ширины островка в `MainTabs` (`App/Sources/Stead/ContentView.swift`), `make build` без предупреждений. Info.plist — задача `dev` §2.44. Проверка на iPhone — за владельцем (скриншотов SwiftUI на Linux нет).
+- **Сделано (Swift):** ограничение ширины островка в `MainTabs` (`App/Sources/Stead/ContentView.swift`), `make build` без предупреждений. Info.plist — сделано `dev` (`02f9520`): `Portrait` + `LandscapeLeft` + `LandscapeRight` в `App/Support/Info.template.plist`, в собранном `.app/Info.plist` три ориентации. Проверка на iPhone — за владельцем (скриншотов SwiftUI на Linux нет).
