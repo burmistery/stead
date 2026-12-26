@@ -854,7 +854,6 @@
 "Добавить порт" = "Add port";
 "Добавить папку…" = "Add folder…";
 "Войти в реестр" = "Sign in to registry";
-"образ %@ скачан на устройство — он подготовится в ядре после выключения ВМ" = "Image %@ has been downloaded to the device — it will be prepared in the engine after the VM is shut down";
 "не удалось разложить образ %@ в ядре: %@" = "Could not prepare image %@ in the engine: %@";
 "Сейчас скачивается образ %@ — дождитесь окончания или отмените" = "Image %@ is being downloaded — wait for it to finish or cancel";
 "у приложения %@ нет идентификатора" = "App %@ has no identifier";
@@ -895,3 +894,5 @@
 "жду раннюю точку загрузки" = "waiting for an early boot point";
 "система завершилась, не дождавшись готовности" = "the system exited before becoming ready";
 "проверяю доступность…" = "checking availability…";
+"образ %@ не разложен в ядре: %@" = "image %@ was not prepared in the core: %@";
+"образ %@ подготовлен в ядре, но Docker его не видит — проверьте имя образа" = "image %@ is prepared in the core but Docker does not see it — check the image name";
