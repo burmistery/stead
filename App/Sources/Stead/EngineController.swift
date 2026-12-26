@@ -1021,21 +1021,6 @@ struct ContainerStartError: Error, CustomStringConvertible, Sendable {
     }
 }
 
-/// Ошибка скачивания, которую лечит вход в реестр: что показать рядом с
-/// отказом и куда вести по кнопке «Войти в Docker Hub» / «Войти в реестр».
-struct RegistrySignInPrompt: Identifiable, Equatable, Sendable {
-    var id: String { registry }
-    /// Канонический хост реестра (`registry-1.docker.io`, `ghcr.io`, …).
-    var registry: String
-    /// Адрес для формы входа: Docker Hub — `docker.io`, прочие — как есть.
-    var displayHost: String
-    /// Подпись кнопки: «Войти в Docker Hub» или «Войти в реестр».
-    var title: String
-    /// Текст ошибки для плашки.
-    var message: String
-    var isDockerHub: Bool
-}
-
 private struct ReadinessProbeTarget: Sendable {
     let id: String
     let port: Int
@@ -1089,6 +1074,89 @@ final class EngineController: ObservableObject {
     /// `.ready`, но интерфейс должен показывать «Останавливаю ядро…».
     @Published private(set) var engineStopping = false
     @Published var operationStage = ""
+    /// Этап операции для показа пользователю. `operationStage` — русский ключ
+    /// состояния (по нему проверяют `hasPrefix("скачиваю ")` и сравнивают
+    /// стадии), поэтому перевод шаблона (`"скачиваю %@"` и т.п.) — здесь.
+    var operationStageText: String {
+        Self.localizedTemplateText(operationStage, templates: Self.operationStageTemplates)
+    }
+    /// Деталь статуса ядра для показа: `status.detail` остаётся русским ключом
+    /// состояния (BootScreens различает по нему стадии загрузки), а шаблон с
+    /// секундами/этапом переводится здесь.
+    var statusDetailText: String {
+        Self.localizedTemplateText(status.detail, templates: Self.statusDetailTemplates)
+    }
+    /// Все шаблоны этапов операции (`operationStage`), которые бывают на экране.
+    private static let operationStageTemplates: [String] = [
+        "скачиваю %@",
+        "распаковываю %@",
+        "готовлю образ %@ в ядре",
+        "готовлю образы на диске устройства",
+        "готовлю образ на устройстве",
+        "останавливаю группу %@",
+        "останавливаю приложение %@",
+        "удаляю образ %@",
+        "удаляю приложение %@ с дисков устройства",
+        "удаляю приложение %@",
+        "очищаю данные приложения %@",
+        "пересоздаю приложение %@",
+        "переименовываю приложение в %@",
+        "переименовываю приложение на диске устройства",
+        "убираю образ с диска устройства",
+        "убираю приложения с дисков устройства",
+        "готовлю приложения в ядре",
+        "отменяю скачивание",
+        "выключаю ядро",
+    ]
+    /// Все шаблоны детали статуса ядра (`status.detail`).
+    private static let statusDetailTemplates: [String] = [
+        "готовлю новый снимок: %@",
+        "сохраняю системный снимок: %@",
+        "готово за %@ с",
+        "Ядро не ответило за %d с",
+        "система не запустилась за %d с",
+        "жду ответа на порту %@",
+        "порт %@ отвечает",
+        "проверяю файлы гостя",
+        "готовлю образы на диске устройства",
+        "восстанавливаю снимок",
+        "сохраняю системный снимок",
+        "системный снимок готов",
+        "жду ответа ядра",
+        "пересоздаю снимок",
+        "загружаю гостя для нового снимка",
+        "готовлю новый снимок",
+        "снимок пересоздан — нажмите «Включить ядро»",
+        "ждю раннюю точку загрузки",
+        "система завершилась, не дождавшись готовности",
+        "Ядро остановилось, не дождавшись готовности",
+        "проверяю доступность…",
+        "приложение остановлено",
+    ]
+
+    /// Перевод строки-ключа по известным шаблонам: `%@` — подставляется
+    /// строкой, `%d` — числом; нет совпадения — переводим строку целиком.
+    private static func localizedTemplateText(_ raw: String, templates: [String]) -> String {
+        guard !raw.isEmpty else { return "" }
+        for template in templates {
+            let placeholder = template.range(of: "%@") ?? template.range(of: "%d")
+            guard let placeholder else {
+                if raw == template { return loc(template) }
+                continue
+            }
+            let prefix = String(template[..<placeholder.lowerBound])
+            let suffix = String(template[placeholder.upperBound...])
+            guard raw.hasPrefix(prefix), raw.hasSuffix(suffix),
+                  raw.count >= prefix.count + suffix.count else { continue }
+            let value = String(raw.dropFirst(prefix.count).dropLast(suffix.count))
+            if template.contains("%d") {
+                guard let number = Int(value) else { continue }
+                return loc(template, number)
+            }
+            return loc(template, value)
+        }
+        return loc(raw)
+    }
     @Published var operationError: String?
     /// Образы, которые прямо сейчас скачиваются/готовятся (строки, как их
     /// запросили). Пока образ качается, запускать контейнер с ним нельзя.
@@ -1105,9 +1173,6 @@ final class EngineController: ObservableObject {
     /// IPv4 устройства в локальной сети для ссылок приложений (диагностика;
     /// обновляется `refreshDeviceLanAddress()`).
     @Published private(set) var deviceLanAddress: String?
-    /// Ошибка скачивания образа, которую можно исправить входом в реестр.
-    /// UI показывает по этому признаку плашку с кнопкой `title`.
-    @Published var registrySignIn: RegistrySignInPrompt?
     /// Сохранённые входы в реестры (без токенов, только маска) для экрана
     /// «Реестры»: в порядке приоритета (`registryOrder`).
     @Published var registryAccounts: [RegistryAccount] = []
@@ -4750,9 +4815,6 @@ final class EngineController: ObservableObject {
             storeAnonymousRegistrySettings(map)
             refreshRegistryAccounts()
             log.info("реестры", "реестр сохранён без входа: \(host)")
-            if registrySignIn?.registry == host {
-                registrySignIn = nil
-            }
             return nil
         }
         guard !loginText.isEmpty else { return "Укажите логин — или оставьте оба поля входа пустыми" }
@@ -4798,9 +4860,6 @@ final class EngineController: ObservableObject {
         }
         refreshRegistryAccounts()
         log.info("реестры", "вход сохранён: \(credentials.host) — \(loginText)")
-        if registrySignIn?.registry == credentials.host {
-            registrySignIn = nil
-        }
         return nil
     }
 
@@ -4827,17 +4886,13 @@ final class EngineController: ObservableObject {
         }
         refreshRegistryAccounts()
         log.info("реестры", removedAnonymous ? "реестр без входа удалён: \(host)" : "вход удалён: \(host)")
-        if registrySignIn?.registry == host {
-            registrySignIn = nil
-        }
         return nil
     }
 
     /// Скачать образ напрямую из реестра в OCI-хранилище на устройстве: это не
     /// требует Docker. При выключенной ВМ образ сразу раскладывается в
     /// containerd на images.img силами iPhone; гость для этого не запускается.
-    /// Учётные данные берутся из Keychain; если реестр требует вход,
-    /// `registrySignIn` говорит, какая кнопка нужна.
+    /// Учётные данные берутся из Keychain.
     func downloadImage(reference rawReference: String) {
         guard canLocalOperate else { return }
         let reference = rawReference.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -4850,7 +4905,6 @@ final class EngineController: ObservableObject {
             return
         }
         operationError = nil
-        registrySignIn = nil
         cancelledImageDownloadReference = nil
         pullDebugPhase = nil
         pullDebugLayers = -1
@@ -5058,12 +5112,6 @@ final class EngineController: ObservableObject {
                 let lookupError = error as? RegistryLookupError
                 let registryError = lookupError?.error ?? (error as? RegistryError)
                 let message = registryError?.description ?? String(describing: error)
-                let needsSignIn = registryError?.needsRegistrySignIn ?? false
-                let signInTitle = registryError?.signInTitle
-                let parsed = RegistryReference.parse(reference)
-                let host = lookupError?.host
-                    ?? parsed.map { RegistryCredentials.host(for: $0.registry) }
-                    ?? ""
                 let cancelled = token.isCancelled || Self.isCancellationError(error)
                 await MainActor.run {
                     guard let self, self.imageDownloadToken === token else { return }
@@ -5100,7 +5148,6 @@ final class EngineController: ObservableObject {
                     }
                     if cancelled {
                         self.operationError = nil
-                        self.registrySignIn = nil
                         // Отменённый образ не остаётся «скачанным»: если
                         // раскладка в containerd не успела завершиться, убираем
                         // копию из OCI-расклада (снапшоты откачены отменой sync).
@@ -5129,16 +5176,6 @@ final class EngineController: ObservableObject {
                         layout.cleanTemporaryFiles()
                     }
                     self.operationError = message
-                    if needsSignIn, let signInTitle, !host.isEmpty {
-                        let isDockerHub = RegistryCredentials.isDockerHub(host)
-                        self.registrySignIn = RegistrySignInPrompt(
-                            registry: host,
-                            displayHost: isDockerHub ? "docker.io" : host,
-                            title: signInTitle,
-                            message: message,
-                            isDockerHub: isDockerHub
-                        )
-                    }
                     self.refreshLog()
                     if !self.pendingStarts.isEmpty {
                         self.startEngineIfNeeded()
@@ -5180,7 +5217,6 @@ final class EngineController: ObservableObject {
             imageDownloadTask?.cancel()
             pullDebugPhase = nil
             pullDebugLayers = -1
-            registrySignIn = nil
         }
         let reference = imageDownloadReference
         if let active = activeGuestImageJob {
