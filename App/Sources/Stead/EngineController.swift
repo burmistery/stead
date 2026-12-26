@@ -387,6 +387,10 @@ enum EngineRunner {
             )
         ) else {
             handle.setConsole(nil)
+            if QEMU.lastErrorCode == "port-busy" {
+                log.warn("engine", "ядро не запустилось: \(QEMU.lastError)")
+                return await failed(QEMU.lastError)
+            }
             log.debug("engine", "ядро не запустилось: \(QEMU.lastError)")
             return await failed("Ядро не запустилось. Подробности в журнале.")
         }
