@@ -1386,6 +1386,9 @@ final class EngineController: ObservableObject {
     private var pendingEngineCycleForImage: String?
     /// Строка приложения, чей запуск ждёт эту раскладку образа.
     private var pendingEngineCycleRowID: String?
+    /// Образы, уже отданные в ВМ через `POST /images/load` (ключи `ImageName.key`):
+    /// повторно тот же архив в ядро не гоняем.
+    private var importedDeviceImageKeys: Set<String> = []
 
     init() {
         let manager = FileManager.default
@@ -3918,15 +3921,93 @@ final class EngineController: ObservableObject {
         return nil
     }
 
-    /// Образ уже скачан на iPhone в OCI-расклад, но в гостевом Docker его ещё
-    /// нет: раскладка в containerd на images.img идёт только при выключенной
-    /// ВМ (stopEngine). Если в ВМ не запущено ни одного приложения, выключаем
-    /// её, чтобы образ разложился, включаем снова и продолжаем отложенные
-    /// запуски. Из реестра образ второй раз не скачивается. Если в ВМ работают
-    /// приложения, её не трогаем: образ ляжет в ядро при штатном выключении.
+    /// Образ скачан на iPhone в OCI-расклад (`Store/oci`), но в гостевом Docker
+    /// его ещё нет. ВМ работает — образ готовится силами ВМ: iPhone собирает
+    /// OCI-архив из расклада и отдаёт его в `POST /images/load`, а гость сам
+    /// раскладывает слои в containerd на images.img (снапшоты и запись образа
+    /// в meta — в госте). Выключать ВМ и ждать её следующего старта не нужно,
+    /// из реестра образ второй раз не скачивается. Если гость принять образ не
+    /// смог, а в ВМ не запущено ни одного приложения, — прежний путь: выключить
+    /// ВМ (образ разложит iPhone при выключенной ВМ), включить снова и
+    /// продолжить отложенные запуски.
     private func layoutDeviceImageByEngineCycle(reference: String) {
         let waitingRowID = pendingEngineCycleRowID
         pendingEngineCycleRowID = nil
+        guard status.isReady, let instance = handle.current, QEMU.isAlive(instance) else { return }
+        guard !busy, !operationBusy, !dockerSyncing else { return }
+        let key = ImageName.key(reference)
+        if importedDeviceImageKeys.contains(key) {
+            // Гость этот образ уже принимал, а Docker его так и не видит:
+            // второй раз гнать архив по кругу нельзя.
+            if let waitingRowID, let row = containerRows.first(where: { $0.id == waitingRowID }) {
+                removePendingStart(for: row)
+                clearStartTracking(for: row.id)
+            }
+            operationError = loc("образ %@ подготовлен в ядре, но Docker его не видит — проверьте имя образа", reference)
+            log.error("образы", "образ \(reference) уже отдан в ядро, но не виден Docker")
+            refreshLog()
+            return
+        }
+        importedDeviceImageKeys.insert(key)
+        importDeviceImageInGuest(reference: reference, waitingRowID: waitingRowID)
+    }
+
+    /// Подготовка скачанного образа силами ВМ: OCI-архив из расклада iPhone
+    /// уходит в гостевой `POST /images/load`, гость проверяет digest'ы блобов
+    /// и делает снапшоты в containerd на images.img. Временный файл архива
+    /// удаляется сразу после отправки.
+    private func importDeviceImageInGuest(reference: String, waitingRowID: String?) {
+        operationBusy = true
+        operationStage = "готовлю образ \(reference) в ядре"
+        operationError = nil
+        let layout = localStore.layout
+        let client = dockerClient
+        let log = self.log
+        refreshLog()
+        Task { @MainActor [weak self] in
+            let failure: String? = await Task.detached(priority: .userInitiated) {
+                let archive = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("stead-oci-\(UUID().uuidString).tar")
+                defer { try? FileManager.default.removeItem(at: archive) }
+                do {
+                    let contents = try OCIArchive.write(layout: layout, reference: reference, to: archive)
+                    log.info(
+                        "образы",
+                        "образ \(reference) скачан на устройство — отдаю в ядро: гость раскладывает слоёв \(contents.layerDigests.count)"
+                    )
+                    try await client.loadImage(fileAt: archive)
+                    return nil
+                } catch {
+                    return Self.describeError(error)
+                }
+            }.value
+            guard let self else { return }
+            self.operationBusy = false
+            self.operationStage = ""
+            if let failure {
+                log.error("образы", "образ \(reference) не разложен в ядре гостем: \(failure)")
+                self.importedDeviceImageKeys.remove(ImageName.key(reference))
+                self.fallbackImageLayoutAfterGuestFailure(
+                    reference: reference,
+                    waitingRowID: waitingRowID,
+                    reason: failure
+                )
+            } else {
+                log.info("образы", "образ \(reference) разложен в ядре (гость)")
+                self.refreshDocker(reason: "образ разложен в ядре")
+            }
+            self.refreshLog()
+        }
+    }
+
+    /// Гость не смог принять образ: если в ВМ не запущено ни одного
+    /// приложения, выключаем её (iPhone разложит образ в containerd при
+    /// выключении) и включаем снова; иначе — ошибка без цикла.
+    private func fallbackImageLayoutAfterGuestFailure(
+        reference: String,
+        waitingRowID: String?,
+        reason: String
+    ) {
         guard status.isReady, let instance = handle.current, QEMU.isAlive(instance) else { return }
         guard !busy, !operationBusy, !dockerSyncing else { return }
         if containerRows.contains(where: { $0.isRunning }) {
@@ -3935,11 +4016,7 @@ final class EngineController: ObservableObject {
                 removePendingStart(for: row)
                 clearStartTracking(for: row.id)
             }
-            operationError = loc("образ %@ скачан на устройство — он подготовится в ядре после выключения ВМ", reference)
-            log.info(
-                "образы",
-                "образ \(reference) скачан на устройство; ВМ занята — раскладка после выключения ВМ"
-            )
+            operationError = loc("образ %@ не разложен в ядре: %@", reference, reason)
             refreshLog()
             return
         }
@@ -3947,7 +4024,7 @@ final class EngineController: ObservableObject {
         let savedAttempts = startAttemptIDs
         log.info(
             "образы",
-            "образ \(reference) скачан на устройство — раскладываю в ядре: выключаю ВМ и включаю снова"
+            "образ \(reference) раскладываю силами iPhone: выключаю ВМ и включаю снова"
         )
         refreshLog()
         Task { @MainActor [weak self] in
