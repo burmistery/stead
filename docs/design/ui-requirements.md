@@ -844,6 +844,15 @@
 3. Тесты `Tests/SteadCoreTests` (или Go-тестами стора): round-trip `exportVolumeArchive` → `importVolumeArchive` сохраняет файлы/вложенность/содержимое; имя занято → суффикс; битый архив → ошибка без «полутома».
 4. **Вернуть**: точные сигнатуры (если отличаются от п.1–2), коммит, итог `make test-fast`.
 
+### 2.44. Задача dev — поворот экрана: ориентации в Info.plist (26.12)
+
+Факт: `App/Support/Info.template.plist:50-54` перечисляет только `UIInterfaceOrientationPortrait`; в собранном `App/xtool/Stead.app/Info.plist` xtool добавляет `UISupportedInterfaceOrientations~ipad` со всеми четырьмя, но iPhone-список — только портрет, поэтому телефон не поворачивает приложение.
+
+1. `App/Support/Info.template.plist`: в `UISupportedInterfaceOrientations` добавить `UIInterfaceOrientationLandscapeLeft` и `UIInterfaceOrientationLandscapeRight` (первым оставить `UIInterfaceOrientationPortrait`; `PortraitUpsideDown` НЕ добавлять). `UISupportedInterfaceOrientations~ipad` не трогать.
+2. Проверить, что `scripts/gen-build-info.sh` и xtool переносят список в `App/xtool/Stead.app/Info.plist` без перезаписи (после `make build` — `grep -A5 UISupportedInterfaceOrientations App/xtool/Stead.app/Info.plist`).
+3. Код приложения, `SteadCore`, `EngineController` не менять: адаптация SwiftUI — зона frontend; `UIInterfaceOrientationMask`/переключателя в настройках не добавлять.
+4. **Вернуть**: sha коммита, вывод grep из собранного `.app/Info.plist`, итог `make build` (и `make test`, если что-то в ядре затронуто).
+
 ## 3. Матрица Docker-функционала: UI → движок → требование
 
 Где смотреть в макете и что должно быть в движке. «Есть» — работает в текущем агенте (`guest/agent`), «частично» — работает с оговорками, «нет» — см. требование. Полное подмножество API `127.0.0.1:23750` — 14 маршрутов: `/_ping`, `/version`, `/images/json`, `/images/create`, `/images/load` (501), `DELETE /images/<id>`, `/containers/json`, `/containers/create`, `/_stead/quiesce`, `/containers/<id>/json|logs|start|stop|restart` и `DELETE /containers/<id>`.
@@ -1014,3 +1023,11 @@
 - **Docker Hub:** ссылки на страницы Docker Hub (карточка образа в библиотеке, `s-image`) открываются в том же окне браузера; «Поделиться» отдаёт текущий адрес страницы.
 - **Сделано (Swift, этот коммит):** `InAppBrowser.swift`, `AppEndpoint.localURL`, `AppItem.browserURL`/`shareAddress`/`browserTarget`, `.fullScreenCover` во всех точках открытия, en-локализация. Бэкенд не требовался.
 - **Макет:** `s-browser` переведён на тему Stead (капсула `localhost:8081`, без подсказки про системный Safari и без кнопки «Открыть в Safari», «Поделиться» ведёт в `s-qr` с адресом-IP); `ui-concept.md` §5.26 переписан. Правки макета сделаны без `designer` (в сессии нет `message_agent`) — владельцу: передать дизайнеру на вычитку, если нужно.
+
+### 1.95. Владелец (26.12): поворот экрана (альбомная ориентация)
+
+- **Разрешить поворот:** iPhone-список ориентаций — `Portrait`, `LandscapeLeft`, `LandscapeRight`; `PortraitUpsideDown` не добавляется. Поворот работает на всех экранах: вкладки, вложенные экраны, листы и полноэкранные окна (форма, журнал, терминал, браузер, сканер QR). Переключателя в настройках нет — приложение следует системной ориентации.
+- **Сетка приложений в альбомной ориентации** сама увеличивает число колонок по ширине (правило `.bgrid auto-fill minmax(113pt, 1fr)`: `gridColumns` считает колонки от ширины, до 8); отдельной сетки для ландшафта нет.
+- **Островок вкладок** остаётся плавающей стеклянной капсулой по центру внизу и не растягивается на всю ширину: максимальная ширина 340 pt (в портрете 393 − 84 = 309 pt не меняется). Нижний отступ контента под островок на корнях сохраняется, чтобы список не уезжал под капсулу.
+- **Без новых экранов, блоков и текстов:** ориентация не добавляет разделов, кнопок и подписей; шапки, формы, списки и листы адаптивны (GeometryReader/ScrollView/List). Пейджер вкладок считает ширину страниц от geometry, поэтому после поворота вкладка и открытый подраздел остаются на месте.
+- **Сделано (Swift):** ограничение ширины островка в `MainTabs` (`App/Sources/Stead/ContentView.swift`), `make build` без предупреждений. Info.plist — задача `dev` §2.44. Проверка на iPhone — за владельцем (скриншотов SwiftUI на Linux нет).
