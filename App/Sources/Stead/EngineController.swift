@@ -5633,7 +5633,9 @@ final class EngineController: ObservableObject {
         var imageTried = initialRow?.dockerID != nil
             || imageRows.contains { ImageNameMatch.same($0.reference, initialLocal?.imageReference ?? "") }
         var startRequested = false
+        // Новая попытка «создать и запустить»: старая отмена не действует.
         cancelledAfterCreateLocalIDs.remove(localID)
+        cancelledImageDownloadReference = nil
 
         while Date() < deadline {
             let local = localContainers.first(where: { $0.id == localID })
