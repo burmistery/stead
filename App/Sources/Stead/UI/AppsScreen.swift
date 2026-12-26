@@ -10,13 +10,6 @@ import SteadCore
 // подпись под блоком. Долгое нажатие открывает меню действий (нативное
 // контекстное меню), «Выбрать несколько» включает режим выбора.
 
-private struct GridWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
 enum AppRoute: Hashable {
     case detail(String)
     case edit(String)
@@ -636,165 +629,172 @@ struct AppsScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(spacing: 0) {
-                    header
-                    if controller.isPreparingFirstRun {
-                        FirstRunBanner()
-                            .padding(.top, 12)
+            GeometryReader { root in
+                content(gridWidth: max(0, root.size.width - SteadMetrics.screenPadding * 2))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func content(gridWidth: CGFloat) -> some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                header
+                if controller.isPreparingFirstRun {
+                    FirstRunBanner()
+                        .padding(.top, 12)
+                }
+                if isEmpty {
+                    emptyState
+                } else {
+                    search
+                    if !runningCells.isEmpty {
+                        SectionLabel(text: "Работают")
+                            .padding(.bottom, 12)
+                        grid(runningCells, width: gridWidth)
                     }
-                    if isEmpty {
-                        emptyState
-                    } else {
-                        search
-                        if !runningCells.isEmpty {
-                            SectionLabel(text: "Работают")
-                                .padding(.bottom, 12)
-                            grid(runningCells)
-                        }
-                        if !runningCells.isEmpty && !stoppedCells.isEmpty {
-                            Rectangle()
-                                .fill(SteadColors.label3.opacity(0.35))
-                                .frame(height: 1)
-                                .padding(.top, 26)
-                                .padding(.bottom, 2)
-                        }
-                        if !stoppedCells.isEmpty {
-                            SectionLabel(text: "Остановлены", second: !runningCells.isEmpty)
-                                .padding(.bottom, 12)
-                            grid(stoppedCells)
-                        }
-                        if runningCells.isEmpty && stoppedCells.isEmpty {
-                            Text("Ничего не найдено")
-                                .font(SteadFont.sub)
-                                .foregroundStyle(SteadColors.label2)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 48)
-                        }
+                    if !runningCells.isEmpty && !stoppedCells.isEmpty {
+                        Rectangle()
+                            .fill(SteadColors.label3.opacity(0.35))
+                            .frame(height: 1)
+                            .padding(.top, 26)
+                            .padding(.bottom, 2)
+                    }
+                    if !stoppedCells.isEmpty {
+                        SectionLabel(text: "Остановлены", second: !runningCells.isEmpty)
+                            .padding(.bottom, 12)
+                        grid(stoppedCells, width: gridWidth)
+                    }
+                    if runningCells.isEmpty && stoppedCells.isEmpty {
+                        Text("Ничего не найдено")
+                            .font(SteadFont.sub)
+                            .foregroundStyle(SteadColors.label2)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 48)
                     }
                 }
-                .padding(.horizontal, SteadMetrics.screenPadding)
-                .padding(.bottom, selection == nil ? 112 : 272)
-                .animation(
-                    .spring(response: 0.45, dampingFraction: 0.84),
-                    value: runningCells.map(\.id)
-                )
             }
-            .scrollIndicators(.hidden)
-            .safeAreaPadding(.top, 8)
-            .steadScreenBackground()
-            .steadHideTopEdgeEffect()
-            .overlay(alignment: .bottom) {
-                if let toast { ToastView(text: toast) }
+            .padding(.horizontal, SteadMetrics.screenPadding)
+            .padding(.bottom, selection == nil ? 112 : 272)
+            .animation(
+                .spring(response: 0.45, dampingFraction: 0.84),
+                value: runningCells.map(\.id)
+            )
+        }
+        .scrollIndicators(.hidden)
+        .safeAreaPadding(.top, 8)
+        .steadScreenBackground()
+        .steadHideTopEdgeEffect()
+        .overlay(alignment: .bottom) {
+            if let toast { ToastView(text: toast) }
+        }
+        .overlay(alignment: .bottom) {
+            if let selection {
+                multiBar(selection)
             }
-            .overlay(alignment: .bottom) {
-                if let selection {
-                    multiBar(selection)
-                }
+        }
+        .overlay {
+            if openGroupName != nil {
+                groupOverlay
             }
-            .overlay {
-                if openGroupName != nil {
-                    groupOverlay
-                }
-            }
-            .navigationDestination(for: AppRoute.self) { route in
-                destination(route)
-            }
-            .fullScreenCover(item: $browser) { target in
-                InAppBrowserSheet(target: target)
-            }
-            .sheet(item: $sharePayload) { payload in
-                QRShareSheet(title: payload.title, text: payload.text)
-                    .environmentObject(controller)
-            }
-            .sheet(isPresented: $showScanner) {
-                QRScannerSheet { text in
-                    importScanned(text)
-                }
+        }
+        .navigationDestination(for: AppRoute.self) { route in
+            destination(route)
+        }
+        .fullScreenCover(item: $browser) { target in
+            InAppBrowserSheet(target: target)
+        }
+        .sheet(item: $sharePayload) { payload in
+            QRShareSheet(title: payload.title, text: payload.text)
                 .environmentObject(controller)
+        }
+        .sheet(isPresented: $showScanner) {
+            QRScannerSheet { text in
+                importScanned(text)
             }
-            .sheet(isPresented: $controller.containerLogsVisible, onDismiss: {
-                controller.stopContainerLogs()
-            }) {
-                ContainerLogsSheet()
-                    .environmentObject(controller)
-            }
-            .confirmationDialog(
-                "Удалить приложение?",
-                isPresented: Binding(
-                    get: { pendingDeleteApp != nil },
-                    set: { if !$0 { pendingDeleteApp = nil } }
-                ),
-                titleVisibility: .visible,
-                presenting: pendingDeleteApp
-            ) { item in
-                Button("Удалить", role: .destructive) { deleteApp(item) }
-                Button("Отмена", role: .cancel) { pendingDeleteApp = nil }
-            } message: { item in
-                Text(loc("«%@» будет остановлено и удалено. Образ и данные в томах останутся.", item.displayName))
-            }
-            .confirmationDialog(
-                "Удалить группу?",
-                isPresented: Binding(
-                    get: { pendingDeleteGroup != nil },
-                    set: { if !$0 { pendingDeleteGroup = nil } }
-                ),
-                titleVisibility: .visible,
-                presenting: pendingDeleteGroup
-            ) { group in
-                Button("Удалить", role: .destructive) { deleteGroupWithMembers(group) }
-                Button("Отмена", role: .cancel) { pendingDeleteGroup = nil }
-            } message: { group in
-                let count = controller.localContainers.filter { $0.groupID == group.name }.count
-                Text(loc("Группа «%@» и %lld приложений в ней будут остановлены и удалены. Образы и данные в томах останутся.", group.name, count))
-            }
-            .confirmationDialog("Удалить выбранное?", isPresented: $pendingDeleteSelection, titleVisibility: .visible) {
-                Button(loc("Удалить (%lld)", selection?.count ?? 0), role: .destructive) { deleteSelectedNow() }
-                Button("Отмена", role: .cancel) {}
-            } message: {
-                Text(selectionDeleteMessage)
-            }
-            .onAppear {
-                let observation = exitObservation
-                ExitNoticeStore.shared.apply(
-                    exited: observation.exited,
-                    errored: observation.errored,
-                    running: Set(observation.running)
-                )
-            }
-            .onChange(of: exitObservation) { _, observation in
-                ExitNoticeStore.shared.apply(
-                    exited: observation.exited,
-                    errored: observation.errored,
-                    running: Set(observation.running)
-                )
-            }
-            .task {
-                await controller.loadGroups()
-                await collapseLoneGroupsWhenIdle(controller)
-                migrateLanAccessOnce()
-            }
-            .onChange(of: openGroupName) { _, _ in
-                groupOverlayHeight = 0
-            }
-            .onChange(of: path) { _, _ in
-                lastOpened = AppOpenHistory.load()
-            }
-            .onChange(of: tab) { _, newValue in
-                if newValue == .apps { lastOpened = AppOpenHistory.load() }
-            }
-            .pageSwipeAllowed(path.isEmpty && openGroupName == nil, for: .apps)
-            .onChange(of: resetToken) { _, _ in
-                withTransaction(Transaction(animation: nil)) { path.removeAll() }
-                query = ""
-                showScanner = false
-                selection = nil
-                openGroupName = nil
-                groupOverlayHeight = 0
-                pendingDeleteApp = nil
-                pendingDeleteGroup = nil
-                pendingDeleteSelection = false
-            }
+            .environmentObject(controller)
+        }
+        .sheet(isPresented: $controller.containerLogsVisible, onDismiss: {
+            controller.stopContainerLogs()
+        }) {
+            ContainerLogsSheet()
+                .environmentObject(controller)
+        }
+        .confirmationDialog(
+            "Удалить приложение?",
+            isPresented: Binding(
+                get: { pendingDeleteApp != nil },
+                set: { if !$0 { pendingDeleteApp = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingDeleteApp
+        ) { item in
+            Button("Удалить", role: .destructive) { deleteApp(item) }
+            Button("Отмена", role: .cancel) { pendingDeleteApp = nil }
+        } message: { item in
+            Text(loc("«%@» будет остановлено и удалено. Образ и данные в томах останутся.", item.displayName))
+        }
+        .confirmationDialog(
+            "Удалить группу?",
+            isPresented: Binding(
+                get: { pendingDeleteGroup != nil },
+                set: { if !$0 { pendingDeleteGroup = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingDeleteGroup
+        ) { group in
+            Button("Удалить", role: .destructive) { deleteGroupWithMembers(group) }
+            Button("Отмена", role: .cancel) { pendingDeleteGroup = nil }
+        } message: { group in
+            let count = controller.localContainers.filter { $0.groupID == group.name }.count
+            Text(loc("Группа «%@» и %lld приложений в ней будут остановлены и удалены. Образы и данные в томах останутся.", group.name, count))
+        }
+        .confirmationDialog("Удалить выбранное?", isPresented: $pendingDeleteSelection, titleVisibility: .visible) {
+            Button(loc("Удалить (%lld)", selection?.count ?? 0), role: .destructive) { deleteSelectedNow() }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text(selectionDeleteMessage)
+        }
+        .onAppear {
+            let observation = exitObservation
+            ExitNoticeStore.shared.apply(
+                exited: observation.exited,
+                errored: observation.errored,
+                running: Set(observation.running)
+            )
+        }
+        .onChange(of: exitObservation) { _, observation in
+            ExitNoticeStore.shared.apply(
+                exited: observation.exited,
+                errored: observation.errored,
+                running: Set(observation.running)
+            )
+        }
+        .task {
+            await controller.loadGroups()
+            await collapseLoneGroupsWhenIdle(controller)
+            migrateLanAccessOnce()
+        }
+        .onChange(of: openGroupName) { _, _ in
+            groupOverlayHeight = 0
+        }
+        .onChange(of: path) { _, _ in
+            lastOpened = AppOpenHistory.load()
+        }
+        .onChange(of: tab) { _, newValue in
+            if newValue == .apps { lastOpened = AppOpenHistory.load() }
+        }
+        .pageSwipeAllowed(path.isEmpty && openGroupName == nil, for: .apps)
+        .onChange(of: resetToken) { _, _ in
+            withTransaction(Transaction(animation: nil)) { path.removeAll() }
+            query = ""
+            showScanner = false
+            selection = nil
+            openGroupName = nil
+            groupOverlayHeight = 0
+            pendingDeleteApp = nil
+            pendingDeleteGroup = nil
+            pendingDeleteSelection = false
         }
     }
 
@@ -992,18 +992,16 @@ struct AppsScreen: View {
     // MARK: - Сетка блоков (правило макета: .bgrid auto-fill minmax(113pt, 1fr),
     // отступы 26pt по вертикали и 10pt по горизонтали — число колонок от ширины)
 
-    @State private var gridWidth: CGFloat = 0
     @StateObject private var dragLock = PageSwipeDragLock.shared
 
-    private var gridColumns: [GridItem] {
-        let width = gridWidth > 0 ? gridWidth : 361
+    private func gridColumns(width: CGFloat) -> [GridItem] {
         let count = max(1, Int((width + 10) / (113 + 10)))
         return Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: min(count, 8))
     }
 
-    private func grid(_ cells: [GridCell]) -> some View {
+    private func grid(_ cells: [GridCell], width: CGFloat) -> some View {
         LazyVGrid(
-            columns: gridColumns,
+            columns: gridColumns(width: width),
             spacing: 26
         ) {
             ForEach(cells) { cell in
@@ -1011,23 +1009,15 @@ struct AppsScreen: View {
                 case .group(let group, let members):
                     groupCell(group, members: members)
                 case .app(let item):
-                    appCell(item)
+                    appCell(item, gridWidth: width)
                 }
             }
         }
         .padding(.top, 2)
-        .background(
-            GeometryReader { proxy in
-                Color.clear.preference(key: GridWidthKey.self, value: proxy.size.width)
-            }
-        )
-        .onPreferenceChange(GridWidthKey.self) { width in
-            if abs(width - gridWidth) > 0.5 { gridWidth = width }
-        }
     }
 
     @ViewBuilder
-    private func appCell(_ item: AppItem) -> some View {
+    private func appCell(_ item: AppItem, gridWidth: CGFloat) -> some View {
         let selected = selection?.contains(item.id) ?? false
         if let selection {
             VStack(spacing: 7) {
@@ -1083,7 +1073,7 @@ struct AppsScreen: View {
             .contentShape(Rectangle())
             .contextMenu { appMenu(item) }
             .draggable(AppDragPayload(id: item.id, text: RecipeText.make(for: item))) {
-                let width = gridWidth > 0 ? gridWidth : 361
+                let width = gridWidth
                 let count = max(1, Int((width + 10) / (113 + 10)))
                 let tile = max(60, (width - CGFloat(count - 1) * 10) / CGFloat(count))
                 AppDragPreview(item: item, side: tile)

@@ -27,7 +27,6 @@ struct GroupFolderView: View {
     @State private var shareTitle = ""
     @State private var appSharePayload: SharePayload?
     @State private var browser: BrowserTarget?
-    @State private var gridWidth: CGFloat = 0
     @StateObject private var dragLock = PageSwipeDragLock.shared
     @State private var selection: Set<String>?
     @State private var hiddenMemberIDs: Set<String> = []
@@ -79,120 +78,126 @@ struct GroupFolderView: View {
         return "\(count) \(noun) · \(loc("остановлены"))"
     }
 
-    private var columns: [GridItem] {
-        let width = gridWidth > 0 ? gridWidth : 340
+    private func columns(width: CGFloat) -> [GridItem] {
         let tile: CGFloat = isOverlay ? 96 : 113
         let count = max(1, min(8, Int((width + 10) / (tile + 10))))
         return Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: count)
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                header
-                if controller.isPreparingFirstRun {
-                    FirstRunBanner()
-                        .padding(.top, 12)
-                }
-                if let actionError, !actionError.isEmpty {
-                    errorBanner(actionError)
-                }
-                if members.isEmpty {
-                    Text("В группе нет приложений. Перетащите приложение на папку.")
-                        .font(SteadFont.sub)
-                        .foregroundStyle(SteadColors.label2)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 28)
-                } else {
-                    grid(sortedMembers)
-                }
-                if let selection {
-                    groupSelectionBar(selection)
-                        .padding(.top, 14)
-                }
+        GeometryReader { root in
+            content(gridWidth: max(0, root.size.width - 32))
+        }
+    }
+
+    @ViewBuilder
+    private func content(gridWidth: CGFloat) -> some View {
+    ScrollView {
+        VStack(spacing: 0) {
+            header
+            if controller.isPreparingFirstRun {
+                FirstRunBanner()
+                    .padding(.top, 12)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, selection == nil ? 18 : 10)
-            .background(
-                GeometryReader { proxy in
-                    Color.clear.preference(key: GroupContentHeightKey.self, value: proxy.size.height)
-                }
-            )
+            if let actionError, !actionError.isEmpty {
+                errorBanner(actionError)
+            }
+            if members.isEmpty {
+                Text("В группе нет приложений. Перетащите приложение на папку.")
+                    .font(SteadFont.sub)
+                    .foregroundStyle(SteadColors.label2)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 28)
+            } else {
+                grid(sortedMembers, width: gridWidth)
+            }
+            if let selection {
+                groupSelectionBar(selection)
+                    .padding(.top, 14)
+            }
         }
-        .onPreferenceChange(GroupContentHeightKey.self) { height in
-            if height > 0 { measuredHeight?(height) }
-        }
-        .scrollIndicators(.hidden)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, selection == nil ? 18 : 10)
         .background(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .fill(
-                            colorScheme == .dark
-                                ? Color(hex: 0x121216, alpha: 0.46)
-                                : Color(hex: 0xFFFFFF, alpha: 0.62)
-                        )
-                )
+            GeometryReader { proxy in
+                Color.clear.preference(key: GroupContentHeightKey.self, value: proxy.size.height)
+            }
         )
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(groupTint.blockColor.opacity(0.75), lineWidth: 1.5)
-        )
-        .shadow(color: .black.opacity(colorScheme == .dark ? 0.5 : 0.18), radius: 28, y: 14)
-        .fullScreenCover(item: $browser) { target in
-            InAppBrowserSheet(target: target)
-        }
-        .sheet(item: Binding(
-            get: { shareText.map { SharePayload(title: shareTitle, text: $0) } },
-            set: { if $0 == nil { shareText = nil } }
-        )) { payload in
-            QRShareSheet(title: payload.title, text: payload.text)
-                .environmentObject(controller)
-        }
-        .sheet(item: $appSharePayload) { payload in
-            QRShareSheet(title: payload.title, text: payload.text)
-                .environmentObject(controller)
-        }
-        .alert("Переименовать группу", isPresented: $showRename) {
-            TextField("Имя группы", text: $renameText)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button("Сохранить") { rename() }
-            Button("Отмена", role: .cancel) {}
-        }
-        .confirmationDialog("Удалить группу?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { deleteGroup() }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Группа и приложения в ней будут остановлены и удалены. Образы и данные в томах останутся.")
-        }
-        .confirmationDialog(
-            "Удалить приложение?",
-            isPresented: Binding(
-                get: { pendingDeleteMember != nil },
-                set: { if !$0 { pendingDeleteMember = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: pendingDeleteMember
-        ) { item in
-            Button("Удалить", role: .destructive) { deleteMember(item) }
-            Button("Отмена", role: .cancel) { pendingDeleteMember = nil }
-        } message: { item in
-            Text(loc("«%@» будет остановлено и удалено. Образ и данные в томах останутся.", item.displayName))
-        }
-        .confirmationDialog("Удалить выбранное?", isPresented: $pendingDeleteSelection, titleVisibility: .visible) {
-            Button(loc("Удалить (%lld)", selection?.count ?? 0), role: .destructive) { deleteSelectedMembers() }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Выбранные приложения будут остановлены и удалены. Образы и данные в томах останутся.")
-        }
-        .task {
-            controller.refreshGroups()
-        }
+    }
+    .onPreferenceChange(GroupContentHeightKey.self) { height in
+        if height > 0 { measuredHeight?(height) }
+    }
+    .scrollIndicators(.hidden)
+    .background(
+        RoundedRectangle(cornerRadius: 26, style: .continuous)
+            .fill(.ultraThinMaterial)
+            .overlay(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(
+                        colorScheme == .dark
+                            ? Color(hex: 0x121216, alpha: 0.46)
+                            : Color(hex: 0xFFFFFF, alpha: 0.62)
+                    )
+            )
+    )
+    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    .overlay(
+        RoundedRectangle(cornerRadius: 26, style: .continuous)
+            .strokeBorder(groupTint.blockColor.opacity(0.75), lineWidth: 1.5)
+    )
+    .shadow(color: .black.opacity(colorScheme == .dark ? 0.5 : 0.18), radius: 28, y: 14)
+    .fullScreenCover(item: $browser) { target in
+        InAppBrowserSheet(target: target)
+    }
+    .sheet(item: Binding(
+        get: { shareText.map { SharePayload(title: shareTitle, text: $0) } },
+        set: { if $0 == nil { shareText = nil } }
+    )) { payload in
+        QRShareSheet(title: payload.title, text: payload.text)
+            .environmentObject(controller)
+    }
+    .sheet(item: $appSharePayload) { payload in
+        QRShareSheet(title: payload.title, text: payload.text)
+            .environmentObject(controller)
+    }
+    .alert("Переименовать группу", isPresented: $showRename) {
+        TextField("Имя группы", text: $renameText)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+        Button("Сохранить") { rename() }
+        Button("Отмена", role: .cancel) {}
+    }
+    .confirmationDialog("Удалить группу?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        Button("Удалить", role: .destructive) { deleteGroup() }
+        Button("Отмена", role: .cancel) {}
+    } message: {
+        Text("Группа и приложения в ней будут остановлены и удалены. Образы и данные в томах останутся.")
+    }
+    .confirmationDialog(
+        "Удалить приложение?",
+        isPresented: Binding(
+            get: { pendingDeleteMember != nil },
+            set: { if !$0 { pendingDeleteMember = nil } }
+        ),
+        titleVisibility: .visible,
+        presenting: pendingDeleteMember
+    ) { item in
+        Button("Удалить", role: .destructive) { deleteMember(item) }
+        Button("Отмена", role: .cancel) { pendingDeleteMember = nil }
+    } message: { item in
+        Text(loc("«%@» будет остановлено и удалено. Образ и данные в томах останутся.", item.displayName))
+    }
+    .confirmationDialog("Удалить выбранное?", isPresented: $pendingDeleteSelection, titleVisibility: .visible) {
+        Button(loc("Удалить (%lld)", selection?.count ?? 0), role: .destructive) { deleteSelectedMembers() }
+        Button("Отмена", role: .cancel) {}
+    } message: {
+        Text("Выбранные приложения будут остановлены и удалены. Образы и данные в томах останутся.")
+    }
+    .task {
+        controller.refreshGroups()
+    }
     }
 
     private var header: some View {
@@ -284,25 +289,17 @@ struct GroupFolderView: View {
         return !list.isEmpty && list.allSatisfy { $0.lanAccess }
     }
 
-    private func grid(_ list: [AppItem]) -> some View {
-        LazyVGrid(columns: columns, spacing: 22) {
+    private func grid(_ list: [AppItem], width: CGFloat) -> some View {
+        LazyVGrid(columns: columns(width: width), spacing: 22) {
             ForEach(list) { item in
-                memberCell(item)
+                memberCell(item, gridWidth: width)
             }
         }
         .padding(.top, 2)
-        .background(
-            GeometryReader { proxy in
-                Color.clear.preference(key: GroupGridWidthKey.self, value: proxy.size.width)
-            }
-        )
-        .onPreferenceChange(GroupGridWidthKey.self) { width in
-            if abs(width - gridWidth) > 0.5 { gridWidth = width }
-        }
     }
 
     @ViewBuilder
-    private func memberCell(_ item: AppItem) -> some View {
+    private func memberCell(_ item: AppItem, gridWidth: CGFloat) -> some View {
         let selected = selection?.contains(item.id) ?? false
         if selection != nil {
             VStack(spacing: 7) {
@@ -358,7 +355,7 @@ struct GroupFolderView: View {
             .contentShape(Rectangle())
             .contextMenu { memberMenu(item) }
             .draggable(AppDragPayload(id: item.id, text: RecipeText.make(for: item))) {
-                AppDragPreview(item: item, side: previewSide)
+                AppDragPreview(item: item, side: previewSide(width: gridWidth))
                     .environmentObject(controller)
             }
             .opacity(dragLock.draggingItemID == item.id ? 0.35 : 1)
@@ -367,8 +364,7 @@ struct GroupFolderView: View {
     }
 
     /// Размер плитки в сетке группы — для превью перетаскивания.
-    private var previewSide: CGFloat {
-        let width = gridWidth > 0 ? gridWidth : 340
+    private func previewSide(width: CGFloat) -> CGFloat {
         let tile: CGFloat = isOverlay ? 96 : 113
         let count = max(1, min(8, Int((width + 10) / (tile + 10))))
         return max(60, (width - CGFloat(count - 1) * 10) / CGFloat(count))
@@ -686,13 +682,6 @@ struct GroupFolderView: View {
         }
         shareTitle = groupName
         shareText = text
-    }
-}
-
-private struct GroupGridWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
     }
 }
 
