@@ -428,6 +428,7 @@ struct MainTabs: View {
                 VStack {
                     Spacer(minLength: 0)
                     SteadTabBar(tab: animatedTab)
+                        .frame(maxWidth: 340)
                         .padding(.horizontal, 42)
                         .padding(.bottom, 20)
                 }
