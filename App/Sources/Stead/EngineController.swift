@@ -880,7 +880,7 @@ enum EngineRunner {
             return await failed(restoreError)
         }
 
-        status.detail = "ждю раннюю точку загрузки"
+        status.detail = "жду раннюю точку загрузки"
         await report(status)
         switch await waitForEarlyHandoff(
             instance: instance,
@@ -1127,7 +1127,7 @@ final class EngineController: ObservableObject {
         "загружаю гостя для нового снимка",
         "готовлю новый снимок",
         "снимок пересоздан — нажмите «Включить ядро»",
-        "ждю раннюю точку загрузки",
+        "жду раннюю точку загрузки",
         "система завершилась, не дождавшись готовности",
         "Ядро остановилось, не дождавшись готовности",
         "проверяю доступность…",
@@ -4421,6 +4421,18 @@ final class EngineController: ObservableObject {
     /// «не ответил» не отличить отказ соединения (`ECONNREFUSED`) от
     /// зависшего Docker API.
     private nonisolated static func describeError(_ error: Error) -> String {
+        if let registry = error as? RegistryError {
+            return registry.description
+        }
+        if let lookup = error as? RegistryLookupError {
+            return lookup.description
+        }
+        if let archive = error as? OCIArchiveError {
+            return archive.description
+        }
+        if error is CancellationError {
+            return "отменено"
+        }
         if let client = error as? DockerClientError {
             return client.description
         }
