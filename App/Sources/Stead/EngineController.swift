@@ -3948,7 +3948,6 @@ final class EngineController: ObservableObject {
             refreshLog()
             return
         }
-        importedDeviceImageKeys.insert(key)
         importDeviceImageInGuest(reference: reference, waitingRowID: waitingRowID)
     }
 
@@ -3957,6 +3956,8 @@ final class EngineController: ObservableObject {
     /// и делает снапшоты в containerd на images.img. Временный файл архива
     /// удаляется сразу после отправки.
     private func importDeviceImageInGuest(reference: String, waitingRowID: String?) {
+        guard !operationBusy, !dockerSyncing else { return }
+        importedDeviceImageKeys.insert(ImageName.key(reference))
         operationBusy = true
         operationStage = "готовлю образ \(reference) в ядре"
         operationError = nil
@@ -4354,7 +4355,7 @@ final class EngineController: ObservableObject {
     /// Краткое описание сетевой ошибки с доменом и кодом: без него
     /// «не ответил» не отличить отказ соединения (`ECONNREFUSED`) от
     /// зависшего Docker API.
-    private static func describeError(_ error: Error) -> String {
+    private nonisolated static func describeError(_ error: Error) -> String {
         if let client = error as? DockerClientError {
             return client.description
         }
@@ -4957,7 +4958,7 @@ final class EngineController: ObservableObject {
                         return (true, true)
                     }
                     if !step.offline {
-                        log.info("образы", "образ сохранён; ядро увидит его после выключения ядра")
+                        log.debug("образы", "образ \(reference) сохранён на устройстве (ВМ работает)")
                         break
                     }
                     if step.claimed {
@@ -5007,6 +5008,10 @@ final class EngineController: ObservableObject {
                     layout.cleanTemporaryFiles()
                     throw CancellationError()
                 }
+                // Раскладку в containerd сделал не iPhone (ВМ работает):
+                // образ отдаётся в ядро, гость раскладывает слои сам.
+                let needsGuestImport = !preparedInContainerd
+                let storedReference = stored.reference
                 await MainActor.run {
                     guard let self, self.imageDownloadToken === token else { return }
                     self.imageDownloadTask = nil
@@ -5036,7 +5041,14 @@ final class EngineController: ObservableObject {
                     }
                     self.refreshLog()
                     if self.status.isReady, self.handle.current != nil {
-                        self.syncWithDocker(reason: "после скачивания образа")
+                        if needsGuestImport, !self.busy, !self.operationBusy, !self.dockerSyncing {
+                            // ВМ работает: образ готовит гость (`POST /images/load`),
+                            // а не ждём выключения ВМ. Синхронизацию запустит
+                            // refreshDocker после импорта.
+                            self.importDeviceImageInGuest(reference: storedReference, waitingRowID: nil)
+                        } else {
+                            self.syncWithDocker(reason: "после скачивания образа")
+                        }
                     } else if !self.pendingStarts.isEmpty {
                         self.startEngineIfNeeded()
                     }
@@ -7156,6 +7168,9 @@ final class EngineController: ObservableObject {
             operationError = message
             return message
         }
+        for target in targets {
+            importedDeviceImageKeys.remove(ImageName.key(target.reference))
+        }
         // Не отказываем «своим же» из-за параллельной операции: ждём, пока
         // завершится текущая (как пакетное удаление контейнеров).
         var waited = 0
@@ -7384,6 +7399,7 @@ final class EngineController: ObservableObject {
             return message
         }
         operationError = nil
+        importedDeviceImageKeys.remove(ImageName.key(name))
         let dockerReady = status.isReady && handle.current != nil
         if dockerReady {
             operationBusy = true

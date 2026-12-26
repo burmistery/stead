@@ -315,6 +315,32 @@ func readContentBlob(a *Agent, desc ocispec.Descriptor) ([]byte, error) {
 	return data, nil
 }
 
+// verifyContentBlob пересчитывает digest блоба в content store потоком, не
+// поднимая слой в память: слои бывают в сотни мегабайт, а ВМ на 1,5 ГБ RAM —
+// загрузка слоя в память ради проверки дала бы OOM.
+func verifyContentBlob(a *Agent, desc ocispec.Descriptor) error {
+	reader, err := a.client.ContentStore().ReaderAt(a.ctx, desc)
+	if err != nil {
+		return err
+	}
+	defer reader.Close()
+	hasher := sha256.New()
+	n, err := io.Copy(hasher, io.NewSectionReader(reader, 0, reader.Size()))
+	if err != nil {
+		return err
+	}
+	if desc.Size > 0 && n != desc.Size {
+		return fmt.Errorf("размер блоба %d != %d", n, desc.Size)
+	}
+	if desc.Digest != "" {
+		got := digest.NewDigestFromBytes(digest.SHA256, hasher.Sum(nil))
+		if got != desc.Digest {
+			return fmt.Errorf("digest не сошёлся: %s != %s", got, desc.Digest)
+		}
+	}
+	return nil
+}
+
 // handleImageSave отдаёт образ(ы) в формате OCI image layout tar:
 // oci-layout, index.json и blobs/sha256/<digest> без перепаковки слоёв.
 func (a *Agent) handleImageSave(w http.ResponseWriter, r *http.Request, names []string) {
@@ -617,13 +643,8 @@ func (a *Agent) handleImageLoad(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, item := range append([]ocispec.Descriptor{manifest.Config}, manifest.Layers...) {
-			blob, berr := readContentBlob(a, item)
-			if berr != nil {
+			if berr := verifyContentBlob(a, item); berr != nil {
 				dockerError(w, http.StatusBadRequest, fmt.Sprintf("блоб %s: %v", item.Digest, berr))
-				return
-			}
-			if digest.FromBytes(blob) != item.Digest {
-				dockerError(w, http.StatusBadRequest, fmt.Sprintf("digest блоба %s не сошёлся", item.Digest))
 				return
 			}
 		}
