@@ -165,6 +165,18 @@ struct ContainerFormScreen: View {
         .onAppear {
             loadInitial()
             acknowledgeExitErrorIfNeeded()
+            // Ошибка прошлой попытки (например, «образ не найден» из
+            // «Библиотеки») не относится к этой форме — не показываем её
+            // при открытии настроек.
+            if controller.operationError != nil {
+                controller.clearOperationError()
+            }
+        }
+        .onChange(of: image) { _, _ in
+            clearStaleError()
+        }
+        .onChange(of: humanName) { _, _ in
+            clearStaleError()
         }
         .task(id: dockerMountsTaskKey) {
             await loadDockerMountsIfNeeded()
@@ -1824,8 +1836,16 @@ struct ContainerFormScreen: View {
         )
     }
 
+    /// Правка полей формы снимает прошлую ошибку: она относилась к прежнему
+    /// имени/образу, а не к новому вводу.
+    private func clearStaleError() {
+        if localError != nil { localError = nil }
+        if controller.operationError != nil { controller.clearOperationError() }
+    }
+
     private func submit(start: Bool) {
         localError = nil
+        controller.clearOperationError()
         let trimmedImage = image.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedImage.isEmpty else { return }
         guard let settings = parseSettings() else { return }
