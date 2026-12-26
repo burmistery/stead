@@ -160,6 +160,53 @@ Postgres, либо требуют ссылок на соседей.
 - После входа повторное скачивание того же образа проходит без пересоздания
   контейнера.
 
+## Лёгкие и интересные образы (без X11/VNC/GPU, всё в браузере)
+
+Отбор 21.12 по просьбе владельца: тяжёлые (kasmweb/doom, linuxserver/retroarch,
+kasmweb/*, Xvfb+noVNC) исключены. Все ниже — `linux/arm64`, проверено
+`skopeo --no-creds`; размер — сжатый образ arm64 из Docker Hub API (21.12).
+
+### Код и терминал
+| Образ | Размер | Порт | Память | Что это |
+|---|---|---|---|---|
+| `gitpod/openvscode-server:latest` | 190 МБ | 3000 | 384 МБ | VS Code в браузере (то, о чём говорил владелец); без X11 |
+| `tsl0922/ttyd:latest` | 7 МБ | 7681 | 64 МБ | терминал в браузере, один бинарь на C |
+| `corentinth/it-tools:latest` | 28 МБ | 8083 | 128 МБ | 80 инструментов разработчика (статика + nginx) |
+| `mpepping/cyberchef:latest` | 116 МБ | 8084 | 128 МБ | CyberChef — кодировки, хэши |
+| `sosedoff/pgweb:latest` | — | 8081 | 32 МБ | GUI к Postgres (Go) |
+| `yuzutech/kroki:latest` | — | 8000 | 128 МБ | диаграммы из текста |
+| `hugomods/hugo:exts` | — | 1313 | 128 МБ | статический сайт (Go) |
+
+### Полезное на каждый день (Go/Rust/статика — самые лёгкие)
+| Образ | Размер | Порт | Память | Что это |
+|---|---|---|---|---|
+| `traefik/whoami:latest` | 4 МБ | 80 | 8 МБ | отладочный HTTP |
+| `sigoden/dufs:latest` | 2 МБ | 5000 | 16 МБ | файлы + загрузка, Rust |
+| `axllent/mailpit:latest` | 14 МБ | 8025 | 24 МБ | мыло-ловушка |
+| `arp242/goatcounter:latest` | 16 МБ | 8080 | 32 МБ | аналитика без cookies |
+| `glanceapp/glance:latest` | 9 МБ | 8080 | 32 МБ | дашборд-стартовая |
+| `miniflux/miniflux:latest` | 18 МБ | 8080 | 64 МБ | RSS-читалка (Go) |
+| `amir20/dozzle:latest` | 28 МБ | 8080 | 16 МБ | логи контейнеров |
+| `neosmemo/memos:stable` | 28 МБ | 5230 | 64 МБ | заметки |
+| `danielszabo99/microbin:latest` | 48 МБ | 8080 | 16 МБ | pastebin (Rust) |
+| `privatebin/nginx-fpm-alpine:latest` | 44 МБ | 8080 | 64 МБ | pastebin с шифрованием на клиенте |
+| `vikunja/vikunja:latest` | 53 МБ | 3456 | 128 МБ | задачи |
+| `searxng/searxng:latest` | 96 МБ | 8080 | 256 МБ | свой поиск |
+| `vaultwarden/server:latest` | 97 МБ | 80 | 64 МБ | пароли (для passkey нужен TLS) |
+| `openspeedtest/latest` | 108 МБ | 3000 | 32 МБ | спидтест |
+| `stonith404/pingvin-share:latest` | 174 МБ | 3000 | 64 МБ | файлы по ссылке (WeTransfer) |
+| `ghcr.io/pocket-id/pocket-id:latest` | — | 1411 | 32 МБ | passkey-вход |
+| `ghcr.io/sipeed/picoclaw:latest` | — | 18800 | 20 МБ | ИИ-агент на Go (веб-лоаунчер) |
+| `henrygd/beszel:latest` | — | 8090 | 128 МБ | мониторинг (Go) |
+| `crazymax/diun:latest` | — | — | 16 МБ | следит за новыми тегами |
+
+### Игры — только те, где считает браузер (без VNC)
+- `linuxserver/emulatorjs:1.9.2` — «retroarch-web»-аналог: эмуляция идёт в JS
+  Safari, гость отдаёт статику. **Проверено через Docker Hub API: arm64 есть,
+  образ ~282 МБ.** Браузерная эмуляция, X11/VNC не нужен.
+- `kasmweb/doom`, `linuxserver/retroarch`, любые `kasmweb/*` и `Xvfb+noVNC` —
+  **исключены** как тяжёлые (VNC-стек + софтверный рендер).
+
 ## Расширенный список приложений (все с linux/arm64, проверено skopeo)
 
 ### Базовое, «ставится за минуту» (без тома и env)
