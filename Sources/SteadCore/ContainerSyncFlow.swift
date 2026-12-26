@@ -10,6 +10,11 @@ public enum ContainerSyncImageAction: Equatable, Sendable {
     case create
     /// Явный запуск (▶ или запуск группы) — скачать образ и создать контейнер.
     case prepareImage
+    /// Образ уже скачан на устройство в OCI-расклад, но в гостевой Docker его
+    /// ещё нет: раскладка в containerd идёт только при выключенной ВМ.
+    /// Второй раз из реестра образ не скачивается — движок раскладывает
+    /// готовый образ (при необходимости выключив и снова включив ВМ).
+    case layoutOnDevice
     /// Полная синхронизация — образ не скачивать, запись остаётся pending.
     case wait
 }
@@ -20,9 +25,14 @@ public enum ContainerSyncImageAction: Equatable, Sendable {
 public enum ContainerSyncFlow {
     public static func pendingImageAction(
         imageExistsInDocker: Bool,
+        imageSavedOnDevice: Bool = false,
         explicitStart: Bool
     ) -> ContainerSyncImageAction {
         if imageExistsInDocker { return .create }
-        return explicitStart ? .prepareImage : .wait
+        guard explicitStart else { return .wait }
+        // Образ, уже лежащий в OCI-раскладе iPhone, из реестра повторно не
+        // тянется: иначе гость качает тот же образ второй раз и дублирует
+        // блобы на images.img.
+        return imageSavedOnDevice ? .layoutOnDevice : .prepareImage
     }
 }

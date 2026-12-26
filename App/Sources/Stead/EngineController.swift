@@ -1373,6 +1373,12 @@ final class EngineController: ObservableObject {
     /// контейнера от пустого списка на старте ВМ. Сбрасывается при выключении
     /// и перезапуске ВМ.
     private var sawRunningContainerSinceVMStart = false
+    /// Образ, уже скачанный на устройство в OCI-расклад, но ещё не
+    /// разложенный в гостевой Docker: после окончания синхронизации движок
+    /// раскладывает его (выключив и снова включив ВМ), а не качает второй раз.
+    private var pendingEngineCycleForImage: String?
+    /// Строка приложения, чей запуск ждёт эту раскладку образа.
+    private var pendingEngineCycleRowID: String?
 
     init() {
         let manager = FileManager.default
@@ -3905,6 +3911,66 @@ final class EngineController: ObservableObject {
         return nil
     }
 
+    /// Образ уже скачан на iPhone в OCI-расклад, но в гостевом Docker его ещё
+    /// нет: раскладка в containerd на images.img идёт только при выключенной
+    /// ВМ (stopEngine). Если в ВМ не запущено ни одного приложения, выключаем
+    /// её, чтобы образ разложился, включаем снова и продолжаем отложенные
+    /// запуски. Из реестра образ второй раз не скачивается. Если в ВМ работают
+    /// приложения, её не трогаем: образ ляжет в ядро при штатном выключении.
+    private func layoutDeviceImageByEngineCycle(reference: String) {
+        let waitingRowID = pendingEngineCycleRowID
+        pendingEngineCycleRowID = nil
+        guard status.isReady, let instance = handle.current, QEMU.isAlive(instance) else { return }
+        guard !busy, !operationBusy, !dockerSyncing else { return }
+        if containerRows.contains(where: { $0.isRunning }) {
+            if let waitingRowID,
+               let row = containerRows.first(where: { $0.id == waitingRowID }) {
+                removePendingStart(for: row)
+                clearStartTracking(for: row.id)
+            }
+            operationError = "образ \(reference) скачан на устройство — он подготовится в ядре после выключения ВМ"
+            log.info(
+                "образы",
+                "образ \(reference) скачан на устройство; ВМ занята — раскладка после выключения ВМ"
+            )
+            refreshLog()
+            return
+        }
+        let savedEntries = pendingStarts.items
+        let savedAttempts = startAttemptIDs
+        log.info(
+            "образы",
+            "образ \(reference) скачан на устройство — раскладываю в ядре: выключаю ВМ и включаю снова"
+        )
+        refreshLog()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let failure = await self.restartEngine()
+            if let failure {
+                self.operationError = "не удалось разложить образ \(reference) в ядре: \(failure)"
+                log.error("образы", "образ \(reference) не разложен в ядре: \(failure)")
+                self.refreshLog()
+                return
+            }
+            // stopEngine очищает очередь запусков — возвращаем её, чтобы
+            // приложение, нажатое до перезапуска ядра, стартовало сразу.
+            for entry in savedEntries where !self.pendingStarts.contains(
+                key: entry.key,
+                rowID: entry.rowID
+            ) {
+                self.pendingStarts.enqueue(key: entry.key, rowID: entry.rowID)
+                if let attempt = savedAttempts[entry.rowID] ?? savedAttempts[entry.key] {
+                    self.startAttemptIDs[entry.rowID] = attempt
+                    self.startingContainerIDs.insert(entry.rowID)
+                }
+            }
+            self.refreshLog()
+            if !self.pendingStarts.isEmpty {
+                self.continuePendingStartIfNeeded()
+            }
+        }
+    }
+
     /// Включить ВМ, если она ещё не запущена: восстановить golden в живом
     /// движке или выполнить холодный запуск. Контейнеры при этом не запускаются:
     /// автозапуска нет, запуск — только вручную кнопкой ▶.
@@ -6330,6 +6396,18 @@ final class EngineController: ObservableObject {
                 refs.contains { ImageName.same(existing, $0) }
             }
         }
+    }
+
+    /// Образ скачан на устройство в OCI-расклад iPhone (лежит в `Store/oci`).
+    /// В гостевой Docker он попадает только при выключенной ВМ (раскладка в
+    /// containerd на images.img), поэтому пока ВМ работает, такого образа в
+    /// списке Docker нет — но скачивать его из реестра второй раз нельзя.
+    private func isImageSavedOnDevice(reference raw: String) -> Bool {
+        let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return false }
+        let candidates = RegistryPriority.candidates(for: clean, orderedHosts: registryOrder)
+        let refs = candidates.map(\.reference) + [clean]
+        return refs.contains { (try? localStore.layout.image(reference: $0)) != nil }
     }
 
     /// Пометить запуск как отложенный (ждёт Docker/ВМ) и сразу показать его
@@ -9183,9 +9261,13 @@ final class EngineController: ObservableObject {
                         client: client,
                         registry: registry
                     )
+                    let savedOnDevice = await MainActor.run { [weak self] in
+                        self?.isImageSavedOnDevice(reference: container.imageReference) ?? false
+                    }
                     let resolvedImage: String
                     switch ContainerSyncFlow.pendingImageAction(
                         imageExistsInDocker: existingImage != nil,
+                        imageSavedOnDevice: savedOnDevice,
                         explicitStart: pullMissingImages
                     ) {
                     case .create:
@@ -9201,6 +9283,30 @@ final class EngineController: ObservableObject {
                         log.debug(
                             "образы",
                             "образ \(container.imageReference) готовится фоном — \(container.displayName) ждёт"
+                        )
+                        continue
+                    case .layoutOnDevice:
+                        // Образ уже скачан на iPhone в OCI-расклад, но ВМ
+                        // работает и гость его ещё не видит. Второй раз из
+                        // реестра не тянем: после синхронизации движок
+                        // разложит образ в ядре (выключив ВМ, если она
+                        // простаивает) и продолжит запуск.
+                        await MainActor.run { [weak self] in
+                            guard let self else { return }
+                            self.pendingEngineCycleForImage = container.imageReference
+                            if let row = self.containerRows.first(where: { $0.localID == container.id }) {
+                                self.pendingEngineCycleRowID = row.id
+                                if !self.hasPendingStart(for: row) {
+                                    self.setPendingStart(row.localID ?? row.id, rowID: row.id)
+                                }
+                            }
+                            if self.operationStage.isEmpty {
+                                self.operationStage = "готовлю приложения в ядре"
+                            }
+                        }
+                        log.debug(
+                            "образы",
+                            "образ \(container.imageReference) уже скачан на устройство — разложу в ядре без повторной загрузки, \(container.displayName) ждёт"
                         )
                         continue
                     case .wait:
@@ -9327,7 +9433,10 @@ final class EngineController: ObservableObject {
                     self.operationError = message
                 }
                 self.refreshLog()
-                if !self.pendingStarts.isEmpty {
+                if let reference = self.pendingEngineCycleForImage {
+                    self.pendingEngineCycleForImage = nil
+                    self.layoutDeviceImageByEngineCycle(reference: reference)
+                } else if !self.pendingStarts.isEmpty {
                     self.continuePendingStartIfNeeded()
                 } else if refreshed == nil {
                     self.refreshDocker(reason: reason)

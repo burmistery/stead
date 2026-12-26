@@ -375,8 +375,9 @@ install:
 	rc=1
 	if [ "$$TRANSPORT" != "wifi" ] && usb_connected; then
 		info "установка по USB"
+		[ -n "$$PMD3" ] || die "не найден pymobiledevice3 ($$HOME/.local/pymd3/bin/pymobiledevice3) — им ставится уже подписанный .ipa; xtool install переподписывает его и ставит вторую копию с удвоенным bundle id"
 		set +e
-		timeout "$$INSTALL_TIMEOUT" "$$XTOOL" install --usb "$$IPA"
+		timeout "$$INSTALL_TIMEOUT" "$$PMD3" apps install --streaming "$$IPA"
 		rc=$$?
 		set -e
 		if [ "$$rc" != 0 ] && [ "$$TRANSPORT" = "auto" ]; then
@@ -391,7 +392,7 @@ install:
 		fi
 		info "установка по Wi-Fi"
 		set +e
-		timeout "$$INSTALL_TIMEOUT" "$$PMD3" apps install --mobdev2 "$$IPA"
+		timeout "$$INSTALL_TIMEOUT" "$$PMD3" apps install --streaming --mobdev2 "$$IPA"
 		rc=$$?
 		set -e
 	fi
